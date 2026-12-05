@@ -1,0 +1,378 @@
+import { curvePoint, tentacleCurve, type Curve, type Vec } from '../game/geometry';
+import { RULES, cellRadius, maxTentaclesFor } from '../game/rules';
+import type { Cell, Faction, GameEvent, GameState, Tentacle } from '../game/types';
+import { effectiveEnergy, getTentacle } from '../game/engine';
+import { forEachTrailPoint, TRAIL_LIFETIME, type CutGesture, type InputController } from '../input/controller';
+import { COLORS } from './background';
+import { ParticleSystem } from './particles';
+
+const FACTION_COLOR: Record<Faction, string> = {
+  player: COLORS.player,
+  enemy: COLORS.enemy,
+  neutral: COLORS.neutral,
+};
+
+const TENTACLE_WIDTH = 11;
+const PULSE_SPACING = 56;
+const PULSE_SPEED = 140;
+const MEMBRANE_POINTS = 28;
+const TWO_PI = Math.PI * 2;
+
+/**
+ * Zeichnet den Spielzustand in Weltkoordinaten. Hält nur Darstellungs-Zustand
+ * (Partikel, geglättete Radien); die Spiellogik bleibt unberührt.
+ */
+export class Renderer {
+  readonly particles = new ParticleSystem();
+  private readonly curve: Curve = { x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0 };
+  private readonly p: Vec = { x: 0, y: 0 };
+  private readonly q: Vec = { x: 0, y: 0 };
+  /** Geglättete Radien, damit Zellen weich wachsen und schrumpfen. */
+  private readonly radii: number[] = [];
+  /** Kurzes Aufleuchten nach Übernahme / Treffer. */
+  private readonly flash: number[] = [];
+
+  reset(): void {
+    this.radii.length = 0;
+    this.flash.length = 0;
+    this.particles.clear();
+  }
+
+  /** Spiel-Ereignisse in Effekte übersetzen (vor clearEvents aufrufen). */
+  consumeEvents(state: GameState, events: readonly GameEvent[]): void {
+    for (const e of events) {
+      switch (e.type) {
+        case 'capture': {
+          const c = state.cells[e.cellId];
+          if (!c) break;
+          const r = this.radiusOf(c);
+          this.particles.burst(c.x, c.y, FACTION_COLOR[e.to], 26, 420, 7, r);
+          this.particles.ring(c.x, c.y, FACTION_COLOR[e.to], r, r * 2.6, 0.6);
+          this.flash[c.id] = 1;
+          break;
+        }
+        case 'burst-hit': {
+          const c = state.cells[e.cellId];
+          if (!c) break;
+          this.particles.burst(c.x, c.y, FACTION_COLOR[e.owner], 16, 320, 6, this.radiusOf(c));
+          this.particles.ring(c.x, c.y, FACTION_COLOR[e.owner], this.radiusOf(c), this.radiusOf(c) * 1.8, 0.35);
+          this.flash[c.id] = 0.7;
+          break;
+        }
+        case 'cut': {
+          const t = getTentacle(state, e.tentacleId);
+          if (!t) break;
+          this.setCurve(state, t);
+          curvePoint(this.curve, e.fraction, this.p);
+          this.particles.burst(this.p.x, this.p.y, FACTION_COLOR[t.owner], 12, 300, 5);
+          this.particles.burst(this.p.x, this.p.y, COLORS.ink, 4, 200, 3);
+          break;
+        }
+        case 'attach': {
+          const t = getTentacle(state, e.tentacleId);
+          const c = t && state.cells[t.to];
+          if (!t || !c) break;
+          this.particles.burst(c.x, c.y, FACTION_COLOR[t.owner], 8, 160, 4, this.radiusOf(c));
+          break;
+        }
+        case 'clash-won': {
+          const t = getTentacle(state, e.winner);
+          const c = t && state.cells[t.to];
+          if (!t || !c) break;
+          this.particles.burst(c.x, c.y, FACTION_COLOR[t.owner], 10, 220, 4, this.radiusOf(c));
+          break;
+        }
+        default:
+          break;
+      }
+    }
+  }
+
+  update(state: GameState, dt: number): void {
+    this.particles.update(dt);
+    const k = 1 - Math.exp(-10 * dt);
+    for (const c of state.cells) {
+      const target = cellRadius(c.energy);
+      const r = this.radii[c.id];
+      this.radii[c.id] = r === undefined ? target : r + (target - r) * k;
+      const f = this.flash[c.id];
+      if (f) this.flash[c.id] = Math.max(0, f - dt * 2.5);
+    }
+  }
+
+  /**
+   * @param time Simulationszeit (Animationen stehen in der Pause still)
+   * @param realTime Echtzeit in Sekunden (gleiche Uhr wie die Eingabe, für Schnittspuren)
+   */
+  draw(ctx: CanvasRenderingContext2D, state: GameState, input: InputController, time: number, realTime: number): void {
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    // Einziehende zuerst (blass), dann aktive Tentakel, darüber Bursts und Zellen.
+    for (const t of state.tentacles) if (t.state === 'retracting') this.drawTentacle(ctx, state, t, time);
+    for (const t of state.tentacles) if (t.state !== 'retracting') this.drawTentacle(ctx, state, t, time);
+    this.drawClashFronts(ctx, state, time);
+    this.drawBursts(ctx, state);
+    this.drawPreview(ctx, state, input, time);
+    for (const c of state.cells) this.drawCell(ctx, state, c, time, input);
+    this.particles.draw(ctx);
+    this.drawTrails(ctx, input, realTime);
+  }
+
+  // -------------------------------------------------------------------------
+
+  private radiusOf(c: Cell): number {
+    return this.radii[c.id] ?? cellRadius(c.energy);
+  }
+
+  private setCurve(state: GameState, t: Tentacle): Curve {
+    const a = state.cells[t.from]!;
+    const b = state.cells[t.to]!;
+    return tentacleCurve(t.from, a.x, a.y, t.to, b.x, b.y, RULES.tentacleBend, this.curve);
+  }
+
+  private drawTentacle(ctx: CanvasRenderingContext2D, state: GameState, t: Tentacle, time: number): void {
+    if (t.extent <= 0 || t.length <= 0) return;
+    const c = this.setCurve(state, t);
+    const tEnd = Math.min(t.extent / t.length, 1);
+    const color = FACTION_COLOR[t.owner];
+    const retracting = t.state === 'retracting';
+
+    // Teilkurve 0..tEnd (de Casteljau): Kontrollpunkt = lerp(P0, C, tEnd).
+    const qx = c.x0 + (c.cx - c.x0) * tEnd;
+    const qy = c.y0 + (c.cy - c.y0) * tEnd;
+    const tip = curvePoint(c, tEnd, this.p);
+
+    ctx.beginPath();
+    ctx.moveTo(c.x0, c.y0);
+    ctx.quadraticCurveTo(qx, qy, tip.x, tip.y);
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = retracting ? 0.12 : 0.18;
+    ctx.lineWidth = TENTACLE_WIDTH * 2;
+    ctx.stroke();
+    ctx.globalAlpha = retracting ? 0.45 : 1;
+    ctx.lineWidth = TENTACLE_WIDTH;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Spitze eines wachsenden Tentakels
+    if (t.state === 'growing') {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, TENTACLE_WIDTH * 0.9, 0, TWO_PI);
+      ctx.fill();
+    }
+
+    // Energie-Impulse fließen Richtung Ziel bzw. Front.
+    if (t.state === 'attached' || t.state === 'clashing') {
+      const reach = t.extent;
+      const offset = (time * PULSE_SPEED) % PULSE_SPACING;
+      ctx.fillStyle = '#ffffff';
+      for (let d = offset; d < reach; d += PULSE_SPACING) {
+        const pt = curvePoint(c, d / t.length, this.q);
+        // Impulse werden zur Mitte hin größer, an den Enden kleiner.
+        const s = Math.sin((d / reach) * Math.PI);
+        ctx.globalAlpha = 0.55 + 0.4 * s;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 2 + 2.2 * s, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private drawClashFronts(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
+    for (const t of state.tentacles) {
+      if (t.state !== 'clashing' || t.opponent < 0 || t.id > t.opponent) continue;
+      const c = this.setCurve(state, t);
+      const pt = curvePoint(c, t.extent / t.length, this.p);
+      const wobble = 1 + Math.sin(time * 18 + t.id) * 0.18;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = COLORS.ink;
+      ctx.globalAlpha = 0.9;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 11 * wobble, 0, TWO_PI);
+      ctx.fill();
+      ctx.globalAlpha = 0.35;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private drawBursts(ctx: CanvasRenderingContext2D, state: GameState): void {
+    for (const b of state.bursts) {
+      const a = state.cells[b.from];
+      const z = state.cells[b.to];
+      if (!a || !z) continue;
+      const c = tentacleCurve(b.from, a.x, a.y, b.to, z.x, z.y, RULES.tentacleBend, this.curve);
+      const k = Math.min(b.position / b.length, 1);
+      const r = 9 + Math.min(b.amount, 40) * 0.55;
+      const color = FACTION_COLOR[b.owner];
+      // kurzer Schweif
+      for (let i = 3; i >= 0; i--) {
+        const pt = curvePoint(c, Math.max(0, k - i * 0.035), this.p);
+        ctx.globalAlpha = 0.18 + (3 - i) * 0.2;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r * (1 - i * 0.18), 0, TWO_PI);
+        ctx.fill();
+      }
+      const head = curvePoint(c, k, this.p);
+      ctx.globalAlpha = 0.9;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, r * 0.42, 0, TWO_PI);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private drawCell(ctx: CanvasRenderingContext2D, state: GameState, c: Cell, time: number, input: InputController): void {
+    const color = FACTION_COLOR[c.owner];
+    const base = this.radiusOf(c);
+    const breathe = 1 + Math.sin(time * 2.3 + c.id * 1.7) * 0.03;
+    const r = base * breathe;
+    const flash = this.flash[c.id] ?? 0;
+
+    // Hof
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.12 + flash * 0.25;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r * (1.3 + flash * 0.3), 0, TWO_PI);
+    ctx.fill();
+
+    // Membran: leicht wellige Kontur für einen organischen Look
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    for (let i = 0; i <= MEMBRANE_POINTS; i++) {
+      const a = (i / MEMBRANE_POINTS) * TWO_PI;
+      const wave = 1 + 0.028 * Math.sin(a * 5 + time * 2.1 + c.id) + 0.018 * Math.sin(a * 3 - time * 1.4);
+      const x = c.x + Math.cos(a) * r * wave;
+      const y = c.y + Math.sin(a) * r * wave;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Glanzlicht
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = 0.16;
+    ctx.beginPath();
+    ctx.arc(c.x - r * 0.28, c.y - r * 0.3, r * 0.42, 0, TWO_PI);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Energie-Anzeige
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `700 ${Math.round(Math.max(22, r * 0.62))}px system-ui, -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(Math.floor(c.energy)), c.x, c.y + 1);
+
+    // Stufen-Punkte: wie viele Tentakel die Zelle halten darf
+    if (c.owner !== 'neutral') {
+      const slots = maxTentaclesFor(effectiveEnergy(state, c));
+      for (let i = 0; i < 3; i++) {
+        const a = Math.PI / 2 + (i - 1) * 0.32;
+        const x = c.x + Math.cos(a) * (r + 15);
+        const y = c.y + Math.sin(a) * (r + 15);
+        ctx.fillStyle = i < slots ? color : 'rgba(15, 23, 42, 0.14)';
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+
+    // Markierung der Start- und Zielzelle beim Ziehen
+    for (const g of input.gestures.values()) {
+      if (g.kind !== 'connect') continue;
+      if (g.from === c.id) this.ring(ctx, c.x, c.y, r + 10, color, 0.55, 4);
+      if (g.target === c.id) {
+        const ok = g.error === null;
+        const pulse = 0.55 + Math.sin(time * 10) * 0.25;
+        this.ring(ctx, c.x, c.y, r + 14, ok ? COLORS.player : COLORS.ink, ok ? pulse : 0.3, 5);
+      }
+    }
+  }
+
+  private ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, alpha: number, width: number): void {
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TWO_PI);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  /** Verbindungs-Vorschau: durchgezogen = erreichbar, gestrichelt = Energie reicht nicht, grau = nicht erlaubt. */
+  private drawPreview(ctx: CanvasRenderingContext2D, state: GameState, input: InputController, time: number): void {
+    for (const g of input.gestures.values()) {
+      if (g.kind !== 'connect') continue;
+      const from = state.cells[g.from];
+      if (!from) continue;
+      const target = g.target >= 0 ? state.cells[g.target] : undefined;
+      const blocked = g.error !== null;
+      const color = blocked ? COLORS.neutral : FACTION_COLOR[from.owner];
+
+      ctx.beginPath();
+      if (target) {
+        const c = tentacleCurve(from.id, from.x, from.y, target.id, target.x, target.y, RULES.tentacleBend, this.curve);
+        ctx.moveTo(c.x0, c.y0);
+        ctx.quadraticCurveTo(c.cx, c.cy, c.x1, c.y1);
+      } else {
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(g.x, g.y);
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = TENTACLE_WIDTH * 0.8;
+      ctx.globalAlpha = blocked ? 0.35 : 0.6;
+      if (blocked || !g.reachable || !target) {
+        ctx.setLineDash([18, 14]);
+        ctx.lineDashOffset = -time * 60;
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+
+      if (!target) {
+        ctx.fillStyle = color;
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.arc(g.x, g.y, 12, 0, TWO_PI);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  private drawTrails(ctx: CanvasRenderingContext2D, input: InputController, time: number): void {
+    for (const g of input.gestures.values()) if (g.kind === 'cut') this.drawTrail(ctx, g, time);
+    for (const g of input.fadingTrails) this.drawTrail(ctx, g, time);
+  }
+
+  private drawTrail(ctx: CanvasRenderingContext2D, g: CutGesture, time: number): void {
+    let px = 0;
+    let py = 0;
+    ctx.strokeStyle = COLORS.ink;
+    forEachTrailPoint(g, (x, y, t, i) => {
+      if (i > 0) {
+        const age = (time - t) / TRAIL_LIFETIME;
+        if (age < 1) {
+          const k = 1 - age;
+          ctx.globalAlpha = 0.5 * k;
+          ctx.lineWidth = 2 + 7 * k;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+        }
+      }
+      px = x;
+      py = y;
+    });
+    ctx.globalAlpha = 1;
+  }
+}
