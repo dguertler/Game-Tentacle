@@ -8,9 +8,11 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "simulate": "rolldown scripts/simulate.ts --platform node --format esm --file node_modules/.cache/simulate.mjs --log-level warn && node node_modules/.cache/simulate.mjs"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

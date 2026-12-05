@@ -11,6 +11,7 @@ npm run dev        # Dev-Server (auch im LAN erreichbar, zum Testen am Handy)
 npm test           # Vitest
 npm run build      # Typecheck + statischer Build nach dist/
 npm run preview    # Build lokal ansehen
+npm run simulate   # Balancing: KI-Ersatzspieler gegen jede Level-KI (SEEDS=20 npm run simulate)
 ```
 
 `?debug` an die URL hängen zeigt FPS und Pixeldichte.

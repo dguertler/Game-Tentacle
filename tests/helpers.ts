@@ -3,7 +3,7 @@ import { createGame, step } from '../src/game/engine';
 import type { CellDef, GameState } from '../src/game/types';
 
 export function game(cells: CellDef[]): GameState {
-  return createGame({ id: 0, name: 'test', cells });
+  return createGame({ id: 0, name: 'test', hint: '', difficulty: 'easy', cells });
 }
 
 /** Simuliert `seconds` Sekunden mit festem Takt. */

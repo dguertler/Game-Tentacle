@@ -18,6 +18,9 @@
     <div id="app">
       <canvas id="game" aria-label="Spielfeld"></canvas>
       <header id="hud" class="hud">
+        <button id="btn-menu" class="hud-btn" type="button" aria-label="Menü">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" /></svg>
+        </button>
         <span id="hud-level" class="hud-level">Level 1</span>
         <div class="hud-actions">
           <button id="btn-restart" class="hud-btn" type="button" aria-label="Neustart">
@@ -28,6 +31,7 @@
           </button>
         </div>
       </header>
+      <div id="overlay" class="overlay" hidden></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

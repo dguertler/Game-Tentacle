@@ -80,9 +80,14 @@ export interface CellDef {
   energy: number;
 }
 
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
 export interface LevelDef {
   id: number;
   name: string;
+  /** Ein Satz, der in der Levelauswahl erscheint. */
+  hint: string;
+  difficulty: Difficulty;
   cells: CellDef[];
 }
 

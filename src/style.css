@@ -113,3 +113,210 @@ body {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+.hud {
+  gap: 10px;
+}
+
+.hud-level {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hud[hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------------- Overlays */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  background: rgba(252, 251, 252, 0.82);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: overlay-in 180ms ease-out;
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.overlay[hidden] {
+  display: none;
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.panel {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.title .accent {
+  color: var(--player);
+}
+
+.subtitle {
+  margin: -6px 0 8px;
+  font-size: 15px;
+  color: var(--neutral);
+}
+
+.result-title {
+  margin: 0;
+  font-size: 40px;
+  font-weight: 800;
+}
+
+.result-title.won {
+  color: var(--player);
+}
+
+.result-title.lost {
+  color: var(--enemy);
+}
+
+.stats {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin: 4px 0 8px;
+  color: var(--neutral);
+  font-size: 14px;
+}
+
+.stats strong {
+  display: block;
+  font-size: 22px;
+  color: var(--ink);
+}
+
+.level-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.level-card {
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1.5px solid rgba(15, 23, 42, 0.1);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+
+.level-card:active {
+  transform: scale(0.98);
+}
+
+.level-card:focus-visible,
+.btn:focus-visible {
+  outline: 2px solid var(--player);
+  outline-offset: 2px;
+}
+
+.level-card:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.level-num {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--player);
+  color: #fff;
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.level-card.done .level-num {
+  background: var(--ink);
+}
+
+.level-name {
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.level-hint {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--neutral);
+}
+
+.level-badge {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--neutral);
+}
+
+.level-badge.hard {
+  color: var(--enemy);
+}
+
+.btn {
+  width: 100%;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 1.5px solid rgba(15, 23, 42, 0.12);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  font-size: 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.btn.primary {
+  border-color: transparent;
+  background: var(--player);
+  color: #fff;
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.overlay {
+  overscroll-behavior: contain;
+}

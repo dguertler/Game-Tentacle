@@ -10,6 +10,9 @@ export function lockMobileGestures(gameSurface: HTMLElement): void {
   document.addEventListener(
     'touchmove',
     (e) => {
+      // Overlays (Levelauswahl) dürfen auf kleinen Bildschirmen scrollen.
+      const target = e.target as Element | null;
+      if (target?.closest?.('.overlay')) return;
       if (e.cancelable) e.preventDefault();
     },
     opts,
