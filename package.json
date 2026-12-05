@@ -9,9 +9,11 @@
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "simulate": "rolldown scripts/simulate.ts --platform node --format esm --file node_modules/.cache/simulate.mjs --log-level warn && node node_modules/.cache/simulate.mjs"
+    "simulate": "rolldown scripts/simulate.ts --platform node --format esm --file node_modules/.cache/simulate.mjs --log-level warn && node node_modules/.cache/simulate.mjs",
+    "test:e2e": "playwright test --trace off"
   },
   "devDependencies": {
+    "@playwright/test": "1.63.0",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",

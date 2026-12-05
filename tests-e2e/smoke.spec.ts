@@ -1,0 +1,87 @@
+import { expect, test, type Page } from '@playwright/test';
+
+/** Weltkoordinaten → Seitenkoordinaten (über den Debug-Zugang ?debug). */
+async function toScreen(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
+  return page.evaluate(
+    ([wx, wy]) => {
+      const t = (window as unknown as { tendril: { surface: { viewport: { scale: number; offsetX: number; offsetY: number } } } }).tendril;
+      const vp = t.surface.viewport;
+      const r = document.getElementById('game')!.getBoundingClientRect();
+      return { x: r.left + wx! * vp.scale + vp.offsetX, y: r.top + wy! * vp.scale + vp.offsetY };
+    },
+    [x, y],
+  );
+}
+
+async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 10 });
+  await page.mouse.up();
+}
+
+const errors: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  errors.length = 0;
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  await page.goto('/?debug');
+});
+
+test.afterEach(() => {
+  expect(errors, 'Konsolenfehler').toEqual([]);
+});
+
+test('Startbildschirm: drei Levels, nur das erste ist offen', async ({ page }) => {
+  await expect(page.getByRole('heading', { name: 'Tendril' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Level 3: Netzwerk/ })).toBeDisabled();
+});
+
+test('Mobile-Schutz: kein Scrollen, Canvas ohne Browser-Gesten', async ({ page }) => {
+  const touchAction = await page.locator('#game').evaluate((el) => getComputedStyle(el).touchAction);
+  expect(touchAction).toBe('none');
+  await page.mouse.wheel(0, 800);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+test('Level 1: Tutorial, Verbinden per Ziehen, Pause', async ({ page }) => {
+  await page.getByRole('button', { name: /Level 1/ }).click();
+  const hint = page.locator('#tutorial');
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText('Ziehe');
+
+  // Spielerzelle (500, 1330) → neutrale Zelle (250, 1000)
+  await drag(page, await toScreen(page, 500, 1330), await toScreen(page, 250, 1000));
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { tendril: { state: { tentacles: unknown[] } } }).tendril.state.tentacles.length))
+    .toBeGreaterThan(0);
+  await expect(hint).toBeHidden();
+
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByRole('heading', { name: 'Pause' })).toBeVisible();
+  await page.getByRole('button', { name: 'Weiter' }).click();
+  await expect(page.getByRole('heading', { name: 'Pause' })).toBeHidden();
+});
+
+test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({ page }) => {
+  await page.getByRole('button', { name: /Level 1/ }).click();
+  // Sieg erzwingen: alle Gegnerzellen umfärben, die Engine erkennt das Spielende.
+  await page.evaluate(() => {
+    const s = (window as unknown as { tendril: { state: { cells: { owner: string }[] } } }).tendril.state;
+    for (const c of s.cells) if (c.owner === 'enemy') c.owner = 'player';
+  });
+  await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
+  await expect(page.getByText('Neue Bestzeit!')).toBeVisible();
+  await page.getByRole('button', { name: 'Levelauswahl' }).last().click();
+  await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt.*geschafft/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
+  await expect(page.getByText(/Bestzeit/)).toBeVisible();
+});

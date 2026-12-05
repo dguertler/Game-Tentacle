@@ -9,6 +9,15 @@ export interface LevelEntry {
   level: LevelDef;
   unlocked: boolean;
   completed: boolean;
+  bestTime?: number | undefined;
+}
+
+export interface SettingsInfo {
+  sound: boolean;
+  haptics: boolean;
+  /** Vibration gibt es nur auf manchen Geräten (nicht in iOS Safari). */
+  hapticsSupported: boolean;
+  onToggle(key: 'sound' | 'haptics'): void;
 }
 
 export interface ResultInfo {
@@ -17,6 +26,7 @@ export interface ResultInfo {
   cellsOwned: number;
   cellsTotal: number;
   hasNext: boolean;
+  newBest: boolean;
 }
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = {
@@ -52,7 +62,7 @@ export class Screens {
     this.hud.hidden = false;
   }
 
-  showMenu(entries: readonly LevelEntry[], onSelect: (level: LevelDef) => void): void {
+  showMenu(entries: readonly LevelEntry[], settings: SettingsInfo, onSelect: (level: LevelDef) => void): void {
     const panel = el('div', 'panel');
     const title = el('h1', 'title');
     title.append('Tendr', span('accent', 'i'), 'l');
@@ -65,9 +75,10 @@ export class Screens {
       card.type = 'button';
       card.disabled = !entry.unlocked;
       const info = el('div');
-      info.append(el('div', 'level-name', level.name), el('div', 'level-hint', level.hint));
+      info.append(el('div', 'level-name', level.name), el('div', 'level-hint', entry.unlocked ? level.hint : 'Schaffe zuerst das vorherige Level.'));
+      if (entry.bestTime !== undefined) info.append(el('div', 'level-best', `Bestzeit ${formatTime(entry.bestTime)}`));
       card.append(
-        el('span', 'level-num', entry.completed ? '✓' : String(level.id)),
+        el('span', 'level-num', entry.completed ? '✓' : entry.unlocked ? String(level.id) : '🔒'),
         info,
         el('span', `level-badge ${level.difficulty}`, DIFFICULTY_LABEL[level.difficulty]),
       );
@@ -79,6 +90,21 @@ export class Screens {
       list.append(card);
     }
     panel.append(list);
+
+    const row = el('div', 'settings');
+    const toggle = (key: 'sound' | 'haptics', label: string, on: boolean): HTMLButtonElement => {
+      const b = el('button', 'toggle', label) as HTMLButtonElement;
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(on));
+      b.addEventListener('click', () => {
+        settings.onToggle(key);
+        b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+      });
+      return b;
+    };
+    row.append(toggle('sound', 'Sound', settings.sound));
+    if (settings.hapticsSupported) row.append(toggle('haptics', 'Vibration', settings.haptics));
+    panel.append(row);
     this.open(panel, false);
   }
 
@@ -104,6 +130,7 @@ export class Screens {
     };
     stats.append(stat(formatTime(info.seconds), 'Zeit'), stat(`${info.cellsOwned}/${info.cellsTotal}`, 'Zellen'));
     panel.append(stats);
+    if (info.won && info.newBest) panel.append(el('p', 'new-best', 'Neue Bestzeit!'));
     if (info.won && info.hasNext) panel.append(button('Nächstes Level', handlers.next, true));
     panel.append(button(info.won ? 'Nochmal' : 'Nochmal versuchen', handlers.retry, !info.won));
     panel.append(button('Levelauswahl', handlers.menu));

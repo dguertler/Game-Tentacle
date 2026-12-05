@@ -3,14 +3,18 @@ import { GameLoop } from './core/loop';
 import { AI_PRESETS, AiController } from './game/ai';
 import { clearEvents, createGame, step } from './game/engine';
 import { LEVELS } from './game/levels';
-import type { GameState, LevelDef } from './game/types';
+import type { GameEvent, GameState, LevelDef } from './game/types';
 import { InputController } from './input/controller';
 import { bindPointer } from './input/pointer';
 import { lockMobileGestures, measureSafeAreaBottom } from './platform/mobile';
 import { Background, COLORS } from './render/background';
 import { CanvasSurface } from './render/canvas';
 import { Renderer } from './render/renderer';
+import { Sfx } from './platform/audio';
+import { Haptics } from './platform/haptics';
+import { ProgressStore } from './platform/storage';
 import { Screens } from './ui/screens';
+import { Tutorial } from './ui/tutorial';
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -25,6 +29,7 @@ const pauseBtn = byId<HTMLButtonElement>('btn-pause');
 const restartBtn = byId<HTMLButtonElement>('btn-restart');
 const menuBtn = byId<HTMLButtonElement>('btn-menu');
 const screens = new Screens(byId('overlay'), hud);
+const tutorialHint = byId<HTMLElement>('tutorial');
 
 lockMobileGestures(canvas);
 
@@ -38,19 +43,51 @@ let state: GameState = createGame(level);
 let ai: AiController | null = null;
 /** Echtzeit, zu der das Spiel endete (für die verzögerte Ergebnis-Anzeige). */
 let gameOverAt = -1;
-/** Geschaffte Levels; in Etappe 5 dauerhaft gespeichert. */
-const completed = new Set<number>();
+let tutorial: Tutorial | null = null;
+
+const progress = new ProgressStore();
+const sfx = new Sfx(progress.data.sound);
+const haptics = new Haptics(progress.data.haptics);
 
 const renderer = new Renderer();
 const background = new Background();
-const input = new InputController(() => state, 'player');
+const input = new InputController(() => state, 'player', {
+  onConnect: () => {
+    sfx.play('connect');
+    haptics.pulse('tap');
+  },
+  onReject: () => sfx.play('reject'),
+  onCut: () => {
+    sfx.play('cut');
+    haptics.pulse('cut');
+  },
+});
+
+// Audio darf erst nach einer Nutzergeste starten.
+window.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
 
 const surface = new CanvasSurface(
   canvas,
-  () => ({ top: hud.hidden ? 0 : hud.getBoundingClientRect().height, right: 0, bottom: measureSafeAreaBottom(), left: 0 }),
+  () => ({
+    top: hud.hidden ? 0 : hud.getBoundingClientRect().height,
+    right: 0,
+    // Solange ein Tutorial-Tipp unten steht, rückt das Spielfeld darüber.
+    bottom: tutorialHint.hidden
+      ? measureSafeAreaBottom()
+      : window.innerHeight - tutorialHint.getBoundingClientRect().top,
+    left: 0,
+  }),
   (vp) => input.setScale(vp.scale),
 );
 input.setScale(surface.viewport.scale);
+// Tipp ein-/ausgeblendet oder Text geändert → Spielfeld neu einpassen.
+new MutationObserver(() => surface.resize()).observe(tutorialHint, {
+  attributes: true,
+  attributeFilter: ['hidden'],
+  childList: true,
+  characterData: true,
+  subtree: true,
+});
 bindPointer(canvas, input, () => surface.viewport, realTime);
 
 // ---------------------------------------------------------------- Ablauf
@@ -64,6 +101,11 @@ function startLevel(def: LevelDef): void {
   input.cancelAll();
   levelLabel.textContent = `Level ${def.id} · ${def.name}`;
   screens.hide();
+  tutorial?.finish();
+  tutorial = null;
+  if (def.id === LEVELS[0]!.id && !progress.data.tutorialDone) {
+    tutorial = new Tutorial(tutorialHint, () => progress.set('tutorialDone', true));
+  }
   surface.resize();
   setPaused(false);
 }
@@ -84,8 +126,26 @@ function showMenu(): void {
     renderer.reset();
   }
   ai = null;
+  tutorialHint.hidden = true;
   screens.showMenu(
-    LEVELS.map((l) => ({ level: l, unlocked: true, completed: completed.has(l.id) })),
+    LEVELS.map((l, i) => ({
+      level: l,
+      unlocked: progress.isUnlocked(LEVELS[i - 1]?.id),
+      completed: progress.isCompleted(l.id),
+      bestTime: progress.bestTime(l.id),
+    })),
+    {
+      sound: progress.data.sound,
+      haptics: progress.data.haptics,
+      hapticsSupported: haptics.supported,
+      onToggle: (key) => {
+        const value = !progress.data[key];
+        progress.set(key, value);
+        if (key === 'sound') sfx.enabled = value;
+        else haptics.enabled = value;
+        sfx.play('click');
+      },
+    },
     startLevel,
   );
   surface.resize();
@@ -94,10 +154,12 @@ function showMenu(): void {
 function showPause(): void {
   if (state.status !== 'playing' || screens.isOpen) return;
   setPaused(true);
+  tutorialHint.hidden = true;
   screens.showPause({
     resume: () => {
       screens.hide();
       setPaused(false);
+      if (tutorial?.active && tutorialHint.textContent) tutorialHint.hidden = false;
     },
     restart: () => startLevel(level),
     menu: showMenu,
@@ -106,7 +168,8 @@ function showPause(): void {
 
 function showResult(): void {
   const won = state.status === 'won';
-  if (won) completed.add(level.id);
+  const newBest = won ? progress.recordWin(level.id, state.time) : false;
+  tutorialHint.hidden = true;
   const index = LEVELS.indexOf(level);
   const next = LEVELS[index + 1];
   input.enabled = false;
@@ -118,6 +181,7 @@ function showResult(): void {
       cellsOwned: state.cells.filter((c) => c.owner === 'player').length,
       cellsTotal: state.cells.length,
       hasNext: !!next,
+      newBest,
     },
     {
       next: () => next && startLevel(next),
@@ -133,11 +197,14 @@ let fps = 60;
 
 const loop = new GameLoop({
   update(dt) {
-    ai?.update(state, dt);
+    if (!tutorial?.holdEnemy) ai?.update(state, dt);
     step(state, dt);
     renderer.update(state, dt);
+    tutorial?.update(state);
     if (state.events.length > 0) {
       renderer.consumeEvents(state, state.events);
+      tutorial?.handleEvents(state, state.events);
+      playFeedback(state.events);
       clearEvents(state);
     }
   },
@@ -148,6 +215,7 @@ const loop = new GameLoop({
     background.draw(ctx, surface.viewport);
     surface.applyWorldTransform();
     renderer.draw(ctx, state, input, state.time, now);
+    if (tutorial?.active && !screens.isOpen) tutorial.draw(ctx, state, now);
 
     // Ergebnis kurz verzögert zeigen, damit die letzte Übernahme sichtbar bleibt.
     if (state.status !== 'playing' && !screens.isOpen) {
@@ -170,6 +238,37 @@ const loop = new GameLoop({
     }
   },
 });
+
+/** Sound und Vibration zu Spielereignissen. */
+function playFeedback(events: readonly GameEvent[]): void {
+  for (const e of events) {
+    switch (e.type) {
+      case 'capture':
+        if (e.to === 'player') {
+          sfx.play('capture-good');
+          haptics.pulse('capture');
+        } else if (e.from === 'player') {
+          sfx.play('capture-bad');
+          haptics.pulse('loss');
+        }
+        break;
+      case 'attach': {
+        const t = state.tentacles.find((x) => x.id === e.tentacleId);
+        if (t?.owner === 'player') sfx.play('attach');
+        break;
+      }
+      case 'burst-hit':
+        sfx.play('burst');
+        break;
+      case 'game-over':
+        sfx.play(e.status === 'won' ? 'win' : 'lose');
+        haptics.pulse(e.status === 'won' ? 'win' : 'loss');
+        break;
+      default:
+        break;
+    }
+  }
+}
 
 // ---------------------------------------------------------------- Bedienelemente
 
