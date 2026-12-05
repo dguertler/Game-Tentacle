@@ -1,0 +1,54 @@
+# Tendril – Projektplan
+
+Mobil-optimiertes 2D-Echtzeit-Strategiespiel (Node-Capture mit Tentakel-Verbindungen) als Web-App.
+Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
+
+## Spielregeln
+
+| Thema | Regel |
+|---|---|
+| Energie | 0–100 pro Zelle. Spieler- und Gegnerzellen regenerieren +2/s, neutrale nicht. |
+| Stufen | < 10: 0 Tentakel · 10–39: 1 · 40–79: 2 · ab 80: 3. Radius wächst mit der Energie. |
+| Ausfahren | Kostet Energie proportional zur Länge (Energie steckt im Tentakel). Reicht sie nicht, zieht er sich zurück. Beim Ziehen zeigt eine Reichweiten-Vorschau das vorher an. |
+| Fluss | Die Regeneration der Startzelle wird auf ihre Tentakel verteilt. Eigene Zelle = Unterstützung, fremde Zelle = Angriff. |
+| Überlauf | Volle Zellen (100) leiten den Überschuss über ausgehende Tentakel weiter (Versorgungsketten). |
+| Kollision | Gegenseitige Angriffe: Die Front verschiebt sich zur Seite mit weniger Zufuhr pro Sekunde. Erreicht sie eine Zelle, wird diese angegriffen. |
+| Cut | Energie zwischen Schnittstelle und Ziel schießt als Burst ins Ziel, der Rest zieht sich zur Startzelle zurück. |
+| Übernahme | Alle ausgehenden Tentakel der Zelle ziehen sich zurück, ihre Energie geht an den neuen Besitzer. |
+| Sieg / Niederlage | Sieg: Gegner hat keine Zelle mehr. Niederlage: Spieler hat keine Zelle mehr. |
+
+## Technik
+
+- **Stack:** Vite, TypeScript (strict), Canvas 2D, Vitest, Playwright. Keine Game-Engine.
+- **Struktur:**
+  - `src/game/` – `types.ts`, `engine.ts`, `levels.ts`, `ai.ts`, `geometry.ts` (kein DOM/Canvas-Zugriff, testbar)
+  - `src/render/` – Renderer, Partikel-Pool, Effekte
+  - `src/input/` – Pointer-Gesten → Verbinden / Schneiden, magnetisches Einrasten
+  - `src/ui/` – HUD, Levelauswahl, Tutorial-Hand, Pause
+  - `src/platform/` – Speicherstand (localStorage), Sound (WebAudio), Haptik
+- **Game-Loop:** Simulation mit festem 60-Hz-Takt (Akkumulator, Frame-Zeit max. 0,25 s), Rendering per rAF entkoppelt.
+- **Darstellung:** Feste Weltkoordinaten im Hochformat (1000×1600), Letterbox-Skalierung, DPR max. 2, keine Allokationen pro Frame.
+- **Mobile:** `touch-action: none` auf dem Canvas, `overscroll-behavior: none` auf html/body, `100dvh`, Safe-Area-Ränder, `touch-action: manipulation` auf Buttons.
+- **KI:** Bewertungsfunktion mit Parametern pro Level (Reaktionszeit, Aggressivität, Angriffe bündeln, Cuts ab Level 3).
+- **Levels:** 3 handgebaute Levels (~6 / 10 / 15 Zellen). Fortschritt und Tutorial-Status in localStorage.
+- **Deploy:** `base: './'` – derselbe Build läuft auf GitHub Pages, Vercel und in Capacitor. GitHub-Actions-Workflow deployt bei jedem Push.
+
+## Design
+
+- Hintergrund `#fcfbfc` mit dezentem Punkt-Raster
+- Spieler `#0d9488`, Gegner `#e11d48`, Neutral `#64748b`
+- Pulsierende Zellen, gebogene Bezier-Tentakel mit fließenden Energie-Impulsen, Partikel bei Übernahmen und Cuts
+- HUD oben: Level, Neustart, Pause; animierte Tutorial-Hand in Level 1
+
+## Etappen
+
+1. **Gerüst:** Vite-Projekt, Mobile-CSS, Game-Loop, Deploy-Workflow
+2. **Engine:** Zellen, Tentakel, Fluss, Überlauf, Übernahme, Kollision, Cut/Burst + Vitest-Tests
+3. **Steuerung & Darstellung:** Verbinden, Schneiden, Reichweiten-Vorschau, Pulsieren, Bezier, Impulse, Partikel
+4. **KI & Spielablauf:** Gegner-KI, 3 Levels, Siegbedingung, Levelauswahl
+5. **Feinschliff:** HUD, Tutorial-Hand, Sound & Haptik, Speicherstand, Playwright-Smoke-Test
+
+## Manuelle Schritte
+
+- GitHub Pages aktivieren: Repo-Einstellungen → Pages → Quelle „GitHub Actions“
+- Test auf echtem iPhone (Safari respektiert `overscroll-behavior` nicht zuverlässig)
