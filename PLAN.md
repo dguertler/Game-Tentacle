@@ -7,7 +7,7 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 
 | Thema | Regel |
 |---|---|
-| Energie | 0–100 pro Zelle. Spieler- und Gegnerzellen regenerieren +2/s, neutrale nicht. |
+| Energie | 0–100 pro Zelle. Eigene Zellen regenerieren je nach Stufe 1,5 / 2 / 2,5 / 3 pro Sekunde, neutrale nicht. |
 | Stufen | < 10: 0 Tentakel · 10–39: 1 · 40–79: 2 · ab 80: 3. Radius wächst mit der Energie. |
 | Ausfahren | Kostet Energie proportional zur Länge (Energie steckt im Tentakel). Reicht sie nicht, zieht er sich zurück. Beim Ziehen zeigt eine Reichweiten-Vorschau das vorher an. |
 | Fluss | Die Regeneration der Startzelle wird auf ihre Tentakel verteilt. Eigene Zelle = Unterstützung, fremde Zelle = Angriff. |

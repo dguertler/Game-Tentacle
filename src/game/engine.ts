@@ -1,5 +1,5 @@
 import { intersectCurve, tentacleCurve, distance, type Curve } from './geometry';
-import { RULES, maxTentaclesFor, tentacleEnergy } from './rules';
+import { RULES, maxTentaclesFor, regenFor, tentacleEnergy } from './rules';
 import type {
   ActiveFaction,
   Cell,
@@ -322,7 +322,7 @@ function distributeFlow(state: GameState, dt: number): void {
   }
 
   for (const cell of cells) {
-    const regen = cell.owner === 'neutral' ? 0 : RULES.regenPerSecond * dt;
+    const regen = cell.owner === 'neutral' ? 0 : regenFor(effectiveEnergy(state, cell)) * dt;
     const outputs = outputsByCell[cell.id] ?? 0;
     if (outputs === 0) {
       cell.energy += regen;

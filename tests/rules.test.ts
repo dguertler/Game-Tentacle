@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RULES, cellRadius, maxTentaclesFor, tentacleEnergy } from '../src/game/rules';
+import { RULES, cellRadius, maxTentaclesFor, regenFor, tentacleEnergy } from '../src/game/rules';
 
 describe('Regeln', () => {
   it('Stufen: <10 → 0, 10–39 → 1, 40–79 → 2, ab 80 → 3 Tentakel', () => {
@@ -21,5 +21,12 @@ describe('Regeln', () => {
   it('Tentakel-Energie ist proportional zur Länge', () => {
     expect(tentacleEnergy(400)).toBeCloseTo(16);
     expect(tentacleEnergy(800)).toBeCloseTo(2 * tentacleEnergy(400));
+  });
+
+  it('Regeneration steigt mit der Stufe', () => {
+    expect(regenFor(5)).toBe(1.5);
+    expect(regenFor(20)).toBe(2);
+    expect(regenFor(50)).toBe(2.5);
+    expect(regenFor(90)).toBe(3);
   });
 });

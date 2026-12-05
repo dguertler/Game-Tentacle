@@ -12,7 +12,7 @@ import {
   step,
 } from '../src/game/engine';
 import { curvePoint, tentacleCurve } from '../src/game/geometry';
-import { RULES, tentacleEnergy } from '../src/game/rules';
+import { RULES, regenFor, tentacleEnergy } from '../src/game/rules';
 import type { GameState, Tentacle } from '../src/game/types';
 import { cell, game, run, runUntil } from './helpers';
 
@@ -35,7 +35,7 @@ describe('Regeneration', () => {
   it('eigene Zellen regenerieren, neutrale nicht, Deckel bei 100', () => {
     const s = game([cell(100, 100, 'player', 20), cell(500, 100, 'neutral', 20), cell(900, 100, 'enemy', 99)]);
     run(s, 5);
-    expect(s.cells[0]!.energy).toBeCloseTo(20 + 5 * RULES.regenPerSecond, 1);
+    expect(s.cells[0]!.energy).toBeCloseTo(20 + 5 * regenFor(20), 1); // Stufe 1: 2/s
     expect(s.cells[1]!.energy).toBe(20);
     expect(s.cells[2]!.energy).toBe(100);
   });
@@ -89,7 +89,8 @@ describe('Wachstum', () => {
     const time = runUntil(s, () => t.state === 'attached');
     expect(time).toBeCloseTo(400 / RULES.growSpeed, 1);
     // Während des Wachstums regeneriert die Zelle weiter.
-    expect(s.cells[0]!.energy).toBeCloseTo(50 - 16 + time * RULES.regenPerSecond, 0);
+    // Stufe richtet sich nach Zelle + Tentakel (≈ 50 → Stufe 2).
+    expect(s.cells[0]!.energy).toBeCloseTo(50 - 16 + time * regenFor(50), 0);
     expect(s.events.some((e) => e.type === 'attach')).toBe(true);
   });
 
@@ -114,8 +115,10 @@ describe('Fluss, Angriff und Übernahme', () => {
     const dst = s.cells[1]!.energy;
     run(s, 5);
     expect(s.cells[0]!.energy).toBeCloseTo(src, 5);
-    // Ziel: eigene Regeneration + die der Quelle
-    expect(s.cells[1]!.energy).toBeCloseTo(dst + 5 * 2 * RULES.regenPerSecond, 0);
+    // Ziel: eigene Regeneration (Stufe 1→2) + die der Quelle (Stufe 2)
+    const gain = s.cells[1]!.energy - dst;
+    expect(gain).toBeGreaterThanOrEqual(5 * (regenFor(20) + regenFor(50)) - 0.1);
+    expect(gain).toBeLessThanOrEqual(5 * (regenFor(50) + regenFor(50)) + 0.1);
   });
 
   it('erobert eine neutrale Zelle und übernimmt den Überschuss', () => {
@@ -168,15 +171,17 @@ describe('Überlauf', () => {
     s.cells[1]!.energy = 100;
     const before = s.cells[2]!.energy;
     run(s, 5);
-    // Zelle 2: eigene Regen + Regen von 1 + Überlauf von 0 (über 1) ≈ 3 × 2/s
-    expect(s.cells[2]!.energy - before).toBeCloseTo(5 * 3 * RULES.regenPerSecond, 0);
+    // Zelle 2: eigene Regen (2→2,5) + Regen von 1 (3) + Überlauf von 0 über 1 (3)
+    const gain = s.cells[2]!.energy - before;
+    expect(gain).toBeGreaterThanOrEqual(5 * (2 + 3 + 3) - 0.1);
+    expect(gain).toBeLessThanOrEqual(5 * (2.5 + 3 + 3) + 0.1);
   });
 
   it('ohne ausgehende Tentakel verfällt der Überschuss', () => {
     const s = game([cell(0, 0, 'player', 100), cell(900, 900, 'enemy', 10)]);
     run(s, 3);
     expect(s.cells[0]!.energy).toBe(100);
-    expect(s.cells[0]!.overflow).toBeLessThan(RULES.regenPerSecond);
+    expect(s.cells[0]!.overflow).toBeLessThan(0.1);
   });
 });
 
@@ -336,14 +341,12 @@ describe('Spielende', () => {
     expect(s.status).toBe('lost');
   });
 
-  it('1 gegen 1 ohne Unterstützung ist ein Patt: Angriffsfluss = Regeneration des Verteidigers', () => {
-    const s = game([cell(0, 0, 'player', 80), cell(400, 0, 'enemy', 20)]);
+  it('eine größere Zelle gewinnt 1 gegen 1 (höhere Regeneration)', () => {
+    const s = game([cell(0, 0, 'player', 80), cell(400, 0, 'enemy', 20), cell(900, 900, 'enemy', 10)]);
     const t = connected(s, 0, 1);
-    runUntil(s, () => t.state === 'attached');
-    const e = s.cells[1]!.energy;
-    run(s, 10);
-    expect(s.cells[1]!.energy).toBeCloseTo(e, 5);
-    expect(s.cells[1]!.owner).toBe('enemy');
+    runUntil(s, () => s.cells[1]!.owner === 'player', 60);
+    expect(s.cells[1]!.owner).toBe('player');
+    expect(t.state).toBe('attached');
   });
 });
 
