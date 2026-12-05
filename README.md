@@ -17,7 +17,8 @@ npm run preview    # Build lokal ansehen
 
 ## Deployment
 
-- **GitHub Pages:** Der Workflow `.github/workflows/deploy.yml` baut und deployt bei jedem Push.
-  Einmalig in den Repo-Einstellungen unter *Pages* die Quelle auf **GitHub Actions** stellen.
-- **Vercel:** Framework „Vite“, Build `npm run build`, Output `dist`.
+- **Vercel (aktiv):** Repo in Vercel importieren (Add New → Project → GitHub-Repo auswählen).
+  `vercel.json` setzt Build (`npm run build`) und Output (`dist`). Jeder Push erzeugt automatisch
+  ein Preview-Deployment, der Produktions-Branch ein Production-Deployment.
+- **CI:** `.github/workflows/ci.yml` führt bei jedem Push Tests und Build aus.
 - **Capacitor (später):** `base: './'` ist bereits gesetzt; `webDir` auf `dist` stellen.

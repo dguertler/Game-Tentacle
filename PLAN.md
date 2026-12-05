@@ -31,7 +31,7 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 - **Mobile:** `touch-action: none` auf dem Canvas, `overscroll-behavior: none` auf html/body, `100dvh`, Safe-Area-Ränder, `touch-action: manipulation` auf Buttons.
 - **KI:** Bewertungsfunktion mit Parametern pro Level (Reaktionszeit, Aggressivität, Angriffe bündeln, Cuts ab Level 3).
 - **Levels:** 3 handgebaute Levels (~6 / 10 / 15 Zellen). Fortschritt und Tutorial-Status in localStorage.
-- **Deploy:** `base: './'` – derselbe Build läuft auf GitHub Pages, Vercel und in Capacitor. GitHub-Actions-Workflow deployt bei jedem Push.
+- **Deploy:** Vercel (Repo bleibt privat). `base: './'` – derselbe Build läuft auch in Capacitor. GitHub-Actions-CI testet und baut bei jedem Push.
 
 ## Design
 
@@ -42,7 +42,7 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 
 ## Etappen
 
-1. **Gerüst:** Vite-Projekt, Mobile-CSS, Game-Loop, Deploy-Workflow
+1. **Gerüst:** Vite-Projekt, Mobile-CSS, Game-Loop, CI + Vercel-Config
 2. **Engine:** Zellen, Tentakel, Fluss, Überlauf, Übernahme, Kollision, Cut/Burst + Vitest-Tests
 3. **Steuerung & Darstellung:** Verbinden, Schneiden, Reichweiten-Vorschau, Pulsieren, Bezier, Impulse, Partikel
 4. **KI & Spielablauf:** Gegner-KI, 3 Levels, Siegbedingung, Levelauswahl
@@ -50,5 +50,5 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 
 ## Manuelle Schritte
 
-- GitHub Pages aktivieren: Repo-Einstellungen → Pages → Quelle „GitHub Actions“
+- Vercel: Repo einmalig in Vercel importieren (Vercel-GitHub-App für das private Repo freigeben)
 - Test auf echtem iPhone (Safari respektiert `overscroll-behavior` nicht zuverlässig)
