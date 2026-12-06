@@ -1,6 +1,7 @@
 /**
  * Level-Ziele und Sterne der Kampagne: Texte für Menü und HUD, Sterne-Auswertung am Matchende.
  */
+import { isHidden } from './engine';
 import type { GameState, LevelDef, LevelGoal } from './types';
 
 const time = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -41,7 +42,9 @@ export function goalStatus(state: GameState): { text: string; done: boolean } | 
   }
   if (g.type === 'destroy') {
     const core = state.cells.find((c) => c.kind === 'nucleus' && c.owner !== 'player');
-    return { text: `◉ Gegnerischer Zellkern: ${core ? Math.floor(core.energy) : 0}`, done: false };
+    // Im Nebel verrät das HUD die Energie nicht.
+    const value = !core ? '0' : isHidden(state, core) ? '?' : String(Math.floor(core.energy));
+    return { text: `◉ Gegnerischer Zellkern: ${value}`, done: false };
   }
   return null;
 }

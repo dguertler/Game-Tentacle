@@ -88,6 +88,9 @@ describe('Zellkern', () => {
     expect(goalIcon({ type: 'protect' })).toBe('🛡');
     const s = level([nucleus(500, 1000, 'player', 42), cell(500, 100, 'enemy', 10)], [], { type: 'protect' });
     expect(goalStatus(s)?.text).toBe('🛡 Zellkern: 42 Energie');
+    // Gegnerischer Zellkern im Nebel: Das HUD verrät seine Energie nicht.
+    const d = level([cell(500, 1300, 'player', 50), nucleus(500, 200, 'enemy', 33)], [{ x: 500, y: 200, r: 200 }], { type: 'destroy' });
+    expect(goalStatus(d)?.text).toBe('◉ Gegnerischer Zellkern: ?');
   });
 });
 
