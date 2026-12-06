@@ -59,7 +59,9 @@ import {
   type Trail,
 } from './shop';
 import type { BonusOffer } from './ui/screens';
-import { Tutorial } from './ui/tutorial';
+import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
+import { HintBar } from './ui/hint-bar';
+import { lossTip, TIPS, tipsAtStart, tipsFor, type TipId } from './tips';
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -75,6 +77,8 @@ const restartBtn = byId<HTMLButtonElement>('btn-restart');
 const menuBtn = byId<HTMLButtonElement>('btn-menu');
 const screens = new Screens(byId('overlay'), hud);
 const tutorialHint = byId<HTMLElement>('tutorial');
+/** Hinweisleiste unten: Tutorial-Schritte und einmalige Tipps. */
+const hintBar = new HintBar(tutorialHint);
 
 lockMobileGestures(canvas);
 
@@ -268,8 +272,13 @@ function startMatch(
   screens.hide();
   tutorial?.finish();
   tutorial = null;
+  hintBar.hide();
   if (mode === 'campaign' && def.id === LEVELS[0]!.id && !progress.data.tutorialDone) {
-    tutorial = new Tutorial(tutorialHint, () => progress.set('tutorialDone', true));
+    tutorial = new Tutorial(
+      hintBar,
+      () => progress.set('tutorialDone', true),
+      (step, index, result) => bus.emit('tutorial_step', { step, index, total: TUTORIAL_STEPS.length, result }),
+    );
   }
   pulse.reset();
   combo.reset();
@@ -278,6 +287,7 @@ function startMatch(
   surface.resize();
   setPaused(false);
   matchOpen = true;
+  if (!tutorial) offerTip(tipsAtStart(state));
   bus.emit('match_started', { gameId: GAME_ID, levelId: matchLevelId(), mode });
   if (matchDifficulty) {
     bus.emit('difficulty_applied', {
@@ -287,6 +297,20 @@ function startMatch(
       phase: matchDifficulty.phase,
     });
   }
+}
+
+/**
+ * Zeigt den ersten noch ungesehenen Tipp aus `ids` (einmal pro Spieler). Nicht während des
+ * Tutorials und nicht, solange schon ein Hinweis steht – ein verpasster Tipp kommt beim
+ * nächsten Anlass wieder.
+ */
+function offerTip(ids: readonly TipId[]): void {
+  if (ids.length === 0 || tutorial?.active || hintBar.visible) return;
+  const id = ids.find((x) => !progress.data.tipsSeen.includes(x));
+  if (!id) return;
+  progress.markTip(id);
+  hintBar.show(TIPS[id], { seconds: 7 });
+  bus.emit('tip_shown', { id });
 }
 
 /** Level-ID für die Telemetrie: Kampagnen-Nummer bzw. Run-Stufe. */
@@ -342,7 +366,7 @@ function showMenu(): void {
     renderer.reset();
   }
   ai = null;
-  tutorialHint.hidden = true;
+  hintBar.hide();
   screens.showMenu(
     LEVELS.map((l, i) => ({
       level: l,
@@ -619,6 +643,7 @@ function showRunEnd(
       owned,
       newRecord: runMode.lastEnd?.newRecord ?? false,
       runLevel: runMode.lastEnd?.runLevel ?? 1,
+      tip: won ? null : lossTip(progress.data.dda.lossStreak),
     },
     {
       again: () => {
@@ -634,12 +659,12 @@ function showRunEnd(
 function showPause(): void {
   if (state.status !== 'playing' || screens.isOpen) return;
   setPaused(true);
-  tutorialHint.hidden = true;
+  hintBar.hide();
   screens.showPause({
     resume: () => {
       screens.hide();
       setPaused(false);
-      if (tutorial?.active && tutorialHint.textContent) tutorialHint.hidden = false;
+      tutorial?.showHint();
     },
     restart: restartMatch,
     menu: showMenu,
@@ -658,7 +683,7 @@ function showResult(): void {
   const firstClear = won && !progress.isCompleted(level.id);
   const newBest = won ? progress.recordWin(level.id, state.time) : false;
   const xp = awardXp(won, firstClear, false);
-  tutorialHint.hidden = true;
+  hintBar.hide();
   const index = LEVELS.indexOf(level);
   const next = LEVELS[index + 1];
   input.enabled = false;
@@ -671,6 +696,7 @@ function showResult(): void {
       cellsTotal: state.cells.length,
       hasNext: !!next,
       newBest,
+      tip: won ? null : lossTip(progress.data.dda.lossStreak),
     },
     {
       next: () => next && startLevel(next),
@@ -683,6 +709,7 @@ function showResult(): void {
 
 /** Ergebnis einer Run-Stufe: weiter zur Auswahl oder Run-Ende. */
 function showRunResult(): void {
+  hintBar.hide();
   const run = runMode.snapshot;
   input.enabled = false;
   input.cancelAll();
@@ -735,6 +762,7 @@ const loop = new GameLoop({
     renderer.update(state, dt);
     pulse.update(dt);
     tutorial?.update(state);
+    if (matchOpen && !tutorial?.active) offerTip(tipsFor(state, state.events));
     if (state.events.length > 0) {
       renderer.consumeEvents(state, state.events);
       tutorial?.handleEvents(state, state.events);

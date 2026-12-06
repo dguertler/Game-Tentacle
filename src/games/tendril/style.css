@@ -346,6 +346,54 @@ body {
   display: none;
 }
 
+.hint-text {
+  display: block;
+}
+
+.hint-skip {
+  margin-top: 8px;
+  padding: 6px 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+  font: inherit;
+  font-size: 13px;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.hint-skip[hidden] {
+  display: none;
+}
+
+/* Tipp: heller, mit Glühbirne, damit er sich vom Tutorial-Schritt unterscheidet. */
+.tutorial-hint.is-tip {
+  background: #fff;
+  color: var(--ink);
+  border: 1.5px solid rgba(15, 23, 42, 0.12);
+}
+
+.tutorial-hint.is-tip .hint-text::before {
+  content: '💡 ';
+}
+
+/* Strategie-Tipp nach Niederlagen auf dem Ergebnisbildschirm */
+.loss-tip {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(13, 148, 136, 0.08);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.loss-tip::before {
+  content: '💡 ';
+}
+
 @keyframes hint-in {
   from {
     opacity: 0;

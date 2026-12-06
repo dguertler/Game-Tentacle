@@ -1,0 +1,58 @@
+/**
+ * Tipps im passenden Moment: Jeder erscheint einmal pro Spieler, genau dann, wenn die Mechanik
+ * zum ersten Mal wichtig wird. Dazu Strategie-Tipps für den Ergebnisbildschirm nach
+ * mehreren Niederlagen in Folge.
+ */
+import type { CellKind, GameEvent, GameState } from './types';
+
+export type TipId = 'tiers' | 'attacked' | 'overflow' | 'kind-nursery' | 'kind-bulwark';
+
+export const TIPS: Record<TipId, string> = {
+  tiers: 'Ab 40 Energie hält eine Zelle 2 Verbindungen, ab 80 drei. Die Ringe unter der Zelle zeigen freie Plätze.',
+  attacked: 'Du wirst angegriffen! Ziehe eine Gegenverbindung zur angreifenden Zelle – die Punkte löschen sich in der Mitte aus.',
+  overflow: 'Volle Zelle: Überschüssige Energie fließt über ihre Verbindungen weiter. Nutze sie als Versorger.',
+  'kind-nursery': 'Brutzelle (mit kreisenden Punkten): Ihre Verbindungen liefern doppelt so viel Energie.',
+  'kind-bulwark': 'Bollwerk (doppelter Rand): Nimmt nur halben Schaden – schwer zu erobern, gut zu halten.',
+};
+
+/** Strategie-Tipps nach Niederlagen, der Reihe nach. */
+export const LOSS_TIPS: readonly string[] = [
+  'Erobere zuerst nahe, schwache graue Zellen – sie kosten wenig und bringen schnell Nachschub.',
+  'Bündle Angriffe: Zwei Verbindungen auf dasselbe Ziel erobern es mehr als doppelt so schnell.',
+  'Kappen holt Energie zurück: Schneide eine aussichtslose Verbindung nah an der Startzelle.',
+  'Verteidige früh: Eine Gegenverbindung stoppt einen Angriff, bevor die Zelle fällt.',
+  'Schneide kurz vor dem Ziel: Der Energiestoß kann eine geschwächte Zelle auf einen Schlag erobern.',
+];
+
+/** Strategie-Tipp für die n-te Niederlage in Folge (ab der zweiten), sonst null. */
+export function lossTip(lossStreak: number): string | null {
+  if (lossStreak < 2) return null;
+  return LOSS_TIPS[(lossStreak - 2) % LOSS_TIPS.length]!;
+}
+
+const KIND_TIP: Partial<Record<CellKind, TipId>> = { nursery: 'kind-nursery', bulwark: 'kind-bulwark' };
+
+/** Tipps, die zu Beginn eines Matches fällig sind (neue Zelltypen auf der Karte). */
+export function tipsAtStart(state: GameState): TipId[] {
+  const out: TipId[] = [];
+  for (const c of state.cells) {
+    const id = KIND_TIP[c.kind];
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** Tipps, die die Ereignisse dieses Schritts auslösen. */
+export function tipsFor(state: GameState, events: readonly GameEvent[]): TipId[] {
+  const out: TipId[] = [];
+  for (const e of events) {
+    if (e.type === 'attach') {
+      const t = state.tentacles.find((x) => x.id === e.tentacleId);
+      if (t?.owner === 'enemy' && state.cells[t.to]?.owner === 'player') out.push('attacked');
+    } else if (e.type === 'relay' && state.cells[e.cellId]?.owner === 'player') {
+      out.push('overflow');
+    }
+  }
+  if (state.cells.some((c) => c.owner === 'player' && c.energy >= 40)) out.push('tiers');
+  return out;
+}

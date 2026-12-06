@@ -30,6 +30,8 @@ export interface ResultInfo {
   cellsTotal: number;
   hasNext: boolean;
   newBest: boolean;
+  /** Strategie-Tipp (nach mehreren Niederlagen in Folge). */
+  tip?: string | null;
 }
 
 /** Run-Karte im Menü. */
@@ -70,6 +72,8 @@ export interface RunEndInfo {
   newRecord: boolean;
   /** Erreichtes Run-Level. */
   runLevel: number;
+  /** Strategie-Tipp (nach mehreren Niederlagen in Folge). */
+  tip?: string | null;
 }
 
 /** Ein Fortschrittsbalken (Run-Level oder Konto-Level). */
@@ -273,6 +277,7 @@ export class Screens {
     panel.append(stats);
     if (info.won && info.newBest) panel.append(el('p', 'new-best', 'Neue Bestzeit!'));
     if (xp) panel.append(xpSummary(xp));
+    if (info.tip) panel.append(lossTipEl(info.tip));
     if (info.won && info.hasNext) panel.append(button('Nächstes Level', handlers.next, true));
     panel.append(button(info.won ? 'Nochmal' : 'Nochmal versuchen', handlers.retry, !info.won));
     panel.append(button('Levelauswahl', handlers.menu));
@@ -343,6 +348,7 @@ export class Screens {
     panel.append(stats);
     if (info.newRecord && !info.won) panel.append(el('p', 'new-best', 'Neuer Rekord!'));
     if (xp) panel.append(xpSummary(xp));
+    if (info.tip) panel.append(lossTipEl(info.tip));
     if (info.owned.length > 0) panel.append(ownedList(info.owned));
     panel.append(button('Neuer Run', handlers.again, true), button('Levelauswahl', handlers.menu));
     this.open(panel, false);
@@ -608,4 +614,11 @@ function button(label: string, onClick: () => void, primary = false): HTMLButton
   b.type = 'button';
   b.addEventListener('click', onClick);
   return b;
+}
+
+/** Strategie-Tipp auf Ergebnisbildschirmen. */
+function lossTipEl(tip: string): HTMLElement {
+  const p = el('p', 'loss-tip');
+  p.append(el('strong', undefined, 'Tipp: '), tip);
+  return p;
 }

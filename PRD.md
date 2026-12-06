@@ -83,7 +83,7 @@ Reihenfolge nach Priorität. ✅ = fertig, getestet und in der CI grün.
 | 7 | Monetarisierung (simuliert) | ✅ | Belohnungs-Werbung (+50 % XP, Gratis-Reroll, zweite Chance im Run); Spielwährung „Sporen“ nur für Kosmetik (Farben, Ranken-Muster), Pakete 1,99 €/4,99 €; VIP-Pass 4,99 €/Monat (Belohnungen ohne Werbung, täglich 50 Sporen, Gold-Farbe, Abzeichen) – kein Stärkevorteil. Alles simuliert, keine echten Zahlungen |
 | 8 | AutoBalancer | ✅ | Vergleicht Siegquoten mit den Zielquoten. Datenquellen: Telemetrie der aktuellen Config-Version (Vorrang), sonst Simulation im Browser mit Ersatzspieler-KI. Vorschläge erst ab 20 Matches und mehr als 5 Prozentpunkten Abweichung, in kleinen Schritten, mit Begründung, Unsicherheit und geschätzter Wirkung. Stellschrauben: Gegner-Startenergie und KI-Tempo je Level/Run-Stufe, Stärke je Fähigkeit; Grundregeln tabu. „Anwenden“ erzeugt eine neue A/B-Version, Zurücknehmen und Zurücksetzen jederzeit möglich |
 | 9 | KI, Arena, Ligen, Bestenliste | ⏳ offen | siehe Abschnitt 7.1 |
-| 10 | Tutorial & Level-Vielfalt | 📝 geplant | siehe Abschnitt 7.2 |
+| 10 | Tutorial & Level-Vielfalt | 🚧 Etappe 1 von 6 fertig | siehe Abschnitt 7.2 |
 
 ## 7. Ausstehende Punkte
 
@@ -140,7 +140,7 @@ gespiegelt, damit es fair bleibt.
 **Qualität:** Jedes neue Element bekommt Unit-Tests, KI-Unterstützung, Simulation und AutoBalancer-Ziele.
 
 **Umsetzung in Etappen (je mit Stopp):**
-1. Tutorial, Tipps, Überspringen, Abbruch-Messung
+1. ✅ Tutorial, Tipps, Überspringen, Abbruch-Messung (4 Mini-Schritte mit Zeitgrenzen 60/30/25/25 s, Gegner wartet bis zum Angriff; 5 einmalige Tipps: Stufen, Angriff, Überlauf, Brutzelle, Bollwerk; 5 Strategie-Tipps nach Niederlagen; Events `tutorial_step`, `tip_shown`; Speicherstand v7)
 2. Level-Ziele und 3 Sterne, Kapitel-Struktur und Speicherstand-Migration, Kapitel 1 auf 8 Level erweitern
 3. Zellwand + Mitochondrium, Kapitel 2
 4. Säurezone + Synapse, Kapitel 3

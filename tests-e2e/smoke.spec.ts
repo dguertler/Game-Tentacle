@@ -54,13 +54,15 @@ test('Level 1: Tutorial, Verbinden per Ziehen, Pause', async ({ page }) => {
   const hint = page.locator('#tutorial');
   await expect(hint).toBeVisible();
   await expect(hint).toContainText('Ziehe');
+  await expect(hint.getByRole('button', { name: 'Überspringen' })).toBeVisible();
 
   // Spielerzelle (500, 1330) → neutrale Zelle (250, 1000)
   await drag(page, await toScreen(page, 500, 1330), await toScreen(page, 250, 1000));
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { tendril: { state: { tentacles: unknown[] } } }).tendril.state.tentacles.length))
     .toBeGreaterThan(0);
-  await expect(hint).toBeHidden();
+  // Nächster Mini-Schritt: warten, bis die Zelle erobert ist.
+  await expect(hint).toContainText('warte');
 
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('heading', { name: 'Pause' })).toBeVisible();
@@ -305,4 +307,38 @@ test('AutoBalancer: Simulation, Vorschlag anwenden (neue Version) und zurückneh
   const after = await page.evaluate(() => JSON.parse(localStorage.getItem('tendril:config') ?? '{}'));
   expect(after.configVersion).not.toMatch(/-ab/);
   expect(await enemyEnergy()).toBe(30);
+});
+
+test('Tutorial: Überspringen beendet es dauerhaft, die Abbruch-Messung zählt mit', async ({ page }) => {
+  await page.getByRole('button', { name: /^Level 1:/ }).click();
+  const hint = page.locator('#tutorial');
+  await hint.getByRole('button', { name: 'Überspringen' }).click();
+  await expect(hint).toBeHidden();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tendril:save') ?? '{}'));
+  expect(saved.data.tutorialDone).toBe(true);
+  const steps = await page.evaluate(() =>
+    (window as unknown as { tendril: { telemetry: { all: { type: string; p: { step: string; result: string } }[] } } }).tendril.telemetry.all
+      .filter((r) => r.type === 'tutorial_step')
+      .map((r) => `${r.p.step}:${r.p.result}`),
+  );
+  expect(steps).toEqual(['connect:started', 'connect:skipped']);
+  // Neustart: kein Tutorial mehr
+  await page.getByRole('button', { name: 'Neustart' }).click();
+  await expect(hint).toBeHidden();
+});
+
+test('Nach 2 Niederlagen in Folge zeigt der Ergebnisbildschirm einen Strategie-Tipp', async ({ page }) => {
+  type T = { tendril: { state: { cells: { owner: string }[] }; startLevel(i: number): void } };
+  const lose = async () => {
+    await page.evaluate(() => {
+      const t = (window as unknown as T).tendril;
+      t.startLevel(0);
+      for (const c of t.state.cells) if (c.owner === 'player') c.owner = 'enemy';
+    });
+    await expect(page.getByRole('heading', { name: 'Verloren' })).toBeVisible({ timeout: 5000 });
+  };
+  await lose();
+  await expect(page.locator('.loss-tip')).toHaveCount(0);
+  await lose();
+  await expect(page.locator('.loss-tip')).toContainText('Tipp');
 });

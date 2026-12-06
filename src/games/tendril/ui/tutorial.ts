@@ -1,99 +1,130 @@
 import { curvePoint, tentacleCurve, type Curve, type Vec } from '../geometry';
 import { RULES } from '../rules';
-import type { GameEvent, GameState } from '../types';
+import type { Cell, GameEvent, GameState } from '../types';
 import { COLORS } from '../render/background';
+import type { HintBar } from './hint-bar';
 
 /*
- * Interaktives Tutorial für Level 1: Eine animierte Hand zeigt erst das Verbinden, dann das
- * Schneiden. Jeder Schritt endet, sobald der Spieler die Geste selbst ausführt.
+ * Geführtes Tutorial in Level 1, in Mini-Schritten ohne Textfenster. Jeder Schritt endet, sobald
+ * der Spieler die Handlung selbst ausführt; eine animierte Hand zeigt, was zu tun ist.
+ *   1. verbinden  2. erobern  3. schneiden  4. angreifen
+ * Solange die Grundlagen geübt werden (1–3), wartet der Gegner. Jeder Schritt hat eine Zeitgrenze,
+ * damit niemand festhängt. Über `report` wird jeder Schritt für die Abbruch-Messung gemeldet.
  */
 
-export type TutorialStep = 'connect' | 'cut' | 'done';
+export const TUTORIAL_STEPS = ['connect', 'capture', 'cut', 'attack'] as const;
+export type TutorialStep = (typeof TUTORIAL_STEPS)[number] | 'done';
+export type StepResult = 'started' | 'completed' | 'skipped' | 'timeout';
 
 const TEXT: Record<Exclude<TutorialStep, 'done'>, string> = {
-  connect: 'Ziehe von deiner grünen Zelle zu einer grauen, um sie mit Energie zu erobern.',
-  cut: 'Wische quer über deinen Tentakel: Der abgetrennte Teil schießt als Energieschub ins Ziel.',
+  connect: 'Ziehe von deiner Zelle zu einer grauen Zelle.',
+  capture: 'Gut! Deine Energie fließt hinüber – warte, bis die Zelle dir gehört.',
+  cut: 'Wische quer über deine Verbindung: Der vordere Teil schießt als Energiestoß ins Ziel.',
+  attack: 'Jetzt angreifen: Verbinde dich mit einer roten Zelle. Erobere alle roten Zellen, um zu gewinnen.',
 };
 
-/** Sekunden nach dem Andocken, bevor der Schnitt gezeigt wird. */
-const CUT_DELAY = 2.5;
-/** Nach so vielen Sekunden ohne Schnitt endet das Tutorial von selbst. */
-const CUT_TIMEOUT = 20;
+/** Zeitgrenze je Schritt in Sekunden (Spielzeit); danach geht es mit dem nächsten weiter. */
+const TIMEOUT: Record<Exclude<TutorialStep, 'done'>, number> = { connect: 60, capture: 30, cut: 25, attack: 25 };
+
+export type TutorialReport = (step: string, index: number, result: StepResult) => void;
 
 export class Tutorial {
   step: TutorialStep = 'connect';
-  private attachedAt = -1;
   private stepStarted = 0;
   private readonly curve: Curve = { x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0 };
   private readonly p: Vec = { x: 0, y: 0 };
 
   constructor(
-    private readonly hint: HTMLElement,
+    private readonly hint: HintBar,
     private readonly onDone: () => void,
+    private readonly report: TutorialReport = () => {},
   ) {
-    this.showText();
+    this.enter('connect', 0);
   }
 
   get active(): boolean {
     return this.step !== 'done';
   }
 
-  /** Solange der Spieler das Verbinden noch lernt, wartet der Gegner. */
+  get index(): number {
+    return TUTORIAL_STEPS.indexOf(this.step as (typeof TUTORIAL_STEPS)[number]);
+  }
+
+  /** Solange die Grundlagen geübt werden, wartet der Gegner. */
   get holdEnemy(): boolean {
-    return this.step === 'connect';
+    return this.step === 'connect' || this.step === 'capture' || this.step === 'cut';
   }
 
   handleEvents(state: GameState, events: readonly GameEvent[]): void {
     for (const e of events) {
-      if (this.step === 'connect' && e.type === 'connect' && e.owner === 'player') {
-        this.step = 'cut';
-        this.stepStarted = state.time;
-        this.attachedAt = -1;
-        this.hint.hidden = true;
-      } else if (this.step === 'cut' && e.type === 'attach' && this.attachedAt < 0) {
+      if (this.step === 'connect' && e.type === 'connect' && e.owner === 'player') this.advance(state, 'completed');
+      else if (this.step === 'capture' && e.type === 'capture' && e.to === 'player') this.advance(state, 'completed');
+      else if (this.step === 'cut' && e.type === 'cut') {
         const t = state.tentacles.find((x) => x.id === e.tentacleId);
-        if (t?.owner === 'player') this.attachedAt = state.time;
-      } else if (this.step === 'cut' && e.type === 'cut') {
+        if (!t || t.owner === 'player') this.advance(state, 'completed');
+      } else if (this.step === 'attack' && e.type === 'connect' && e.owner === 'player') {
         const t = state.tentacles.find((x) => x.id === e.tentacleId);
-        if (!t || t.owner === 'player') this.finish();
+        if (t && state.cells[t.to]?.owner === 'enemy') this.advance(state, 'completed');
       }
     }
   }
 
   update(state: GameState): void {
-    if (this.step !== 'cut') return;
-    if (this.attachedAt >= 0 && state.time - this.attachedAt >= CUT_DELAY && this.hint.hidden) this.showText();
-    if (state.time - this.stepStarted > CUT_TIMEOUT + CUT_DELAY || state.status !== 'playing') this.finish();
+    if (this.step === 'done') return;
+    if (state.status !== 'playing') return this.finish();
+    if (state.time - this.stepStarted > TIMEOUT[this.step]) this.advance(state, 'timeout');
+  }
+
+  /** Spieler überspringt den Rest. */
+  skip(): void {
+    if (this.step === 'done') return;
+    this.report(this.step, this.index, 'skipped');
+    this.finish();
   }
 
   finish(): void {
     if (this.step === 'done') return;
     this.step = 'done';
-    this.hint.hidden = true;
+    this.hint.hide();
     this.onDone();
+  }
+
+  /** Text des aktuellen Schritts wieder einblenden (z. B. nach der Pause). */
+  showHint(): void {
+    if (this.step !== 'done') this.hint.show(TEXT[this.step], { onSkip: () => this.skip() });
   }
 
   /** Zeichnet die Hand in Weltkoordinaten. `time` in Sekunden (Echtzeit). */
   draw(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
-    if (this.step === 'connect') this.drawConnect(ctx, state, time);
-    else if (this.step === 'cut' && this.attachedAt >= 0 && state.time - this.attachedAt >= CUT_DELAY) {
-      this.drawCut(ctx, state, time);
-    }
+    if (this.step === 'connect') this.drawConnect(ctx, state, time, 'neutral');
+    else if (this.step === 'cut') this.drawCut(ctx, state, time);
+    else if (this.step === 'attack') this.drawConnect(ctx, state, time, 'enemy');
   }
 
-  private showText(): void {
-    if (this.step === 'done') return;
-    this.hint.textContent = TEXT[this.step];
-    this.hint.hidden = false;
+  private advance(state: GameState, result: 'completed' | 'timeout'): void {
+    const i = this.index;
+    this.report(this.step, i, result);
+    const next = TUTORIAL_STEPS[i + 1];
+    if (!next) return this.finish();
+    this.stepStarted = state.time;
+    this.enter(next, i + 1);
   }
 
-  private drawConnect(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
-    const from = state.cells.find((c) => c.owner === 'player');
+  private enter(step: (typeof TUTORIAL_STEPS)[number], index: number): void {
+    this.step = step;
+    this.report(step, index, 'started');
+    this.showHint();
+  }
+
+  private drawConnect(ctx: CanvasRenderingContext2D, state: GameState, time: number, target: 'neutral' | 'enemy'): void {
+    // Startzelle: die stärkste eigene Zelle.
+    let from: Cell | null = null;
+    for (const c of state.cells) if (c.owner === 'player' && (!from || c.energy > from.energy)) from = c;
     if (!from) return;
     let to = null;
     let best = Infinity;
     for (const c of state.cells) {
-      if (c.owner !== 'neutral') continue;
+      if (c.owner !== target) continue;
       const d = Math.hypot(c.x - from.x, c.y - from.y) + c.energy * 6;
       if (d < best) {
         best = d;

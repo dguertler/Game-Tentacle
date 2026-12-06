@@ -22,6 +22,13 @@ export interface CoreEvents {
   /** Eine Fähigkeit wurde gewählt. */
   ability_picked: { id: string; rarity: string; options: string[]; stage: number };
   /** Ein Run endet. `stage` = erreichte Stufe (1-basiert). */
+  /**
+   * Schritt eines Tutorials. `result`: started, completed, skipped (Rest übersprungen) oder
+   * timeout (Zeitgrenze, es geht trotzdem weiter). Grundlage der Abbruch-Messung.
+   */
+  tutorial_step: { step: string; index: number; total: number; result: 'started' | 'completed' | 'skipped' | 'timeout' };
+  /** Ein einmaliger Tipp wurde gezeigt. */
+  tip_shown: { id: string };
   run_ended: { result: MatchResult; stage: number; totalStages: number; picks: string[] };
   /** XP gutgeschrieben. `track` z. B. 'account' oder 'run'; `level` = Level danach. */
   xp_gained: { track: string; amount: number; level: number; source: string };

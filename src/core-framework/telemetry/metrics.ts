@@ -208,3 +208,55 @@ export function computeDraftStats(records: readonly TelemetryRecord[]): DraftSta
     .sort((a, b) => b.picked - a.picked || a.id.localeCompare(b.id));
   return { runs, runWinRate: rate(won, runs), avgStage: runs > 0 ? stages / runs : null, rerolls, abilities };
 }
+
+/** Ein Schritt eines Tutorials in der Abbruch-Messung. */
+export interface FunnelStep {
+  step: string;
+  index: number;
+  started: number;
+  completed: number;
+  timeout: number;
+  skipped: number;
+  /** Anteil der Tutorial-Starts, die diesen Schritt erreicht haben. */
+  reached: Rate;
+}
+
+export interface TutorialFunnel {
+  /** Wie oft das Tutorial begonnen wurde (Schritt 0 gestartet). */
+  starts: number;
+  /** Wie oft der letzte Schritt abgeschlossen (oder per Zeitgrenze beendet) wurde. */
+  finished: number;
+  skipped: number;
+  steps: FunnelStep[];
+}
+
+/**
+ * Abbruch-Messung aus `tutorial_step`: Wie viele erreichen jeden Schritt, wo wird übersprungen,
+ * wo greift die Zeitgrenze (Hinweis auf eine unklare Erklärung)?
+ */
+export function computeTutorialFunnel(records: readonly TelemetryRecord[]): TutorialFunnel {
+  const steps = new Map<number, Omit<FunnelStep, 'reached'>>();
+  let total = 0;
+  for (const r of records) {
+    if (r.type !== 'tutorial_step') continue;
+    const p = r.p as Record<string, unknown>;
+    if (typeof p.step !== 'string' || !Number.isInteger(p.index)) continue;
+    const index = p.index as number;
+    if (Number.isInteger(p.total)) total = Math.max(total, p.total as number);
+    let e = steps.get(index);
+    if (!e) steps.set(index, (e = { step: p.step, index, started: 0, completed: 0, timeout: 0, skipped: 0 }));
+    if (p.result === 'started') e.started++;
+    else if (p.result === 'completed') e.completed++;
+    else if (p.result === 'timeout') e.timeout++;
+    else if (p.result === 'skipped') e.skipped++;
+  }
+  const list = [...steps.values()].sort((a, b) => a.index - b.index);
+  const starts = steps.get(0)?.started ?? 0;
+  const last = total > 0 ? steps.get(total - 1) : list[list.length - 1];
+  return {
+    starts,
+    finished: last ? last.completed + last.timeout : 0,
+    skipped: list.reduce((s, e) => s + e.skipped, 0),
+    steps: list.map((e) => ({ ...e, reached: rate(e.started, starts) })),
+  };
+}

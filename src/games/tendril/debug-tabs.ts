@@ -21,7 +21,7 @@ import { levelInfo, xpForLevel } from '../../core-framework/progression/progress
 import { adjustmentFor, defaultDda, type DdaAdjustment } from '../../core-framework/difficulty/difficulty';
 import { computeMonetizationStats, type SimulatedAds } from '../../core-framework/monetization/monetization';
 import { COSMETICS, CURRENCY, SPORE_PACKS, VIP_PRODUCT } from './shop';
-import { computeDraftStats, computeMetrics } from '../../core-framework/telemetry/metrics';
+import { computeDraftStats, computeMetrics, computeTutorialFunnel } from '../../core-framework/telemetry/metrics';
 import type { TelemetryLogger } from '../../core-framework/telemetry/telemetry';
 import { ABILITIES } from './abilities';
 import { formatRate, type Observation, type Suggestion } from '../../core-framework/balancing/balancer';
@@ -70,6 +70,13 @@ const FEATURE_LABEL: Record<TendrilFeature, string> = {
   comboPitch: 'Steigende Tonhöhe bei Kombos',
   dda: 'Anpassende Schwierigkeit (DDA)',
   monetization: 'Monetarisierung (Shop, Werbung, VIP)',
+};
+
+const TUTORIAL_STEP_LABEL: Record<string, string> = {
+  connect: 'Verbinden',
+  capture: 'Erobern',
+  cut: 'Schneiden',
+  attack: 'Angreifen',
 };
 
 /** Overrides aus dem Dashboard bekommen eine eigene configVersion, damit sie die Telemetrie nicht vermischen. */
@@ -135,6 +142,23 @@ function telemetryTab(root: HTMLElement, ctx: DebugContext, refresh: () => void)
     ),
   );
 
+  const funnel = computeTutorialFunnel(records);
+  const tut = section(root, 'Tutorial (Abbruch-Messung)');
+  tut.append(
+    stat('Begonnen · beendet · übersprungen', `${funnel.starts} · ${funnel.finished} · ${funnel.skipped}`),
+    table(
+      ['Schritt', 'Erreicht', 'Geschafft', 'Zeitgrenze', 'Übersprungen'],
+      funnel.steps.map((st) => [
+        `${st.index + 1}. ${TUTORIAL_STEP_LABEL[st.step] ?? st.step}`,
+        percent(st.reached),
+        String(st.completed),
+        String(st.timeout),
+        String(st.skipped),
+      ]),
+    ),
+    h('p', 'dbg-note', 'Viele Zeitgrenzen bei einem Schritt deuten auf eine unklare Erklärung hin.'),
+  );
+
   section(root, 'Daten').append(
     buttonRow(
       button('Aktualisieren', refresh),
@@ -190,6 +214,14 @@ function cheatsTab(root: HTMLElement, ctx: DebugContext, refresh: () => void): v
     buttonRow(
       button(`Alles freischalten (Level ${maxUnlock})`, () => setXp(xpForLevel(ACCOUNT_CURVE, maxUnlock))),
       button('Konto-XP auf 0', () => setXp(0), 'danger'),
+    ),
+    stat('Tutorial · gesehene Tipps', `${p.data.tutorialDone ? 'erledigt' : 'offen'} · ${p.data.tipsSeen.length}`),
+    buttonRow(
+      button('Tutorial & Tipps zurücksetzen', () => {
+        p.data.tipsSeen = [];
+        p.set('tutorialDone', false);
+        refresh();
+      }),
     ),
   );
 

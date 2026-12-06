@@ -35,6 +35,8 @@ export interface Progress {
   wallet: WalletState;
   /** Gewähltes Muster der eigenen Verbindungen. */
   trail: string;
+  /** Bereits gezeigte Tipps (jeder erscheint nur einmal). */
+  tipsSeen: string[];
 }
 
 export interface RunStats {
@@ -60,6 +62,7 @@ export function defaultProgress(): Progress {
     dda: defaultDda(),
     wallet: defaultWallet(),
     trail: 'plain',
+    tipsSeen: [],
   };
 }
 
@@ -93,6 +96,7 @@ export function sanitize(raw: unknown): Progress {
   p.dda = sanitizeDda(r.dda);
   p.wallet = sanitizeWallet(r.wallet);
   if (r.trail === 'glow' || r.trail === 'flow') p.trail = r.trail;
+  if (Array.isArray(r.tipsSeen)) p.tipsSeen = [...new Set(r.tipsSeen.filter((x): x is string => typeof x === 'string'))];
   return p;
 }
 
@@ -111,13 +115,13 @@ function addAccountXp(data: unknown): unknown {
 
 export const PROGRESS_SCHEMA: SaveSchema<Progress> = {
   key: 'tendril:save',
-  version: 6,
+  version: 7,
   defaults: defaultProgress,
   sanitize,
   // Version 1 hatte dasselbe Datenformat, nur ohne Umschlag.
-  // v4 → v5: DDA-Schätzung, v5 → v6: Geldbörse und Muster (ergänzt sanitize).
+  // v4 → v5: DDA-Schätzung, v5 → v6: Geldbörse und Muster, v6 → v7: gezeigte Tipps (ergänzt sanitize).
   // v2 → v3: Run-Modus (fehlende Felder ergänzt sanitize mit Standardwerten).
-  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data, 5: (data) => data },
+  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data, 5: (data) => data, 6: (data) => data },
   legacy: [{ key: 'tendril:v1', version: 1 }],
 };
 
@@ -158,6 +162,14 @@ export class ProgressStore {
   set<K extends 'tutorialDone' | 'sound' | 'haptics' | 'run' | 'pity' | 'skin' | 'dda' | 'trail'>(key: K, value: Progress[K]): void {
     this.data[key] = value;
     this.save.save();
+  }
+
+  /** Merkt einen Tipp als gezeigt. Gibt true zurück, wenn er neu war. */
+  markTip(id: string): boolean {
+    if (this.data.tipsSeen.includes(id)) return false;
+    this.data.tipsSeen.push(id);
+    this.save.save();
+    return true;
   }
 
   /** Schreibt Konto-XP gut und gibt den Verlauf (Level vorher/nachher) zurück. */
