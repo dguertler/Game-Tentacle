@@ -369,3 +369,20 @@ test('Halten-Ziel: Markierung, Anzeige im HUD und Sieg nach der Haltezeit', asyn
   await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
   await expect(goal).toBeHidden();
 });
+
+test('Übermacht-Balken: ein Segment je Partei, Breite nach Punkten, Feld bleibt ruhig', async ({ page }) => {
+  type T = { tendril: { state: { cells: { owner: string; energy: number }[] }; startLevel(i: number): void } };
+  const hudHeight = () => page.locator('#hud').evaluate((el) => el.getBoundingClientRect().height);
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(1));
+  const bar = page.locator('#power-bar');
+  await expect(bar.locator('.power-seg')).toHaveCount(3);
+  await expect(bar.locator('.power-enemy2')).toHaveCount(1);
+  const h = await hudHeight();
+  // Alle Gegnerzellen leeren: der Spieler-Anteil wächst auf (fast) 100 %.
+  await page.evaluate(() => {
+    const s = (window as unknown as T).tendril.state;
+    for (const c of s.cells) if (c.owner === 'enemy' || c.owner === 'enemy2') c.energy = 0.01;
+  });
+  await expect(bar).toHaveAttribute('aria-label', /Du (9\d|100) %/);
+  expect(await hudHeight()).toBe(h);
+});

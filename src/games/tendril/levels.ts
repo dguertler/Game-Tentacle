@@ -19,6 +19,8 @@ export const BOSS_STARS = 10;
 
 const p = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'player', energy });
 const e = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'enemy', energy });
+/** Zweiter Gegner (eigene Farbe und KI, bekämpft auch den ersten). */
+const e2 = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'enemy2', energy });
 const n = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'neutral', energy });
 
 export const LEVELS: readonly LevelDef[] = [
@@ -41,13 +43,13 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 2,
     name: 'Zange',
-    hint: 'Zwei Gegner greifen von beiden Seiten an. Sichere die Mitte.',
+    hint: 'Zwei Gegner, Rot und Orange – sie kämpfen auch gegeneinander. Sichere die Mitte.',
     difficulty: 'medium',
     stars: { time: 140, maxLost: 1 },
     cells: [
       p(500, 1340, 65),
-      e(230, 260, 28),
-      e(770, 260, 28),
+      e(230, 260, 60),
+      e2(770, 260, 60),
       n(500, 1060, 16),
       n(190, 1160, 10),
       n(810, 1160, 10),
@@ -101,14 +103,14 @@ export const LEVELS: readonly LevelDef[] = [
   {
     id: 5,
     name: 'Gabelung',
-    hint: 'Zwei Gegner an den Flanken. Teile deine Kräfte klug auf.',
+    hint: 'Zwei verfeindete Gegner an den Flanken. Lass sie sich schwächen, dann schlag zu.',
     difficulty: 'medium',
     stars: { time: 150, maxLost: 1 },
     cells: [
       p(380, 1380, 45),
       p(620, 1380, 45),
-      e(150, 300, 35),
-      e(850, 300, 35),
+      e(150, 300, 77),
+      e2(850, 300, 77),
       n(500, 1120, 14),
       n(200, 1000, 12),
       n(800, 1000, 12),

@@ -6,6 +6,9 @@ export const COLORS: {
   /** Farbe des Spielers – per Skin änderbar (setPlayerColor). */
   player: string;
   readonly enemy: string;
+  /** Zweiter und dritter Gegner (eigene KIs, die auch einander bekämpfen). */
+  readonly enemy2: string;
+  readonly enemy3: string;
   readonly neutral: string;
   readonly ink: string;
   readonly shield: string;
@@ -14,6 +17,8 @@ export const COLORS: {
   dot: 'rgba(15, 23, 42, 0.09)',
   player: '#0d9488',
   enemy: '#e11d48',
+  enemy2: '#ea580c',
+  enemy3: '#9333ea',
   neutral: '#64748b',
   ink: '#0f172a',
   /** Schild-Farbe (Abwehr-Fähigkeiten). */

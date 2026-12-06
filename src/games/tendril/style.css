@@ -5,6 +5,7 @@
   --enemy: #e11d48;
   --neutral: #64748b;
   --hud-h: 56px;
+  --power-h: 12px;
 }
 
 *,
@@ -53,8 +54,8 @@ body {
   top: 0;
   left: 0;
   right: 0;
-  height: calc(var(--hud-h) + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+  height: calc(var(--hud-h) + var(--power-h) + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(12px, env(safe-area-inset-right)) var(--power-h) max(12px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1084,4 +1085,47 @@ body {
 
 .btn.shop-pack {
   font-size: 14px;
+}
+
+/* ------------------------------------------------------------- Übermacht */
+.power-bar {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: 2px;
+  height: 8px;
+  display: flex;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #e2e8f0;
+  box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.08);
+}
+
+.power-seg {
+  height: 100%;
+  min-width: 0;
+  transition: width 0.4s ease-out;
+}
+
+.power-seg + .power-seg {
+  box-shadow: inset 2px 0 0 #fcfbfc;
+}
+
+.power-player {
+  background: var(--player);
+}
+.power-enemy {
+  background: var(--enemy);
+}
+.power-enemy2 {
+  background: #ea580c;
+}
+.power-enemy3 {
+  background: #9333ea;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .power-seg {
+    transition: none;
+  }
 }

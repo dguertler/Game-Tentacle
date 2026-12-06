@@ -1,9 +1,9 @@
 import './style.css';
 import { GameLoop } from '../../core-framework/loop/loop';
 import { AI_PRESETS, AiController } from './ai';
-import { clearEvents, connect, createGame, step } from './engine';
+import { clearEvents, connect, createGame, factionPower, step } from './engine';
 import { LEVELS } from './levels';
-import type { ActiveFaction, GameState, LevelDef, Modifiers } from './types';
+import { ENEMY_FACTIONS, isEnemy, type ActiveFaction, type GameState, type LevelDef, type Modifiers } from './types';
 import { InputController } from './input/controller';
 import { bindPointer } from '../../core-framework/input/pointer';
 import { lockMobileGestures, measureSafeAreaBottom } from '../../core-framework/platform/mobile';
@@ -61,6 +61,7 @@ import {
 import type { BonusOffer } from './ui/screens';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
 import { HintBar } from './ui/hint-bar';
+import { PowerBar } from './ui/power-bar';
 import { chapterEntries, isLevelUnlocked } from './campaign';
 import { goalStatus, starsFor } from './objectives';
 import { lossTip, TIPS, tipsAtStart, tipsFor, type TipId } from './tips';
@@ -82,6 +83,8 @@ const tutorialHint = byId<HTMLElement>('tutorial');
 const hudGoal = byId<HTMLElement>('hud-goal');
 /** Hinweisleiste unten: Tutorial-Schritte und einmalige Tipps. */
 const hintBar = new HintBar(tutorialHint);
+/** Übermacht-Balken unter dem HUD. */
+const powerBar = new PowerBar(byId<HTMLElement>('power-bar'));
 
 lockMobileGestures(canvas);
 
@@ -96,7 +99,8 @@ let dashboard: DebugDashboard | null = null;
 
 let level: LevelDef = LEVELS[0]!;
 let state: GameState = createGame(level);
-let ai: AiController | null = null;
+/** Eine KI je Gegner-Fraktion (leer im Menü). */
+let ais: AiController[] = [];
 /** Echtzeit, zu der das Spiel endete (für die verzögerte Ergebnis-Anzeige). */
 let gameOverAt = -1;
 let tutorial: Tutorial | null = null;
@@ -263,7 +267,10 @@ function startMatch(
   matchDifficulty = feature('dda') ? adjustmentFor(progress.data.dda, matchMode === 'campaign') : null;
   const baseAi = balancedAi(AI_PRESETS[def.difficulty], key);
   const aiConfig = matchDifficulty ? tuneAi(baseAi, matchDifficulty) : baseAi;
-  ai = new AiController('enemy', aiConfig, (Math.random() * 2 ** 31) | 0);
+  const seed = (Math.random() * 2 ** 31) | 0;
+  const enemyFactions = ENEMY_FACTIONS.filter((f) => def.cells.some((c) => c.owner === f));
+  ais = enemyFactions.map((f, i) => new AiController(f, aiConfig, seed + i * 104729));
+  powerBar.setup(['player', ...enemyFactions]);
   gameOverAt = -1;
   renderer.reset();
   input.cancelAll();
@@ -378,7 +385,7 @@ function showMenu(): void {
     state = createGame(level);
     renderer.reset();
   }
-  ai = null;
+  ais = [];
   hintBar.hide();
   screens.showMenu(
     chapterEntries(progress),
@@ -769,7 +776,7 @@ let fps = 60;
 
 const loop = new GameLoop({
   update(dt) {
-    if (!tutorial?.holdEnemy) ai?.update(state, dt);
+    if (!tutorial?.holdEnemy) for (const a of ais) a.update(state, dt);
     step(state, dt);
     renderer.update(state, dt);
     pulse.update(dt);
@@ -792,6 +799,7 @@ const loop = new GameLoop({
     renderer.draw(ctx, state, input, state.time, now);
     if (tutorial?.active && !screens.isOpen) tutorial.draw(ctx, state, now);
     updateGoal();
+    powerBar.update(factionPower(state));
     if (pulse.active) {
       const vp = surface.viewport;
       ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);
@@ -887,8 +895,10 @@ if (testMode) {
       forceResult: (won) => {
         if (!matchOpen || state.status !== 'playing') return;
         // Alle Zellen der unterlegenen Seite umfärben; die Engine erkennt das Spielende im nächsten Schritt.
-        const loser = won ? 'enemy' : 'player';
-        for (const c of state.cells) if (c.owner === loser) c.owner = won ? 'player' : 'enemy';
+        for (const c of state.cells) {
+          if (won && isEnemy(c.owner)) c.owner = 'player';
+          else if (!won && c.owner === 'player') c.owner = 'enemy';
+        }
       },
       progress,
       runMode,
@@ -900,11 +910,11 @@ if (testMode) {
       onProgressChanged: () => {
         applySkin();
         // Menü offen (dort läuft keine KI)? Dann mit neuem Stand neu zeichnen.
-        if (ai === null && screens.isOpen) showMenu();
+        if (ais.length === 0 && screens.isOpen) showMenu();
       },
       restartRunStage: () => {
         if (mode === 'run' && matchOpen) startRunStage();
-        else if (ai === null && screens.isOpen) showMenu();
+        else if (ais.length === 0 && screens.isOpen) showMenu();
       },
     }),
     {

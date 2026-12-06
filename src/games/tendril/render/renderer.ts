@@ -14,6 +14,12 @@ const FACTION_COLOR: Record<Faction, string> = {
   get enemy() {
     return COLORS.enemy;
   },
+  get enemy2() {
+    return COLORS.enemy2;
+  },
+  get enemy3() {
+    return COLORS.enemy3;
+  },
   get neutral() {
     return COLORS.neutral;
   },

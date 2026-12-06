@@ -7,7 +7,7 @@ const time = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s
 
 /** Ziel als Satz für die Levelauswahl. */
 export function goalText(goal: LevelGoal | undefined): string {
-  if (!goal || goal.type === 'conquer') return 'Erobere alle roten Zellen.';
+  if (!goal || goal.type === 'conquer') return 'Erobere alle gegnerischen Zellen.';
   if (goal.type === 'hold') {
     const n = goal.cells.length;
     return `Halte ${n === 1 ? 'die markierte Zelle' : `alle ${n} markierten Zellen`} ${goal.seconds} s am Stück.`;

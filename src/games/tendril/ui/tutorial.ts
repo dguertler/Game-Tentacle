@@ -1,6 +1,6 @@
 import { curvePoint, tentacleCurve, type Curve, type Vec } from '../geometry';
 import { RULES } from '../rules';
-import type { Cell, GameEvent, GameState } from '../types';
+import { isEnemy, type Cell, type GameEvent, type GameState } from '../types';
 import { COLORS } from '../render/background';
 import type { HintBar } from './hint-bar';
 
@@ -64,7 +64,8 @@ export class Tutorial {
         if (!t || t.owner === 'player') this.advance(state, 'completed');
       } else if (this.step === 'attack' && e.type === 'connect' && e.owner === 'player') {
         const t = state.tentacles.find((x) => x.id === e.tentacleId);
-        if (t && state.cells[t.to]?.owner === 'enemy') this.advance(state, 'completed');
+        const owner = t ? state.cells[t.to]?.owner : undefined;
+        if (owner && isEnemy(owner)) this.advance(state, 'completed');
       }
     }
   }
@@ -124,7 +125,7 @@ export class Tutorial {
     let to = null;
     let best = Infinity;
     for (const c of state.cells) {
-      if (c.owner !== target) continue;
+      if (target === 'neutral' ? c.owner !== 'neutral' : !isEnemy(c.owner)) continue;
       const d = Math.hypot(c.x - from.x, c.y - from.y) + c.energy * 6;
       if (d < best) {
         best = d;

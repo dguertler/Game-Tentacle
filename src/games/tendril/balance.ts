@@ -6,7 +6,7 @@
  */
 import { CONFIG_DEFAULTS } from './config';
 import type { AiConfig } from './ai';
-import type { LevelDef } from './types';
+import { isEnemy, type LevelDef } from './types';
 
 export interface LevelBalance {
   /** Faktor auf die Startenergie der Gegnerzellen. */
@@ -47,7 +47,7 @@ export function balancedLevel(def: LevelDef, key: string): LevelDef {
   if (f === 1) return def;
   return {
     ...def,
-    cells: def.cells.map((c) => (c.owner === 'enemy' ? { ...c, energy: Math.max(1, Math.min(100, Math.round(c.energy * f))) } : c)),
+    cells: def.cells.map((c) => (isEnemy(c.owner) ? { ...c, energy: Math.max(1, Math.min(100, Math.round(c.energy * f))) } : c)),
   };
 }
 

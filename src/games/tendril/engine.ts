@@ -1,5 +1,6 @@
 import { intersectCurve, tentacleCurve, distance, type Curve } from './geometry';
 import { RULES, maxTentaclesFor, regenFor, tentacleEnergy } from './rules';
+import { ACTIVE_FACTIONS, isEnemy } from './types';
 import type {
   ActiveFaction,
   Cell,
@@ -72,7 +73,7 @@ export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, 
     time: 0,
     status: 'playing',
     nextId: 1,
-    mods: { player: mods.player ?? defaultModifiers(), enemy: mods.enemy ?? defaultModifiers() },
+    mods: Object.fromEntries(ACTIVE_FACTIONS.map((f) => [f, mods[f] ?? defaultModifiers()])) as Record<ActiveFaction, Modifiers>,
     goal: level.goal ?? { type: 'conquer' },
     holdTime: 0,
     lost: 0,
@@ -117,6 +118,17 @@ export function effectiveEnergy(state: GameState, cell: Cell): number {
     if (t.from === cell.id && t.state !== 'retracting') e += segmentEnergy(t, t.extent);
   }
   return e;
+}
+
+/**
+ * Punkte je aktiver Partei für die Übermacht-Anzeige: Energie in ihren Zellen, in ihren
+ * Tentakeln und in den Punkten, die gerade darin unterwegs sind. Neutrale zählen nicht.
+ */
+export function factionPower(state: GameState): Record<ActiveFaction, number> {
+  const out = Object.fromEntries(ACTIVE_FACTIONS.map((f) => [f, 0])) as Record<ActiveFaction, number>;
+  for (const c of state.cells) if (c.owner !== 'neutral') out[c.owner] += c.energy;
+  for (const t of state.tentacles) out[t.owner] += segmentEnergy(t, t.extent) + t.packets.length;
+  return out;
 }
 
 /** Wie viele weitere Tentakel die Zelle gerade ausfahren darf. */
@@ -724,7 +736,7 @@ function checkGameOver(state: GameState): void {
   let enemy = 0;
   for (const c of state.cells) {
     if (c.owner === 'player') player++;
-    else if (c.owner === 'enemy') enemy++;
+    else if (isEnemy(c.owner)) enemy++;
   }
   if (player === 0) {
     state.status = 'lost';

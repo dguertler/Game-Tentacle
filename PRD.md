@@ -147,6 +147,11 @@ gespiegelt, damit es fair bleibt.
 5. Membran + Lysosom, Kapitel 4
 6. Nebel + Zellkern, Kapitel 5
 
+**Nachträge aus dem Feedback zu Etappe 2:**
+- ✅ Ruhiges Bild: feste Reserve unten für Hinweise, das Spielfeld springt nicht mehr.
+- ✅ Getrennte Gegner: bis zu 3 Gegnerfraktionen (Rot, Orange, Violett), je mit eigener KI; sie kämpfen auch gegeneinander (aber lieber gegen den Spieler). Zange und Gabelung nutzen zwei Gegner (per Simulation auf ~70 % Siegquote abgestimmt).
+- ✅ Übermacht-Balken unter dem HUD: ein farbiges Segment je Partei, Breite = Anteil an allen Punkten (Energie in Zellen + Tentakeln; neutrale Zellen zählen nicht).
+
 ### 7.3 Weitere offene Punkte
 
 | Punkt | Beschreibung |

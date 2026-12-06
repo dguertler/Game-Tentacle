@@ -10,7 +10,7 @@ import { balancedAi, balancedLevel } from './balance';
 import { clearEvents, createGame, step } from './engine';
 import { LEVELS } from './levels';
 import { generateRunLevel, RUN_STAGES } from './run-levels';
-import type { LevelDef } from './types';
+import { ENEMY_FACTIONS, type LevelDef } from './types';
 
 const DT = 1 / 60;
 const MAX_TIME = 360;
@@ -25,10 +25,13 @@ export interface SimResult {
 /** Ein Match ohne Grafik. `enemy`: KI des Levels (Standard: Preset mit Balancing). */
 export function playMatch(level: LevelDef, proxy: Proxy, seed: number, enemy?: AiConfig): SimResult {
   const state = createGame(level);
-  const enemyAi = new AiController('enemy', enemy ?? AI_PRESETS[level.difficulty], seed);
+  // Eine KI je Gegner-Fraktion auf der Karte.
+  const enemies = ENEMY_FACTIONS.filter((f) => level.cells.some((c) => c.owner === f)).map(
+    (f, i) => new AiController(f, enemy ?? AI_PRESETS[level.difficulty], seed + i * 104729),
+  );
   const player = proxy === 'passive' ? null : new AiController('player', AI_PRESETS[proxy], seed * 7919);
   while (state.status === 'playing' && state.time < MAX_TIME) {
-    enemyAi.update(state, DT);
+    for (const ai of enemies) ai.update(state, DT);
     player?.update(state, DT);
     step(state, DT);
     clearEvents(state);

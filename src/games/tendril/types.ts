@@ -1,6 +1,15 @@
-export type Faction = 'player' | 'enemy' | 'neutral';
+export type Faction = 'player' | 'enemy' | 'enemy2' | 'enemy3' | 'neutral';
 /** Fraktionen, die Tentakel ausfahren können. */
 export type ActiveFaction = Exclude<Faction, 'neutral'>;
+/** Gegner-Fraktionen: jede mit eigener KI und Farbe; sie bekämpfen auch einander. */
+export type EnemyFaction = Exclude<ActiveFaction, 'player'>;
+export const ENEMY_FACTIONS: readonly EnemyFaction[] = ['enemy', 'enemy2', 'enemy3'];
+export const ACTIVE_FACTIONS: readonly ActiveFaction[] = ['player', ...ENEMY_FACTIONS];
+
+/** Gehört die Zelle einem Gegner (egal welchem)? */
+export function isEnemy(owner: Faction): owner is EnemyFaction {
+  return owner !== 'player' && owner !== 'neutral';
+}
 
 /**
  * Zelltypen: normal; Brutzelle (erzeugt doppelt so viel Energie); Bollwerk (nimmt halben Schaden).

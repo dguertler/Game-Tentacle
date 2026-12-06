@@ -23,6 +23,9 @@ import type { ActiveFaction, Cell, GameState, Tentacle } from './types';
  *   – (schwer) Tentakel kurz vor der Startzelle schneiden, wenn der Burst das Ziel erobert
  */
 
+/** Gegner-KIs greifen einander seltener an als den Spieler (Faktor auf die Angriffsbewertung). */
+export const RIVAL_FACTOR = 0.35;
+
 export interface AiConfig {
   /** Mittlere Bedenkzeit zwischen zwei Entscheidungen (Sekunden). */
   thinkInterval: number;
@@ -177,6 +180,8 @@ export class AiController {
             score = this.scoreSupport(state, src, target, cost, threat);
           } else {
             score = this.scoreAttack(state, src, target, cost, newShare);
+            // Mehrere Gegner: Sie bekämpfen sich auch gegenseitig, aber seltener als den Spieler.
+            if (me !== 'player' && target.owner !== 'player') score *= RIVAL_FACTOR;
           }
           // Eine selbst bedrohte Zelle schwächt sich nicht durch neue Tentakel (außer zur Abwehr).
           if (srcThreat > 0 && !(target.owner !== me && target.owner !== 'neutral' && attacks(state, target.id, src.id))) {

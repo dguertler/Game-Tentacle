@@ -3,7 +3,7 @@
  * zum ersten Mal wichtig wird. Dazu Strategie-Tipps für den Ergebnisbildschirm nach
  * mehreren Niederlagen in Folge.
  */
-import type { CellKind, GameEvent, GameState } from './types';
+import { isEnemy, type CellKind, type GameEvent, type GameState } from './types';
 
 export type TipId = 'tiers' | 'attacked' | 'overflow' | 'kind-nursery' | 'kind-bulwark';
 
@@ -48,7 +48,7 @@ export function tipsFor(state: GameState, events: readonly GameEvent[]): TipId[]
   for (const e of events) {
     if (e.type === 'attach') {
       const t = state.tentacles.find((x) => x.id === e.tentacleId);
-      if (t?.owner === 'enemy' && state.cells[t.to]?.owner === 'player') out.push('attacked');
+      if (t && isEnemy(t.owner) && state.cells[t.to]?.owner === 'player') out.push('attacked');
     } else if (e.type === 'relay' && state.cells[e.cellId]?.owner === 'player') {
       out.push('overflow');
     }
