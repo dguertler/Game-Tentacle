@@ -13,6 +13,43 @@ export interface Cell {
   overflow: number;
   /** Reihum-Zähler: auf welchen ausgehenden Tentakel der nächste durchgereichte Punkt geht. */
   relay: number;
+  /** Bis zu diesem Zeitpunkt (Spielzeit) sendet die Zelle keine Energie (gelähmt). */
+  stunUntil: number;
+}
+
+/**
+ * Veränderungen der Grundregeln für eine Fraktion (z. B. durch Fähigkeiten im Run).
+ * Faktoren sind Multiplikatoren (1 = unverändert).
+ */
+export interface Modifiers {
+  /** Wachstumsgeschwindigkeit der Tentakel. */
+  growSpeed: number;
+  /** Geschwindigkeit der Energiepunkte. */
+  packetSpeed: number;
+  /** Fluss bzw. Regeneration. */
+  flow: number;
+  /** Energiekosten pro Länge. */
+  cost: number;
+  /** Stärke des Cut-Stoßes. */
+  burst: number;
+  /** Schaden, den eigene Zellen durch gegnerische Punkte und Stöße nehmen. */
+  damageTaken: number;
+  /** Zusätzlicher Schadens-Faktor für eigene Zellen ab 80 Energie. */
+  fortress: number;
+  /** So viele Sekunden nach Spielbeginn nehmen eigene Zellen keinen Schaden. */
+  shieldSeconds: number;
+  /** Anteil des angerichteten Schadens, der an die angreifende Zelle zurückfließt. */
+  vampire: number;
+  /** Anteil eines Cut-Stoßes, der zusätzlich die nächste fremde Zelle trifft. */
+  splinter: number;
+  /** Darf gegnerische Tentakel kappen (deren äußerer Teil verfällt). */
+  sabotage: boolean;
+  /** Schaden eines Kettenblitzes bei jeder Übernahme (0 = aus). */
+  chainLightning: number;
+  /** Zellen mit 100 Energie dürfen einen vierten Tentakel halten. */
+  extraArm: boolean;
+  /** So lange lähmt ein Cut-Stoß die getroffene Zelle (Sekunden). */
+  cutStun: number;
 }
 
 /**
@@ -35,6 +72,8 @@ export interface Tentacle {
   state: TentacleState;
   /** Gegnerischer Tentakel im Clash, sonst -1. */
   opponent: number;
+  /** Kosten-Faktor beim Ausfahren (Modifiers.cost); gilt auch für Erstattung und Cut-Stoß. */
+  readonly costFactor: number;
   /**
    * Energiepunkte unterwegs: Position jedes Punkts ab der Startzelle (älteste zuerst).
    * Jeder Punkt ist genau 1 Energie.
@@ -69,6 +108,9 @@ export type GameEvent =
   | { type: 'packet-hit'; cellId: number; owner: ActiveFaction; tentacleId: number }
   | { type: 'relay'; cellId: number; tentacleId: number }
   | { type: 'capture'; cellId: number; from: Faction; to: ActiveFaction }
+  | { type: 'lightning'; from: number; to: number; owner: ActiveFaction; amount: number }
+  | { type: 'splinter'; from: number; to: number; owner: ActiveFaction; amount: number }
+  | { type: 'shielded'; cellId: number }
   | { type: 'game-over'; status: Exclude<GameStatus, 'playing'> };
 
 export type RetractReason = 'manual' | 'cut' | 'no-energy' | 'capacity' | 'captured' | 'clash-lost' | 'reversed';
@@ -82,6 +124,8 @@ export interface GameState {
   time: number;
   status: GameStatus;
   nextId: number;
+  /** Regel-Veränderungen je Fraktion (Standard: keine). */
+  mods: Record<ActiveFaction, Modifiers>;
 }
 
 export interface CellDef {

@@ -6,6 +6,8 @@
 import { AI_PRESETS, AiController } from '../src/games/tendril/ai';
 import { createGame, step, clearEvents } from '../src/games/tendril/engine';
 import { LEVELS } from '../src/games/tendril/levels';
+import { generateRunLevel, RUN_STAGES, STAGE_PROFILES } from '../src/games/tendril/run-levels';
+import type { LevelDef } from '../src/games/tendril/types';
 
 const DT = 1 / 60;
 const MAX_TIME = 360;
@@ -13,8 +15,7 @@ const SEEDS = Number(process.env.SEEDS ?? 12);
 
 type Proxy = keyof typeof AI_PRESETS | 'passive';
 
-function play(levelIndex: number, proxy: Proxy, seed: number): { status: string; time: number } {
-  const level = LEVELS[levelIndex]!;
+function play(level: LevelDef, proxy: Proxy, seed: number): { status: string; time: number } {
   const state = createGame(level);
   const enemy = new AiController('enemy', AI_PRESETS[level.difficulty], seed);
   const player = proxy === 'passive' ? null : new AiController('player', AI_PRESETS[proxy], seed * 7919);
@@ -28,13 +29,13 @@ function play(levelIndex: number, proxy: Proxy, seed: number): { status: string;
 }
 
 const proxies: Proxy[] = (process.env.PROXIES?.split(',') as Proxy[]) ?? ['passive', 'easy', 'medium', 'hard'];
-for (let li = 0; li < LEVELS.length; li++) {
-  const level = LEVELS[li]!;
-  console.log(`\nLevel ${level.id} „${level.name}“ (Gegner: ${level.difficulty})`);
+
+function report(title: string, levelFor: (seed: number) => LevelDef): void {
+  console.log(`\n${title}`);
   for (const proxy of proxies) {
     let won = 0, lost = 0, draw = 0, tWon = 0, tLost = 0;
     for (let s = 1; s <= SEEDS; s++) {
-      const r = play(li, proxy, s);
+      const r = play(levelFor(s), proxy, s);
       if (r.status === 'won') { won++; tWon += r.time; }
       else if (r.status === 'lost') { lost++; tLost += r.time; }
       else draw++;
@@ -43,5 +44,16 @@ for (let li = 0; li < LEVELS.length; li++) {
     console.log(
       `  Spieler ${proxy.padEnd(7)}  Siege ${String(won).padStart(2)}  Niederlagen ${String(lost).padStart(2)}  offen ${String(draw).padStart(2)}   Ø Sieg ${avg(tWon, won).padStart(5)}  Ø Niederlage ${avg(tLost, lost).padStart(5)}`,
     );
+  }
+}
+
+if (process.env.ONLY !== 'run') {
+  for (const level of LEVELS) report(`Level ${level.id} „${level.name}“ (Gegner: ${level.difficulty})`, () => level);
+}
+// Run-Stufen ohne Fähigkeiten, jeder Seed eine andere Karte.
+if (process.env.ONLY !== 'campaign') {
+  for (let stage = 0; stage < RUN_STAGES; stage++) {
+    const p = STAGE_PROFILES[stage]!;
+    report(`Run-Stufe ${stage + 1} (${p.kind}, Gegner: ${p.difficulty})`, (seed) => generateRunLevel(seed * 1013, stage));
   }
 }

@@ -8,7 +8,9 @@ import type {
   Faction,
   GameState,
   LevelDef,
+  Modifiers,
   RetractReason,
+  Burst,
   Tentacle,
 } from './types';
 
@@ -24,7 +26,27 @@ const EPS = 1e-6;
 // Aufbau & Abfragen
 // ---------------------------------------------------------------------------
 
-export function createGame(level: LevelDef): GameState {
+/** Grundregeln ohne Veränderungen. */
+export function defaultModifiers(): Modifiers {
+  return {
+    growSpeed: 1,
+    packetSpeed: 1,
+    flow: 1,
+    cost: 1,
+    burst: 1,
+    damageTaken: 1,
+    fortress: 1,
+    shieldSeconds: 0,
+    vampire: 0,
+    splinter: 0,
+    sabotage: false,
+    chainLightning: 0,
+    extraArm: false,
+    cutStun: 0,
+  };
+}
+
+export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, Modifiers>> = {}): GameState {
   const cells: Cell[] = level.cells.map((def, id) => ({
     id,
     x: def.x,
@@ -33,8 +55,33 @@ export function createGame(level: LevelDef): GameState {
     energy: Math.min(Math.max(def.energy, 0), RULES.maxEnergy),
     overflow: 0,
     relay: 0,
+    stunUntil: 0,
   }));
-  return { cells, tentacles: [], bursts: [], events: [], time: 0, status: 'playing', nextId: 1 };
+  return {
+    cells,
+    tentacles: [],
+    bursts: [],
+    events: [],
+    time: 0,
+    status: 'playing',
+    nextId: 1,
+    mods: { player: mods.player ?? defaultModifiers(), enemy: mods.enemy ?? defaultModifiers() },
+  };
+}
+
+function modsOf(state: GameState, faction: Faction): Modifiers | undefined {
+  return faction === 'neutral' ? undefined : state.mods[faction];
+}
+
+/** Energie, die in `length` Einheiten dieses Tentakels steckt. */
+function segmentEnergy(t: Tentacle, length: number): number {
+  return tentacleEnergy(length) * t.costFactor;
+}
+
+/** Wie viele Tentakel eine Zelle mit dieser (effektiven) Energie halten darf. */
+export function capacityOf(state: GameState, cell: Cell, energy = effectiveEnergy(state, cell)): number {
+  if (cell.owner === 'neutral') return 0;
+  return maxTentaclesFor(energy, state.mods[cell.owner].extraArm);
 }
 
 export function getCell(state: GameState, id: number): Cell | undefined {
@@ -57,14 +104,14 @@ export function activeOutgoing(state: GameState, cellId: number): number {
 export function effectiveEnergy(state: GameState, cell: Cell): number {
   let e = cell.energy;
   for (const t of state.tentacles) {
-    if (t.from === cell.id && t.state !== 'retracting') e += tentacleEnergy(t.extent);
+    if (t.from === cell.id && t.state !== 'retracting') e += segmentEnergy(t, t.extent);
   }
   return e;
 }
 
 /** Wie viele weitere Tentakel die Zelle gerade ausfahren darf. */
 export function freeSlots(state: GameState, cell: Cell): number {
-  return Math.max(0, maxTentaclesFor(effectiveEnergy(state, cell)) - activeOutgoing(state, cell.id));
+  return Math.max(0, capacityOf(state, cell) - activeOutgoing(state, cell.id));
 }
 
 /** Energiekosten, um von `from` bis `to` zu wachsen. */
@@ -72,7 +119,7 @@ export function connectionCost(state: GameState, fromId: number, toId: number): 
   const a = state.cells[fromId];
   const b = state.cells[toId];
   if (!a || !b) return Infinity;
-  return tentacleEnergy(distance(a.x, a.y, b.x, b.y));
+  return tentacleEnergy(distance(a.x, a.y, b.x, b.y)) * (modsOf(state, a.owner)?.cost ?? 1);
 }
 
 /** Für die Reichweiten-Vorschau: Reicht die Energie für den kompletten Tentakel? */
@@ -143,6 +190,7 @@ export function connect(state: GameState, fromId: number, toId: number): Connect
     extent: 0,
     state: 'growing',
     opponent: -1,
+    costFactor: state.mods[owner].cost,
     packets: [],
     pending: 0,
   };
@@ -167,16 +215,20 @@ export function retract(state: GameState, tentacleId: number, reason: RetractRea
  * Hängt er am Ziel, schießt der äußere Teil als Burst ins Ziel; sonst verpufft er.
  * Der innere Teil zieht sich zurück.
  */
-export function cutTentacle(state: GameState, tentacleId: number, fraction: number): boolean {
+export function cutTentacle(state: GameState, tentacleId: number, fraction: number, by?: ActiveFaction): boolean {
   if (state.status !== 'playing') return false;
   const t = getTentacle(state, tentacleId);
   if (!t || t.state === 'retracting') return false;
+  const cutter = by ?? t.owner;
+  // Fremde Tentakel kappen darf nur, wer Sabotage beherrscht; deren äußerer Teil verfällt.
+  const sabotage = cutter !== t.owner;
+  if (sabotage && !state.mods[cutter].sabotage) return false;
   const cutPos = Math.min(Math.max(fraction, 0) * t.length, t.extent);
 
   let burstAmount = 0;
-  if (t.state === 'attached') {
+  if (t.state === 'attached' && !sabotage) {
     // Äußerer Teil: Tentakel-Energie plus alle Punkte jenseits der Schnittstelle.
-    burstAmount = tentacleEnergy(t.length - cutPos) + countPacketsBeyond(t, cutPos);
+    burstAmount = (segmentEnergy(t, t.length - cutPos) + countPacketsBeyond(t, cutPos)) * state.mods[t.owner].burst;
     dropPacketsBeyond(t, cutPos);
     if (burstAmount > EPS) {
       state.bursts.push({
@@ -190,7 +242,7 @@ export function cutTentacle(state: GameState, tentacleId: number, fraction: numb
       });
     }
   }
-  if (t.state !== 'attached') dropPacketsBeyond(t, cutPos); // verpuffen mit dem äußeren Teil
+  if (t.state !== 'attached' || sabotage) dropPacketsBeyond(t, cutPos); // verpuffen mit dem äußeren Teil
   t.extent = cutPos;
   state.events.push({ type: 'cut', tentacleId, fraction: t.length > 0 ? cutPos / t.length : 0, burst: burstAmount });
   retract(state, tentacleId, 'cut');
@@ -238,7 +290,8 @@ export function findCuts(
 ): CutHit[] {
   out.length = 0;
   for (const t of state.tentacles) {
-    if (t.owner !== owner || t.state === 'retracting' || t.length <= 0) continue;
+    if (t.state === 'retracting' || t.length <= 0) continue;
+    if (t.owner !== owner && !state.mods[owner].sabotage) continue;
     const from = state.cells[t.from];
     const to = state.cells[t.to];
     if (!from || !to) continue;
@@ -292,8 +345,8 @@ function growTentacles(state: GameState, dt: number): void {
     const opp = findOpponent(state, t);
     if (opp) link(t, opp);
     const limit = opp ? t.length / 2 : t.length;
-    const advance = Math.min(RULES.growSpeed * dt, Math.max(0, limit - t.extent));
-    const cost = tentacleEnergy(advance);
+    const advance = Math.min(RULES.growSpeed * state.mods[t.owner].growSpeed * dt, Math.max(0, limit - t.extent));
+    const cost = segmentEnergy(t, advance);
 
     if (cost > src.energy + EPS) {
       retract(state, t.id, 'no-energy');
@@ -328,7 +381,7 @@ function shrinkToMiddle(state: GameState, t: Tentacle, dt: number): void {
   const amount = Math.min(t.extent - middle, RULES.retractSpeed * dt);
   t.extent -= amount;
   const src = state.cells[t.from];
-  if (src) src.energy += tentacleEnergy(amount);
+  if (src) src.energy += segmentEnergy(t, amount);
 }
 
 function releaseOpponent(state: GameState, t: Tentacle): void {
@@ -354,7 +407,9 @@ function distributeFlow(state: GameState, dt: number): void {
   }
 
   for (const cell of cells) {
-    const rate = cell.owner === 'neutral' ? 0 : regenFor(cell.energy) * dt;
+    const mods = modsOf(state, cell.owner);
+    // Gelähmte Zellen (nach einem Cut-Stoß mit Lähmung) senden und regenerieren nicht.
+    const rate = !mods || cell.stunUntil > state.time ? 0 : regenFor(cell.energy) * mods.flow * dt;
     const outputs = outputsByCell[cell.id] ?? 0;
     if (outputs === 0) {
       cell.energy += rate;
@@ -387,8 +442,8 @@ function isFlowing(t: Tentacle): boolean {
  * die stärkere Seite schickt mehr Punkte, und die überzähligen erreichen die gegnerische Zelle.
  */
 function movePackets(state: GameState, dt: number): void {
-  const move = RULES.packetSpeed * dt;
   for (const t of state.tentacles) {
+    const move = RULES.packetSpeed * state.mods[t.owner].packetSpeed * dt;
     const packets = t.packets;
     for (let i = 0; i < packets.length; i++) packets[i] = (packets[i] as number) + move;
   }
@@ -443,7 +498,8 @@ function deliverPacket(state: GameState, cell: Cell, t: Tentacle): void {
     cell.energy = RULES.maxEnergy;
     return;
   }
-  deliver(state, cell, t.owner, 1);
+  if (cell.owner === t.owner) deliver(state, cell, t.owner, 1);
+  else damage(state, cell, t.owner, 1, t.from);
 }
 
 function pickRelay(state: GameState, cell: Cell): Tentacle | undefined {
@@ -470,7 +526,52 @@ function deliver(state: GameState, cell: Cell, owner: ActiveFaction, amount: num
   if (cell.energy <= 0) capture(state, cell, owner, -cell.energy);
 }
 
-function capture(state: GameState, cell: Cell, owner: ActiveFaction, energy: number): void {
+/** Schadens-Faktor einer angegriffenen Zelle (Schild, Membran, Festung). */
+function damageFactor(state: GameState, cell: Cell): number {
+  const mods = modsOf(state, cell.owner);
+  if (!mods) return 1;
+  if (state.time < mods.shieldSeconds) return 0;
+  return mods.damageTaken * (cell.energy >= 80 ? mods.fortress : 1);
+}
+
+/**
+ * Angriff auf eine fremde Zelle. Berücksichtigt Abwehr-Fähigkeiten des Verteidigers und den
+ * Energie-Vampir des Angreifers (Rückfluss an die angreifende Zelle `sourceId`).
+ */
+function damage(state: GameState, cell: Cell, attacker: ActiveFaction, amount: number, sourceId: number): void {
+  const factor = damageFactor(state, cell);
+  if (factor <= 0) {
+    state.events.push({ type: 'shielded', cellId: cell.id });
+    return;
+  }
+  const dealt = amount * factor;
+  const vampire = state.mods[attacker].vampire;
+  if (vampire > 0) {
+    const src = state.cells[sourceId];
+    if (src && src.owner === attacker) src.energy += Math.min(dealt, Math.max(cell.energy, 0)) * vampire;
+  }
+  deliver(state, cell, attacker, dealt);
+}
+
+/** Nächste Zelle, die nicht `owner` gehört (ohne `exclude`), höchstens `maxDist` entfernt. */
+function nearestForeign(state: GameState, from: Cell, owner: ActiveFaction, exclude: number, maxDist: number): Cell | undefined {
+  let best: Cell | undefined;
+  let bestD = maxDist;
+  for (const c of state.cells) {
+    if (c.owner === owner || c.id === exclude || c.id === from.id) continue;
+    const d = distance(from.x, from.y, c.x, c.y);
+    if (d < bestD) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
+/** Reichweite von Kettenblitz und Splitter. */
+const EFFECT_RANGE = 650;
+
+function capture(state: GameState, cell: Cell, owner: ActiveFaction, energy: number, chainDepth = 0): void {
   const previous = cell.owner;
   cell.owner = owner;
   cell.energy = Math.min(energy, RULES.maxEnergy);
@@ -480,6 +581,20 @@ function capture(state: GameState, cell: Cell, owner: ActiveFaction, energy: num
     if (t.from === cell.id && t.state !== 'retracting') retract(state, t.id, 'captured');
   }
   state.events.push({ type: 'capture', cellId: cell.id, from: previous, to: owner });
+
+  // Kettenblitz: springt zur nächsten fremden Zelle (höchstens zwei Sprünge hintereinander).
+  const bolt = state.mods[owner].chainLightning;
+  if (bolt > 0 && chainDepth < 2) {
+    const next = nearestForeign(state, cell, owner, cell.id, EFFECT_RANGE);
+    if (next) {
+      state.events.push({ type: 'lightning', from: cell.id, to: next.id, owner, amount: bolt });
+      const factor = damageFactor(state, next);
+      if (factor > 0) {
+        next.energy -= bolt * factor;
+        if (next.energy <= 0) capture(state, next, owner, -next.energy, chainDepth + 1);
+      }
+    }
+  }
 }
 
 /** 5. Bursts fliegen schnell ins Ziel und wirken dort wie eine Lieferung. */
@@ -491,15 +606,34 @@ function moveBursts(state: GameState, dt: number): void {
     b.position += RULES.burstSpeed * dt;
     if (b.position >= b.length) {
       const target = state.cells[b.to];
-      if (target) {
-        deliver(state, target, b.owner, b.amount);
-        state.events.push({ type: 'burst-hit', cellId: b.to, owner: b.owner, amount: b.amount });
-      }
+      if (target) burstHit(state, target, b);
     } else {
       bursts[w++] = b;
     }
   }
   bursts.length = w;
+}
+
+function burstHit(state: GameState, target: Cell, b: Burst): void {
+  const mods = state.mods[b.owner];
+  const hostile = target.owner !== b.owner;
+  if (hostile) {
+    damage(state, target, b.owner, b.amount, b.from);
+    // Lähmung trifft nur, wenn die Zelle dabei nicht übernommen wurde.
+    if (mods.cutStun > 0 && target.owner !== b.owner) target.stunUntil = state.time + mods.cutStun;
+  } else {
+    deliver(state, target, b.owner, b.amount);
+  }
+  state.events.push({ type: 'burst-hit', cellId: b.to, owner: b.owner, amount: b.amount });
+  // Splitter: ein Teil des Stoßes springt zur nächsten fremden Zelle.
+  if (hostile && mods.splinter > 0 && state.status === 'playing') {
+    const next = nearestForeign(state, target, b.owner, target.id, EFFECT_RANGE);
+    if (next) {
+      const amount = b.amount * mods.splinter;
+      state.events.push({ type: 'splinter', from: target.id, to: next.id, owner: b.owner, amount });
+      damage(state, next, b.owner, amount, b.from);
+    }
+  }
 }
 
 /** 6. Einziehende Tentakel erstatten ihre Energie an die Startzelle (egal wem sie jetzt gehört). */
@@ -509,7 +643,7 @@ function retractTentacles(state: GameState, dt: number): void {
     const amount = Math.min(t.extent, RULES.retractSpeed * dt);
     t.extent -= amount;
     const src = state.cells[t.from];
-    if (src) src.energy += tentacleEnergy(amount);
+    if (src) src.energy += segmentEnergy(t, amount);
   }
 }
 
@@ -518,7 +652,7 @@ function enforceCapacity(state: GameState): void {
   for (const cell of state.cells) {
     let active = activeOutgoing(state, cell.id);
     if (active === 0) continue;
-    const allowed = cell.owner === 'neutral' ? 0 : maxTentaclesFor(effectiveEnergy(state, cell));
+    const allowed = capacityOf(state, cell);
     while (active > allowed) {
       let newest: Tentacle | undefined;
       for (const t of state.tentacles) {

@@ -3,7 +3,7 @@ import { GameLoop } from '../../core-framework/loop/loop';
 import { AI_PRESETS, AiController } from './ai';
 import { clearEvents, connect, createGame, step } from './engine';
 import { LEVELS } from './levels';
-import type { GameState, LevelDef } from './types';
+import type { ActiveFaction, GameState, LevelDef, Modifiers } from './types';
 import { InputController } from './input/controller';
 import { bindPointer } from '../../core-framework/input/pointer';
 import { lockMobileGestures, measureSafeAreaBottom } from '../../core-framework/platform/mobile';
@@ -19,6 +19,7 @@ import { TelemetryLogger } from '../../core-framework/telemetry/telemetry';
 import { CONFIG_DEFAULTS, type TendrilFeature } from './config';
 import { GAME_ID, publishEngineEvents, type TendrilEvents } from './events';
 import { applyRules } from './rules';
+import { RunMode } from './run-mode';
 import { createSounds } from './sounds';
 import { Haptics } from '../../core-framework/feedback/haptics';
 import { ProgressStore } from './progress';
@@ -70,9 +71,11 @@ window.addEventListener('pagehide', () => telemetry.flush());
 
 /** Läuft gerade ein Match, dessen Ende noch nicht gemeldet wurde? */
 let matchOpen = false;
-const MATCH_MODE = 'campaign';
+/** Modus des aktuellen Matches: Kampagne (Levelauswahl) oder Run. */
+let mode: 'campaign' | 'run' = 'campaign';
 
 const progress = new ProgressStore();
+const runMode = new RunMode(progress, bus);
 const sfx = createSounds(progress.data.sound);
 const pulse = new ScreenPulse();
 const combo = new ComboCounter(2.5, 6);
@@ -123,19 +126,40 @@ bindPointer(canvas, input, () => surface.viewport, realTime);
 
 // ---------------------------------------------------------------- Ablauf
 
+/** Startet ein Kampagnen-Level. */
 function startLevel(def: LevelDef): void {
+  startMatch(def, 'campaign', {}, `Level ${def.id} · ${def.name}`);
+}
+
+/** Startet die aktuelle Stufe des laufenden Runs (oder zeigt das offene Angebot). */
+function startRunStage(): void {
+  const run = runMode.snapshot;
+  if (!run) return showMenu();
+  if (run.awaitingPick) return showDraft();
+  const stage = runMode.currentStage();
+  if (!stage) return showMenu();
+  startMatch(stage.level, 'run', stage.mods, `Run · ${stage.level.name}`);
+}
+
+function startMatch(
+  def: LevelDef,
+  matchMode: 'campaign' | 'run',
+  mods: Partial<Record<ActiveFaction, Modifiers>>,
+  label: string,
+): void {
   endMatch('aborted');
   level = def;
-  state = createGame(def);
+  mode = matchMode;
+  state = createGame(def, mods);
   ai = new AiController('enemy', AI_PRESETS[def.difficulty], (Math.random() * 2 ** 31) | 0);
   gameOverAt = -1;
   renderer.reset();
   input.cancelAll();
-  levelLabel.textContent = `Level ${def.id} · ${def.name}`;
+  levelLabel.textContent = label;
   screens.hide();
   tutorial?.finish();
   tutorial = null;
-  if (def.id === LEVELS[0]!.id && !progress.data.tutorialDone) {
+  if (mode === 'campaign' && def.id === LEVELS[0]!.id && !progress.data.tutorialDone) {
     tutorial = new Tutorial(tutorialHint, () => progress.set('tutorialDone', true));
   }
   pulse.reset();
@@ -143,7 +167,12 @@ function startLevel(def: LevelDef): void {
   surface.resize();
   setPaused(false);
   matchOpen = true;
-  bus.emit('match_started', { gameId: GAME_ID, levelId: String(def.id), mode: MATCH_MODE });
+  bus.emit('match_started', { gameId: GAME_ID, levelId: matchLevelId(), mode });
+}
+
+/** Level-ID für die Telemetrie: Kampagnen-Nummer bzw. Run-Stufe. */
+function matchLevelId(): string {
+  return mode === 'run' ? `run-${level.id - 99}` : String(level.id);
 }
 
 /** Meldet das Ende des laufenden Matches genau einmal. */
@@ -152,8 +181,8 @@ function endMatch(result: 'won' | 'lost' | 'aborted'): void {
   matchOpen = false;
   bus.emit('match_ended', {
     gameId: GAME_ID,
-    levelId: String(level.id),
-    mode: MATCH_MODE,
+    levelId: matchLevelId(),
+    mode,
     result,
     durationMs: Math.round(state.time * 1000),
   });
@@ -171,7 +200,9 @@ function showMenu(): void {
   endMatch('aborted');
   setPaused(true);
   // Hintergrund: das zuletzt gewählte Level als ruhende Vorschau ohne KI.
-  if (state.status !== 'playing' || state.time > 0) {
+  if (state.status !== 'playing' || state.time > 0 || mode === 'run') {
+    if (mode === 'run') level = LEVELS[0]!;
+    mode = 'campaign';
     state = createGame(level);
     renderer.reset();
   }
@@ -197,8 +228,59 @@ function showMenu(): void {
       },
     },
     startLevel,
+    {
+      // Runs sind nach dem ersten Level freigeschaltet.
+      unlocked: progress.isCompleted(LEVELS[0]!.id),
+      active: runMode.snapshot ? { stage: runMode.snapshot.stage + 1, total: runMode.snapshot.totalStages } : null,
+      bestStage: progress.data.runStats.bestStage,
+      won: progress.data.runStats.won,
+      onStart: () => {
+        runMode.start();
+        startRunStage();
+      },
+      onResume: () => {
+        runMode.resume();
+        startRunStage();
+      },
+    },
   );
   surface.resize();
+}
+
+/** Fähigkeiten-Auswahl nach einem Stufen-Sieg. */
+function showDraft(): void {
+  const run = runMode.snapshot;
+  if (!run) return showMenu();
+  setPaused(true);
+  const inv = runMode.inventory();
+  screens.showDraft(
+    {
+      cleared: run.stage,
+      total: run.totalStages,
+      options: runMode.offer(),
+      owned: inv.list,
+      tagCounts: { speed: inv.tagCount('speed'), cut: inv.tagCount('cut'), defense: inv.tagCount('defense'), energy: inv.tagCount('energy') },
+    },
+    (id) => {
+      if (!runMode.pick(id)) return;
+      sfx.play('click');
+      haptics.pulse('tap');
+      startRunStage();
+    },
+  );
+}
+
+function showRunEnd(won: boolean, cleared: number, total: number, owned: ReturnType<RunMode['inventory']>['list']): void {
+  screens.showRunEnd(
+    { won, cleared, total, owned, newRecord: runMode.lastEnd?.newRecord ?? false },
+    {
+      again: () => {
+        runMode.start();
+        startRunStage();
+      },
+      menu: showMenu,
+    },
+  );
 }
 
 function showPause(): void {
@@ -211,12 +293,19 @@ function showPause(): void {
       setPaused(false);
       if (tutorial?.active && tutorialHint.textContent) tutorialHint.hidden = false;
     },
-    restart: () => startLevel(level),
+    restart: restartMatch,
     menu: showMenu,
   });
 }
 
+/** Startet das aktuelle Level bzw. die aktuelle Run-Stufe neu. */
+function restartMatch(): void {
+  if (mode === 'run') startRunStage();
+  else startLevel(level);
+}
+
 function showResult(): void {
+  if (mode === 'run') return showRunResult();
   const won = state.status === 'won';
   const newBest = won ? progress.recordWin(level.id, state.time) : false;
   tutorialHint.hidden = true;
@@ -239,6 +328,26 @@ function showResult(): void {
       menu: showMenu,
     },
   );
+}
+
+/** Ergebnis einer Run-Stufe: weiter zur Auswahl oder Run-Ende. */
+function showRunResult(): void {
+  const run = runMode.snapshot;
+  input.enabled = false;
+  input.cancelAll();
+  if (!run) return showMenu();
+  const owned = runMode.inventory().list;
+  const total = run.totalStages;
+  if (state.status === 'won') {
+    const cleared = run.stage + 1;
+    const next = runMode.stageWon();
+    if (next === 'finished') showRunEnd(true, cleared, total, owned);
+    else showDraft();
+  } else {
+    const cleared = run.stage;
+    runMode.stageLost();
+    showRunEnd(false, cleared, total, owned);
+  }
 }
 
 // ---------------------------------------------------------------- Loop
@@ -327,7 +436,7 @@ pauseBtn.addEventListener('click', () => {
   if (screens.isOpen) return;
   showPause();
 });
-restartBtn.addEventListener('click', () => startLevel(level));
+restartBtn.addEventListener('click', restartMatch);
 menuBtn.addEventListener('click', showMenu);
 
 document.addEventListener('keydown', (e) => {
@@ -365,6 +474,11 @@ if (debug || import.meta.env.DEV) {
     telemetry,
     metrics: () => computeMetrics(telemetry.all),
     startLevel: (i: number) => startLevel(LEVELS[i]!),
+    runMode,
+    startRun: (seed?: number) => {
+      runMode.start(seed);
+      startRunStage();
+    },
     connect: (from: number, to: number) => connect(state, from, to),
   };
 }

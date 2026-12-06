@@ -134,7 +134,7 @@ export class InputController {
     if (state.status === 'playing' && this.enabled) {
       const hits = findCuts(state, g.lastX, g.lastY, x, y, this.faction, this.hits);
       let cuts = 0;
-      for (const h of hits) if (cutTentacle(state, h.tentacleId, h.fraction)) cuts++;
+      for (const h of hits) if (cutTentacle(state, h.tentacleId, h.fraction, this.faction)) cuts++;
       if (cuts > 0) this.feedback.onCut?.(cuts);
     }
     g.lastX = x;

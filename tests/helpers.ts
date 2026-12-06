@@ -1,9 +1,9 @@
 import { FIXED_DT } from '../src/core-framework/loop/loop';
 import { createGame, step } from '../src/games/tendril/engine';
-import type { CellDef, GameState } from '../src/games/tendril/types';
+import type { ActiveFaction, CellDef, GameState, Modifiers } from '../src/games/tendril/types';
 
-export function game(cells: CellDef[]): GameState {
-  return createGame({ id: 0, name: 'test', hint: '', difficulty: 'easy', cells });
+export function game(cells: CellDef[], mods: Partial<Record<ActiveFaction, Modifiers>> = {}): GameState {
+  return createGame({ id: 0, name: 'test', hint: '', difficulty: 'easy', cells }, mods);
 }
 
 /** Simuliert `seconds` Sekunden mit festem Takt. */

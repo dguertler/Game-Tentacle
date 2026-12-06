@@ -22,7 +22,7 @@ npm run simulate   # Balancing: KI-Ersatzspieler gegen jede Level-KI (SEEDS=20 n
 | Ordner | Inhalt |
 |---|---|
 | `src/core-framework/` | Wiederverwendbares Meta-Game-Framework: Event-Bus, Config, Speicherstand, Sound/Haptik, Canvas, Loop (siehe README dort) |
-| `src/games/tendril/` | Das Spiel: Engine, KI, Levels, Regeln, Darstellung, Gesten, Menüs |
+| `src/games/tendril/` | Das Spiel: Engine, KI, Levels, Regeln, Darstellung, Gesten, Menüs; Run-Modus (`run-mode.ts`, `run-levels.ts`, `abilities.ts`) |
 
 Balancing-Werte stehen in `src/games/tendril/game.config.json` (zusammen mit Feature-Flags und `configVersion`), die KI-Stufen in `AI_PRESETS` in `src/games/tendril/ai.ts`.
 

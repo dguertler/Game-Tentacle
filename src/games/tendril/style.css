@@ -396,3 +396,214 @@ body {
   font-weight: 700;
   color: var(--player);
 }
+
+/* ---------------------------------------------------------------- Run & Fähigkeiten */
+
+:root {
+  --common: #64748b;
+  --rare: #2563eb;
+  --epic: #9333ea;
+  --legendary: #d97706;
+}
+
+/* Lange Panels (Draft) scrollen statt oben abgeschnitten zu werden. */
+.overlay > .panel {
+  margin: auto;
+}
+
+.run-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.1), rgba(147, 51, 234, 0.08));
+  border: 1.5px solid rgba(13, 148, 136, 0.25);
+  text-align: left;
+}
+
+.run-card.locked {
+  opacity: 0.55;
+}
+
+.run-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.run-title {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.run-meta,
+.run-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--neutral);
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--player);
+}
+
+.draft-title {
+  margin: -6px 0 4px;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.draft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ability-card {
+  --rarity: var(--common);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 2px solid var(--rarity);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--rarity) 18%, transparent);
+  animation: card-in 260ms ease-out backwards;
+}
+
+.ability-card:nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.ability-card:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+
+.ability-card:active {
+  transform: scale(0.98);
+}
+
+.ability-card:focus-visible {
+  outline: 2px solid var(--rarity);
+  outline-offset: 2px;
+}
+
+.rarity-common {
+  --rarity: var(--common);
+}
+
+.rarity-rare {
+  --rarity: var(--rare);
+}
+
+.rarity-epic {
+  --rarity: var(--epic);
+}
+
+.rarity-legendary {
+  --rarity: var(--legendary);
+  background: linear-gradient(135deg, #fff, #fff7e6);
+}
+
+.ability-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ability-name {
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.ability-rarity {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rarity);
+}
+
+.ability-desc {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.ability-synergy {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--player);
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.06);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--neutral);
+}
+
+.owned {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.owned-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--neutral);
+}
+
+.owned-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.owned-chip {
+  padding: 4px 10px;
+  border: 1.5px solid var(--rarity);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.owned-synergy {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--player);
+}

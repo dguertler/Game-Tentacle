@@ -4,6 +4,7 @@
  */
 import { browserStore, type KeyValueStore } from '../../core-framework/storage/key-value';
 import { SaveStore, type SaveSchema } from '../../core-framework/storage/save-store';
+import { sanitizeRun, type RunSnapshot } from '../../core-framework/run/run';
 
 export type { KeyValueStore };
 
@@ -15,11 +16,32 @@ export interface Progress {
   tutorialDone: boolean;
   sound: boolean;
   haptics: boolean;
+  /** Laufender Run (wird nach jeder Stufe gesichert), sonst null. */
+  run: RunSnapshot | null;
+  /** Auswahlen seit dem letzten epischen/legendären Angebot (Pity-Timer, über Runs hinweg). */
+  pity: number;
+  runStats: RunStats;
+}
+
+export interface RunStats {
+  started: number;
+  won: number;
+  /** Höchste Zahl geschaffter Stufen in einem Run. */
+  bestStage: number;
 }
 
 
 export function defaultProgress(): Progress {
-  return { completed: [], bestTimes: {}, tutorialDone: false, sound: true, haptics: true };
+  return {
+    completed: [],
+    bestTimes: {},
+    tutorialDone: false,
+    sound: true,
+    haptics: true,
+    run: null,
+    pity: 0,
+    runStats: { started: 0, won: 0, bestStage: 0 },
+  };
 }
 
 /** Prüft und ergänzt gelesene Daten, statt ihnen blind zu vertrauen. */
@@ -38,16 +60,26 @@ export function sanitize(raw: unknown): Progress {
   if (typeof r.tutorialDone === 'boolean') p.tutorialDone = r.tutorialDone;
   if (typeof r.sound === 'boolean') p.sound = r.sound;
   if (typeof r.haptics === 'boolean') p.haptics = r.haptics;
+  p.run = sanitizeRun(r.run);
+  if (Number.isInteger(r.pity) && (r.pity as number) >= 0) p.pity = r.pity as number;
+  if (r.runStats && typeof r.runStats === 'object') {
+    const st = r.runStats as Record<string, unknown>;
+    for (const k of ['started', 'won', 'bestStage'] as const) {
+      const v = st[k];
+      if (Number.isInteger(v) && (v as number) >= 0) p.runStats[k] = v as number;
+    }
+  }
   return p;
 }
 
 export const PROGRESS_SCHEMA: SaveSchema<Progress> = {
   key: 'tendril:save',
-  version: 2,
+  version: 3,
   defaults: defaultProgress,
   sanitize,
   // Version 1 hatte dasselbe Datenformat, nur ohne Umschlag.
-  migrations: { 1: (data) => data },
+  // v2 → v3: Run-Modus (fehlende Felder ergänzt sanitize mit Standardwerten).
+  migrations: { 1: (data) => data, 2: (data) => data },
   legacy: [{ key: 'tendril:v1', version: 1 }],
 };
 
@@ -85,8 +117,13 @@ export class ProgressStore {
     return isBest;
   }
 
-  set<K extends 'tutorialDone' | 'sound' | 'haptics'>(key: K, value: Progress[K]): void {
+  set<K extends 'tutorialDone' | 'sound' | 'haptics' | 'run' | 'pity'>(key: K, value: Progress[K]): void {
     this.data[key] = value;
+    this.save.save();
+  }
+
+  /** Speichert nach direkten Änderungen (z. B. an runStats). */
+  commit(): void {
     this.save.save();
   }
 }

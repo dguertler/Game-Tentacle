@@ -96,3 +96,26 @@ test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({
   });
   expect(ended).toContainEqual(['won', true]);
 });
+
+test('Run: nach Level 1 freigeschaltet, Sieg führt zur Fähigkeiten-Auswahl, Stand bleibt erhalten', async ({ page }) => {
+  type Win = { tendril: { state: { cells: { owner: string }[] } } };
+  const winNow = () =>
+    page.evaluate(() => {
+      for (const c of (window as unknown as Win).tendril.state.cells) if (c.owner === 'enemy') c.owner = 'player';
+    });
+  await expect(page.getByText('Schaffe zuerst Level 1.')).toBeVisible();
+  await page.getByRole('button', { name: /Level 1/ }).click();
+  await winNow();
+  await page.getByRole('button', { name: 'Levelauswahl' }).last().click({ timeout: 5000 });
+
+  await page.getByRole('button', { name: 'Run starten' }).click();
+  await expect(page.locator('#hud-level')).toHaveText(/Run · Stufe 1/);
+  await winNow();
+  await expect(page.getByRole('heading', { name: 'Wähle eine Fähigkeit' })).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('.ability-card')).toHaveCount(3);
+  await page.locator('.ability-card').first().click();
+  await expect(page.locator('#hud-level')).toHaveText(/Run · Stufe 2/);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: /Run fortsetzen · Stufe 2\/4/ })).toBeVisible();
+});

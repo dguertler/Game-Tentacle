@@ -13,4 +13,14 @@ export interface CoreEvents {
   match_ended: { gameId: string; levelId: string; mode: string; result: MatchResult; durationMs: number };
   /** Eine bewusste Aktion des Spielers (für APM und Skill-Schätzung). */
   player_action: { kind: string };
+  /** Ein Run beginnt (oder wird fortgesetzt). */
+  run_started: { gameId: string; totalStages: number; resumed: boolean };
+  /** Eine Run-Stufe wurde gewonnen. */
+  run_stage_cleared: { stage: number; totalStages: number };
+  /** Fähigkeiten-Angebot nach einem Sieg. */
+  draft_offered: { options: string[]; rarities: string[]; pityTriggered: boolean; rerolled: boolean };
+  /** Eine Fähigkeit wurde gewählt. */
+  ability_picked: { id: string; rarity: string; options: string[]; stage: number };
+  /** Ein Run endet. `stage` = erreichte Stufe (1-basiert). */
+  run_ended: { result: MatchResult; stage: number; totalStages: number; picks: string[] };
 }

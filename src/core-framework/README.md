@@ -15,7 +15,10 @@ stellt sicher, dass nichts aus `src/games/` importiert wird.
 | `input/` | Pointer-Events → beliebige Gesten-Empfänger (`PointerSink`) |
 | `loop/` | Fester 60-Hz-Simulationstakt, entkoppeltes Rendering |
 | `telemetry/` | `TelemetryLogger` (alle Bus-Events lokal mit Sitzung und `configVersion`, Ringpuffer 5000, Cloud-Schnittstelle ohne Upload), `computeMetrics` (Siegquote, Abbruchrate, Sofort-nochmal-Rate, APM, Retention-Schätzung, je Level und Config-Version) |
+| `inventory/` | Fähigkeiten mit 4 Seltenheiten und Tags, `Inventory` (Stapel, Tag-Zählung, Synergie-Stufen), `createOffer` (1 aus n nach Gewicht, Pity-Timer), `nextPity` |
+| `run/` | `RunSnapshot`: Stufen, Inventar, offenes Angebot – speicherbar und geprüft |
+| `util/` | Deterministischer Zufall (`createRng`, `weighted`, `pick`) |
 | `platform/` | Mobile-Gesten sperren, Safe-Area messen |
 
-Geplant (siehe PLAN.md): `progression/`, `inventory/`, `difficulty/`,
+Geplant (siehe PLAN.md): `progression/`, `difficulty/`,
 `monetization/`, `multiplayer/`.

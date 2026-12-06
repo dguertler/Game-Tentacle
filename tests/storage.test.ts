@@ -67,6 +67,6 @@ describe('Speicherstand-Migration', () => {
     expect(p.isCompleted(2)).toBe(true);
     expect(p.bestTime(1)).toBe(80);
     expect(p.data.sound).toBe(false);
-    expect(JSON.parse(store.data['tendril:save']!).schemaVersion).toBe(2);
+    expect(JSON.parse(store.data['tendril:save']!).schemaVersion).toBe(3);
   });
 });

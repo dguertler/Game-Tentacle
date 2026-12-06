@@ -7,6 +7,8 @@ export const COLORS = {
   enemy: '#e11d48',
   neutral: '#64748b',
   ink: '#0f172a',
+  /** Schild-Farbe (Abwehr-Fähigkeiten). */
+  shield: '#0ea5e9',
 } as const;
 
 /**

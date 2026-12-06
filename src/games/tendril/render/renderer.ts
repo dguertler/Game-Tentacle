@@ -1,7 +1,7 @@
 import { curvePoint, tentacleCurve, type Curve, type Vec } from '../geometry';
-import { RULES, cellRadius, maxTentaclesFor } from '../rules';
+import { RULES, cellRadius } from '../rules';
 import type { Cell, Faction, GameEvent, GameState, Tentacle } from '../types';
-import { effectiveEnergy, getTentacle } from '../engine';
+import { capacityOf, getTentacle } from '../engine';
 import { forEachTrailPoint, TRAIL_LIFETIME, type CutGesture, type InputController } from '../input/controller';
 import { COLORS } from './background';
 import { ParticleSystem } from '../../../core-framework/render/particles';
@@ -20,6 +20,19 @@ const TWO_PI = Math.PI * 2;
  * Zeichnet den Spielzustand in Weltkoordinaten. Hält nur Darstellungs-Zustand
  * (Partikel, geglättete Radien); die Spiellogik bleibt unberührt.
  */
+interface Bolt {
+  active: boolean;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  color: string;
+  life: number;
+  seed: number;
+}
+
+const BOLT_LIFE = 0.35;
+
 export class Renderer {
   readonly particles = new ParticleSystem();
   private readonly curve: Curve = { x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0 };
@@ -33,13 +46,42 @@ export class Renderer {
   private readonly bump: number[] = [];
   /** Geglättete Ausdehnung (die Clash-Front springt in der Logik punktweise). */
   private readonly shownExtent = new Map<number, number>();
+  /** Aufleuchten des Schilds, wenn ein Angriff abprallt. */
+  private readonly shieldHit: number[] = [];
+  /** Blitze (Kettenblitz) und Splitter als kurze Zickzack-Linien, fester Pool. */
+  private readonly bolts: Bolt[] = Array.from({ length: 8 }, () => ({
+    active: false,
+    x0: 0,
+    y0: 0,
+    x1: 0,
+    y1: 0,
+    color: '#000',
+    life: 0,
+    seed: 0,
+  }));
+  private nextBolt = 0;
 
   reset(): void {
     this.radii.length = 0;
     this.flash.length = 0;
     this.bump.length = 0;
     this.shownExtent.clear();
+    this.shieldHit.length = 0;
+    for (const b of this.bolts) b.active = false;
     this.particles.clear();
+  }
+
+  private addBolt(a: Cell, b: Cell, color: string): void {
+    const bolt = this.bolts[this.nextBolt]!;
+    this.nextBolt = (this.nextBolt + 1) % this.bolts.length;
+    bolt.active = true;
+    bolt.x0 = a.x;
+    bolt.y0 = a.y;
+    bolt.x1 = b.x;
+    bolt.y1 = b.y;
+    bolt.color = color;
+    bolt.life = BOLT_LIFE;
+    bolt.seed = Math.random() * 1000;
   }
 
   /** Spiel-Ereignisse in Effekte übersetzen (vor clearEvents aufrufen). */
@@ -93,6 +135,19 @@ export class Renderer {
           if (opp) this.particles.burst(this.p.x, this.p.y, FACTION_COLOR[opp.owner], 3, 140, 3);
           break;
         }
+        case 'lightning':
+        case 'splinter': {
+          const a = state.cells[e.from];
+          const b = state.cells[e.to];
+          if (!a || !b) break;
+          this.addBolt(a, b, FACTION_COLOR[e.owner]);
+          this.particles.burst(b.x, b.y, FACTION_COLOR[e.owner], 10, 260, 4, this.radiusOf(b));
+          this.flash[b.id] = 0.8;
+          break;
+        }
+        case 'shielded':
+          this.shieldHit[e.cellId] = 1;
+          break;
         default:
           break;
       }
@@ -110,6 +165,13 @@ export class Renderer {
       if (f) this.flash[c.id] = Math.max(0, f - dt * 2.5);
       const b = this.bump[c.id];
       if (b) this.bump[c.id] = Math.max(0, b - dt * 7);
+      const sh = this.shieldHit[c.id];
+      if (sh) this.shieldHit[c.id] = Math.max(0, sh - dt * 4);
+    }
+    for (const bolt of this.bolts) {
+      if (!bolt.active) continue;
+      bolt.life -= dt;
+      if (bolt.life <= 0) bolt.active = false;
     }
     const ke = 1 - Math.exp(-12 * dt);
     for (const t of state.tentacles) {
@@ -143,11 +205,41 @@ export class Renderer {
     this.drawBursts(ctx, state);
     this.drawPreview(ctx, state, input, time);
     for (const c of state.cells) this.drawCell(ctx, state, c, time, input);
+    this.drawBolts(ctx);
     this.particles.draw(ctx);
     this.drawTrails(ctx, input, realTime);
   }
 
   // -------------------------------------------------------------------------
+
+  private drawBolts(ctx: CanvasRenderingContext2D): void {
+    for (const b of this.bolts) {
+      if (!b.active) continue;
+      const k = b.life / BOLT_LIFE;
+      const dx = b.x1 - b.x0;
+      const dy = b.y1 - b.y0;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      ctx.beginPath();
+      ctx.moveTo(b.x0, b.y0);
+      const segments = 7;
+      for (let i = 1; i < segments; i++) {
+        const f = i / segments;
+        const jitter = Math.sin(b.seed + i * 12.9898) * 26;
+        ctx.lineTo(b.x0 + dx * f + nx * jitter, b.y0 + dy * f + ny * jitter);
+      }
+      ctx.lineTo(b.x1, b.y1);
+      ctx.globalAlpha = k;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = 10;
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3.5;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
 
   private radiusOf(c: Cell): number {
     return this.radii[c.id] ?? cellRadius(c.energy);
@@ -183,7 +275,7 @@ export class Renderer {
     // Gespeicherte Energie: Der Aufbau kostet die Startzelle 1 Energie pro Abschnitt
     // (1 / costPerUnit Welteinheiten). Jeder Abschnitt trägt eine Perle; so ist sichtbar,
     // wie viel Energie in der Verbindung steckt und beim Kappen ins Ziel schießt.
-    const spacing = 1 / RULES.costPerUnit;
+    const spacing = 1 / (RULES.costPerUnit * t.costFactor);
     ctx.fillStyle = '#ffffff';
     ctx.globalAlpha = retracting ? 0.4 : 0.85;
     ctx.beginPath();
@@ -326,9 +418,37 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(String(Math.floor(c.energy)), c.x, c.y + 1);
 
+    // Schild (Start-Schild aktiv oder Angriff prallt ab) und Lähmung
+    if (c.owner !== 'neutral') {
+      const shieldActive = time < state.mods[c.owner].shieldSeconds;
+      const hit = this.shieldHit[c.id] ?? 0;
+      if (shieldActive || hit > 0) {
+        ctx.globalAlpha = Math.min(1, (shieldActive ? 0.45 : 0) + hit * 0.5);
+        ctx.strokeStyle = COLORS.shield;
+        ctx.lineWidth = 4 + hit * 3;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 9 + hit * 4, 0, TWO_PI);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      if (c.stunUntil > time) {
+        ctx.save();
+        ctx.setLineDash([6, 8]);
+        ctx.lineDashOffset = -time * 40;
+        ctx.strokeStyle = COLORS.ink;
+        ctx.globalAlpha = 0.55;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r + 7, 0, TWO_PI);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     // Verbindungs-Anzeige unter der Zelle: belegt (gefüllt), noch frei (Ring), gesperrt (blass)
     if (c.owner !== 'neutral') {
-      const slots = maxTentaclesFor(effectiveEnergy(state, c));
+      const slots = capacityOf(state, c);
+      const shown = Math.max(3, slots);
       let used = 0;
       for (const t of state.tentacles) if (t.from === c.id && t.state !== 'retracting') used++;
       const free = Math.max(0, slots - used);
@@ -337,10 +457,10 @@ export class Renderer {
       // Heller Untergrund, damit die Punkte auch über Tentakeln und dem Raster lesbar bleiben
       ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
       ctx.beginPath();
-      ctx.roundRect(c.x - 50, y - 16, 100, 32, 16);
+      ctx.roundRect(c.x - 18 - (shown - 1) * 16, y - 16, 36 + (shown - 1) * 32, 32, 16);
       ctx.fill();
-      for (let i = 0; i < 3; i++) {
-        const x = c.x + (i - 1) * 32;
+      for (let i = 0; i < shown; i++) {
+        const x = c.x + (i - (shown - 1) / 2) * 32;
         ctx.beginPath();
         if (i < used) {
           ctx.fillStyle = color;

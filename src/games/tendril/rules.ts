@@ -41,9 +41,13 @@ export function applyRules(next: Rules): void {
   Object.assign(RULES, next);
 }
 
-/** Wie viele ausgehende Tentakel eine Zelle mit dieser Energie halten darf. */
-export function maxTentaclesFor(energy: number): number {
+/**
+ * Wie viele ausgehende Tentakel eine Zelle mit dieser Energie halten darf.
+ * Mit `extraArm` (Fähigkeit „Vierter Arm“) ab voller Energie einen mehr.
+ */
+export function maxTentaclesFor(energy: number, extraArm = false): number {
   const [t1, t2, t3] = RULES.tierThresholds;
+  if (extraArm && energy >= RULES.maxEnergy) return 4;
   if (energy >= t3) return 3;
   if (energy >= t2) return 2;
   if (energy >= t1) return 1;
