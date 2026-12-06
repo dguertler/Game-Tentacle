@@ -456,6 +456,6 @@ test('Kapitel 5: Zellkern-Ziel im HUD, Nebelfelder im Nebel-Level', async ({ pag
 test('Gegner-Persönlichkeit wird beim Matchstart angesagt', async ({ page }) => {
   await page.evaluate(() => (window as unknown as { tendril: { startLevel(i: number): void } }).tendril.startLevel(1));
   await expect(page.locator('#tutorial .hint-text')).toHaveText(
-    '✂ Schlitzer – kappt Verbindungen für plötzliche Energiestöße · 🌱 Sammler – erobert erst neutrale Zellen und greift spät an',
+    'Rot: ✂ Schlitzer – kappt Verbindungen für plötzliche Energiestöße · Orange: 🌱 Sammler – erobert erst neutrale Zellen und greift spät an',
   );
 });

@@ -93,7 +93,8 @@ describe('Persönlichkeiten', () => {
   it('Anzeige im Menü: „Gegner: …“, zwei Gegner zusammengefasst', () => {
     const zange = LEVELS.find((l) => l.id === 2)!;
     expect(levelPersonalities(zange)).toEqual(['slicer', 'gatherer']);
-    expect(enemyLabel(zange)).toBe('Gegner: ✂ Schlitzer · 🌱 Sammler');
+    expect(enemyLabel(zange)).toBe('Gegner: Rot ✂ Schlitzer · Orange 🌱 Sammler');
+    expect(enemyLabel(LEVELS.find((l) => l.id === 3)!)).toBe('Gegner: 🌱 Sammler');
     expect(enemyLabel(LEVELS[0]!)).toBeNull();
   });
 

@@ -62,7 +62,7 @@ import {
 import type { BonusOffer } from './ui/screens';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
 import { HintBar } from './ui/hint-bar';
-import { levelPersonalities, personalityLine, withPersonality } from './personalities';
+import { enemyAnnouncement, withPersonality } from './personalities';
 import { PowerBar } from './ui/power-bar';
 import { chapterEntries, isLevelUnlocked, nextLevel } from './campaign';
 import { renderHome, type HomeTab, type ShopSection, type ShopTabInfo } from './ui/home';
@@ -309,10 +309,8 @@ function startMatch(
   matchOpen = true;
   if (!tutorial) offerTip(tipsAtStart(state));
   // Gegner-Persönlichkeit kurz ansagen, wenn kein Tipp und kein Tutorial die Leiste belegt.
-  const personas = levelPersonalities(def);
-  if (!tutorial && !hintBar.visible && personas.length > 0) {
-    hintBar.show(personas.map((id) => personalityLine(id)).join(' · '), { seconds: 4 });
-  }
+  const announcement = enemyAnnouncement(def);
+  if (!tutorial && !hintBar.visible && announcement) hintBar.show(announcement, { seconds: 5 });
   bus.emit('match_started', { gameId: GAME_ID, levelId: matchLevelId(), mode });
   if (matchDifficulty) {
     bus.emit('difficulty_applied', {

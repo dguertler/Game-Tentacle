@@ -4,7 +4,7 @@
  * was die KI bevorzugt. Spieler sehen Name, Symbol und Kurzbeschreibung.
  */
 import { NEUTRAL_WEIGHTS, type AiConfig, type AiWeights } from './ai';
-import { ENEMY_FACTIONS, type LevelDef } from './types';
+import { ENEMY_FACTIONS, type EnemyFaction, type LevelDef } from './types';
 
 export type PersonalityId = 'balanced' | 'gatherer' | 'striker' | 'fortress' | 'slicer';
 
@@ -68,21 +68,32 @@ export function personalityLine(id: PersonalityId): string {
   return `${p.icon} ${p.name} – ${p.text}`;
 }
 
-/** Persönlichkeiten der Gegner auf der Karte (ohne Doppelte), leer ohne Angabe im Level. */
-export function levelPersonalities(def: LevelDef): PersonalityId[] {
+/** Farbnamen der Gegner-Fraktionen (wie im Spiel). */
+const COLOR_NAME: Record<EnemyFaction, string> = { enemy: 'Rot', enemy2: 'Orange', enemy3: 'Violett' };
+
+/** Gegner auf der Karte mit ihrer Persönlichkeit; leer ohne Angabe im Level. */
+export function levelEnemies(def: LevelDef): { faction: EnemyFaction; id: PersonalityId }[] {
   if (!def.ai) return [];
-  const out: PersonalityId[] = [];
-  for (const f of ENEMY_FACTIONS) {
-    if (!def.cells.some((c) => c.owner === f)) continue;
-    const id = def.ai[f] ?? 'balanced';
-    if (!out.includes(id)) out.push(id);
-  }
-  return out;
+  return ENEMY_FACTIONS.filter((f) => def.cells.some((c) => c.owner === f)).map((f) => ({ faction: f, id: def.ai?.[f] ?? 'balanced' }));
 }
 
-/** „Gegner: ⚔ Stürmer“ bzw. „Gegner: ✂ Schlitzer · 🌱 Sammler“; null ohne Angabe. */
+/** Persönlichkeiten der Gegner auf der Karte (ohne Doppelte). */
+export function levelPersonalities(def: LevelDef): PersonalityId[] {
+  return [...new Set(levelEnemies(def).map((e) => e.id))];
+}
+
+/** „Gegner: ⚔ Stürmer“; bei mehreren Gegnern mit Farbe: „Gegner: Rot ✂ Schlitzer · Orange 🌱 Sammler“. */
 export function enemyLabel(def: LevelDef): string | null {
-  const ids = levelPersonalities(def);
-  if (ids.length === 0) return null;
-  return `Gegner: ${ids.map((id) => `${PERSONALITIES[id].icon} ${PERSONALITIES[id].name}`).join(' · ')}`;
+  const list = levelEnemies(def);
+  if (list.length === 0) return null;
+  const many = list.length > 1;
+  return `Gegner: ${list.map((e) => `${many ? `${COLOR_NAME[e.faction]} ` : ''}${PERSONALITIES[e.id].icon} ${PERSONALITIES[e.id].name}`).join(' · ')}`;
+}
+
+/** Ansage beim Matchstart: je Gegner eine Zeile mit Beschreibung (bei mehreren mit Farbe). */
+export function enemyAnnouncement(def: LevelDef): string | null {
+  const list = levelEnemies(def);
+  if (list.length === 0) return null;
+  const many = list.length > 1;
+  return list.map((e) => `${many ? `${COLOR_NAME[e.faction]}: ` : ''}${personalityLine(e.id)}`).join(' · ');
 }
