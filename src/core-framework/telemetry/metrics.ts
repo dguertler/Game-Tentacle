@@ -146,3 +146,65 @@ function groupBy<T>(list: T[], key: (item: T) => string): [string, T[]][] {
   }
   return [...map.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
 }
+
+/** Wie oft eine Fähigkeit angeboten und gewählt wurde – und wie Runs mit ihr ausgingen. */
+export interface AbilityStats {
+  id: string;
+  offered: number;
+  picked: number;
+  /** Gewählt, wenn angeboten. */
+  pickRate: Rate;
+  /** Anteil geschaffter Runs unter den beendeten Runs, in denen sie gewählt wurde. */
+  runWinRate: Rate;
+}
+
+export interface DraftStats {
+  runs: number;
+  runWinRate: Rate;
+  /** Durchschnittlich erreichte Stufe in beendeten Runs. */
+  avgStage: number | null;
+  rerolls: number;
+  abilities: AbilityStats[];
+}
+
+/**
+ * Drafting-Auswertung aus `draft_offered`, `ability_picked`, `run_ended` und `reroll_used`.
+ * Abgebrochene Runs zählen nicht zur Siegquote. Hohe Pick-Rate bei niedriger Run-Siegquote
+ * deutet auf eine Fähigkeit, die stärker aussieht, als sie ist (und umgekehrt).
+ */
+export function computeDraftStats(records: readonly TelemetryRecord[]): DraftStats {
+  const map = new Map<string, { offered: number; picked: number; runs: number; won: number }>();
+  const entry = (id: string) => {
+    let e = map.get(id);
+    if (!e) map.set(id, (e = { offered: 0, picked: 0, runs: 0, won: 0 }));
+    return e;
+  };
+  let runs = 0;
+  let won = 0;
+  let stages = 0;
+  let rerolls = 0;
+  for (const r of records) {
+    const p = r.p as Record<string, unknown>;
+    if (r.type === 'draft_offered' && Array.isArray(p.options)) {
+      for (const id of p.options) if (typeof id === 'string') entry(id).offered++;
+    } else if (r.type === 'ability_picked' && typeof p.id === 'string') {
+      entry(p.id).picked++;
+    } else if (r.type === 'reroll_used') {
+      rerolls++;
+    } else if (r.type === 'run_ended' && (p.result === 'won' || p.result === 'lost')) {
+      runs++;
+      if (p.result === 'won') won++;
+      if (typeof p.stage === 'number') stages += p.stage;
+      const picks = Array.isArray(p.picks) ? new Set(p.picks.filter((x): x is string => typeof x === 'string')) : new Set<string>();
+      for (const id of picks) {
+        const e = entry(id);
+        e.runs++;
+        if (p.result === 'won') e.won++;
+      }
+    }
+  }
+  const abilities = [...map.entries()]
+    .map(([id, e]) => ({ id, offered: e.offered, picked: e.picked, pickRate: rate(e.picked, e.offered), runWinRate: rate(e.won, e.runs) }))
+    .sort((a, b) => b.picked - a.picked || a.id.localeCompare(b.id));
+  return { runs, runWinRate: rate(won, runs), avgStage: runs > 0 ? stages / runs : null, rerolls, abilities };
+}

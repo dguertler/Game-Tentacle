@@ -144,3 +144,49 @@ test('Konto-Level schaltet Farben frei; die Wahl bleibt gespeichert', async ({ p
   expect(await color()).toBe('#4f46e5');
   await expect(page.getByRole('button', { name: 'Indigo', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('Debug-Dashboard: Drei-Finger-Tipp, Cheats und Regeln live ändern', async ({ page }) => {
+  // Drei Finger gleichzeitig aufs Display.
+  await page.evaluate(() => {
+    const touch = (id: number) =>
+      new Touch({ identifier: id, target: document.body, clientX: 100 + id * 40, clientY: 300 });
+    const touches = [touch(1), touch(2), touch(3)];
+    document.body.dispatchEvent(new TouchEvent('touchstart', { touches, bubbles: true }));
+    document.body.dispatchEvent(new TouchEvent('touchend', { touches: [], bubbles: true }));
+  });
+  const dash = page.getByRole('region', { name: 'Debug-Dashboard' });
+  await expect(dash).toBeVisible();
+  await expect(dash.getByRole('tab')).toHaveText(['Telemetrie', 'AutoBalancer', 'Config & Cheats', 'Monetarisierung']);
+  await expect(dash).toContainText('Siegquote');
+
+  // Konto-Level per Cheat erhöhen: Menü zeigt es sofort.
+  await dash.getByRole('tab', { name: 'Config & Cheats' }).click();
+  await dash.getByRole('button', { name: 'Level +1' }).click();
+  await expect(page.locator('.account')).toContainText('Konto-Level 2');
+
+  // Regel live ändern: Override mit eigener Config-Version.
+  const flow = dash.locator('.dbg-slider', { hasText: 'Fluss bei 100 Energie' }).locator('input');
+  await flow.fill('4');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tendril:config') ?? '{}'));
+  expect(saved.game.rules.flowMax).toBe(4);
+  expect(saved.configVersion).toMatch(/\+dev$/);
+  await dash.getByRole('button', { name: 'Alles zurücksetzen' }).click();
+  expect(await page.evaluate(() => localStorage.getItem('tendril:config'))).toBe('{}');
+
+  // Laufendes Match sofort gewinnen; das Dashboard bleibt dabei offen.
+  await page.getByRole('button', { name: /^Level 1:/ }).click();
+  await dash.getByRole('tab', { name: 'Config & Cheats' }).click();
+  await dash.getByRole('button', { name: 'Sofort gewinnen' }).click();
+  await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
+  await dash.getByRole('button', { name: 'Debug-Dashboard schließen' }).click();
+  await expect(dash).toBeHidden();
+});
+
+test('Ohne Testmodus öffnet der Drei-Finger-Tipp nichts', async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const touches = [1, 2, 3].map((id) => new Touch({ identifier: id, target: document.body, clientX: 100 * id, clientY: 300 }));
+    document.body.dispatchEvent(new TouchEvent('touchstart', { touches, bubbles: true }));
+  });
+  await expect(page.locator('.dbg')).toHaveCount(0);
+});

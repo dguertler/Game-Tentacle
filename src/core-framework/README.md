@@ -14,9 +14,10 @@ stellt sicher, dass nichts aus `src/games/` importiert wird.
 | `render/` | Canvas mit DPR/Letterbox, Viewport-Umrechnung, Partikel-Pool, `ScreenPulse` |
 | `input/` | Pointer-Events → beliebige Gesten-Empfänger (`PointerSink`) |
 | `loop/` | Fester 60-Hz-Simulationstakt, entkoppeltes Rendering |
-| `telemetry/` | `TelemetryLogger` (alle Bus-Events lokal mit Sitzung und `configVersion`, Ringpuffer 5000, Cloud-Schnittstelle ohne Upload), `computeMetrics` (Siegquote, Abbruchrate, Sofort-nochmal-Rate, APM, Retention-Schätzung, je Level und Config-Version) |
+| `telemetry/` | `TelemetryLogger` (alle Bus-Events lokal mit Sitzung und `configVersion`, Ringpuffer 5000, Cloud-Schnittstelle ohne Upload), `computeMetrics` (Siegquote, Abbruchrate, Sofort-nochmal-Rate, APM, Retention-Schätzung, je Level und Config-Version), `computeDraftStats` (Pick-Rate und Run-Siegquote je Fähigkeit) |
 | `inventory/` | Fähigkeiten mit 4 Seltenheiten und Tags, `Inventory` (Stapel, Tag-Zählung, Synergie-Stufen), `createOffer` (1 aus n nach Gewicht, Pity-Timer), `nextPity` |
 | `run/` | `RunSnapshot`: Stufen, Inventar, offenes Angebot, Run-XP und Reroll-Marken – speicherbar und geprüft |
+| `debug/` | `DebugDashboard` (unteres Panel mit Reitern über dem laufenden Spiel, eigene Styles), `onThreeFingerTap`, Bausteine für Reiter (Kennzahl, Schieberegler, Schalter, Tabelle, Download) |
 | `progression/` | XP-Kurven (`levelInfo`, `gainXp`), `closestToNext` (welcher Balken hervorgehoben wird), Freischalt-Tabellen (`isUnlocked`, `unlocksBetween`, `nextUnlock`) |
 | `util/` | Deterministischer Zufall (`createRng`, `weighted`, `pick`) |
 | `platform/` | Mobile-Gesten sperren, Safe-Area messen |

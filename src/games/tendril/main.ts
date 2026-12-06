@@ -33,6 +33,8 @@ import {
 } from '../../core-framework/progression/progression';
 import { accountInfo, DEFAULT_SKIN, SKINS, skinColor, skinUnlocked, UNLOCKS, unlockText } from './unlocks';
 import { matchXp, total } from './xp';
+import { DebugDashboard, onThreeFingerTap } from '../../core-framework/debug/dashboard';
+import { createDebugTabs } from './debug-tabs';
 import { Tutorial } from './ui/tutorial';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -54,6 +56,10 @@ lockMobileGestures(canvas);
 
 const realTime = (): number => performance.now() / 1000;
 const debug = new URLSearchParams(location.search).has('debug');
+/** Testmodus: Entwickler-Version oder ?debug in der Adresse. Nur dann gibt es das Debug-Dashboard. */
+const testMode = debug || import.meta.env.DEV;
+/** Debug-Dashboard (nur im Testmodus, wird unten angelegt). */
+let dashboard: DebugDashboard | null = null;
 
 // ---------------------------------------------------------------- Zustand
 
@@ -124,9 +130,11 @@ const surface = new CanvasSurface(
     top: hud.hidden ? 0 : hud.getBoundingClientRect().height,
     right: 0,
     // Solange ein Tutorial-Tipp unten steht, rückt das Spielfeld darüber.
-    bottom: tutorialHint.hidden
-      ? measureSafeAreaBottom()
-      : window.innerHeight - tutorialHint.getBoundingClientRect().top,
+    bottom: Math.max(
+      tutorialHint.hidden ? measureSafeAreaBottom() : window.innerHeight - tutorialHint.getBoundingClientRect().top,
+      // Offenes Debug-Dashboard: Spielfeld rückt darüber, das Match bleibt sichtbar.
+      dashboard?.height ?? 0,
+    ),
     left: 0,
   }),
   (vp) => input.setScale(vp.scale),
@@ -581,6 +589,48 @@ document.addEventListener('visibilitychange', () => {
 loop.start();
 showMenu();
 
+// ---------------------------------------------------------------- Debug-Dashboard (nur Testmodus)
+
+if (testMode) {
+  const dash = new DebugDashboard(
+    createDebugTabs({
+      inMatch: () => matchOpen && state.status === 'playing',
+      forceResult: (won) => {
+        if (!matchOpen || state.status !== 'playing') return;
+        // Alle Zellen der unterlegenen Seite umfärben; die Engine erkennt das Spielende im nächsten Schritt.
+        const loser = won ? 'enemy' : 'player';
+        for (const c of state.cells) if (c.owner === loser) c.owner = won ? 'player' : 'enemy';
+      },
+      progress,
+      runMode,
+      config,
+      telemetry,
+      onProgressChanged: () => {
+        applySkin();
+        // Menü offen (dort läuft keine KI)? Dann mit neuem Stand neu zeichnen.
+        if (ai === null && screens.isOpen) showMenu();
+      },
+      restartRunStage: () => {
+        if (mode === 'run' && matchOpen) startRunStage();
+        else if (ai === null && screens.isOpen) showMenu();
+      },
+    }),
+    {
+      heightFraction: 0.5,
+      onToggle: () => {
+        input.cancelAll();
+        surface.resize();
+      },
+    },
+  );
+  dashboard = dash;
+  onThreeFingerTap(window, () => dash.toggle());
+  // Am Desktop: Taste ^ bzw. ` öffnet und schließt das Dashboard.
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Backquote' || e.key === '^' || e.key === '`') dash.toggle();
+  });
+}
+
 // Für Tests und Debugging im Browser (z. B. Playwright).
 if (debug || import.meta.env.DEV) {
   (window as unknown as { tendril: unknown }).tendril = {
@@ -595,6 +645,9 @@ if (debug || import.meta.env.DEV) {
     metrics: () => computeMetrics(telemetry.all),
     startLevel: (i: number) => startLevel(LEVELS[i]!),
     runMode,
+    get dashboard() {
+      return dashboard;
+    },
     startRun: (seed?: number) => {
       runMode.start(seed);
       startRunStage();
