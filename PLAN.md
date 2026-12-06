@@ -21,12 +21,9 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 ## Technik
 
 - **Stack:** Vite, TypeScript (strict), Canvas 2D, Vitest, Playwright. Keine Game-Engine.
-- **Struktur:**
-  - `src/game/` – `types.ts`, `engine.ts`, `levels.ts`, `ai.ts`, `geometry.ts` (kein DOM/Canvas-Zugriff, testbar)
-  - `src/render/` – Renderer, Partikel-Pool, Effekte
-  - `src/input/` – Pointer-Gesten → Verbinden / Schneiden, magnetisches Einrasten
-  - `src/ui/` – HUD, Levelauswahl, Tutorial-Hand, Pause
-  - `src/platform/` – Speicherstand (localStorage), Sound (WebAudio), Haptik
+- **Struktur:** strikt getrennt in ein wiederverwendbares Framework und das austauschbare Spiel
+  - `src/core-framework/` – Event-Bus, Config-Store, versionierter Speicherstand, Synth/Haptik, Canvas/Viewport/Partikel/Screen-Pulse, Pointer, Game-Loop (siehe dortiges README). Importiert nie aus einem Spiel (per Test abgesichert).
+  - `src/games/tendril/` – `engine.ts`, `ai.ts`, `levels.ts`, `rules.ts`, `game.config.json`, `events.ts` (Spiel-Events + Brücke zum Bus), `render/`, `input/`, `ui/`, `main.ts`
 - **Game-Loop:** Simulation mit festem 60-Hz-Takt (Akkumulator, Frame-Zeit max. 0,25 s), Rendering per rAF entkoppelt.
 - **Darstellung:** Feste Weltkoordinaten im Hochformat (1000×1600), Letterbox-Skalierung, DPR max. 2, keine Allokationen pro Frame.
 - **Mobile:** `touch-action: none` auf dem Canvas, `overscroll-behavior: none` auf html/body, `100dvh`, Safe-Area-Ränder, `touch-action: manipulation` auf Buttons.
@@ -48,6 +45,20 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 3. **Steuerung & Darstellung:** Verbinden, Schneiden, Reichweiten-Vorschau, Pulsieren, Bezier, Impulse, Partikel
 4. **KI & Spielablauf:** Gegner-KI, 3 Levels, Siegbedingung, Levelauswahl
 5. **Feinschliff:** HUD, Tutorial-Hand, Sound & Haptik, Speicherstand, Playwright-Smoke-Test
+
+## Meta-Game-Ausbau (Phase 2)
+
+Reihenfolge nach Priorität, je Punkt mit Stopp und Freigabe:
+
+1. ✅ **Fundament:** Framework/Spiel getrennt, Event-Bus, `game.config.json` (Feature-Flags, `configVersion`), versionierter Speicherstand mit Migration, Screen-Pulse und Kombo-Tonhöhe
+2. **Telemetrie-Logger** (lokal, Cloud-Schnittstelle)
+3. **Runs + Fähigkeiten-Drafting** (1 aus 3, Seltenheiten, Pity-Timer, Synergien)
+4. **Doppelte Progression** (Run-XP, Konto-Level, Endbildschirm)
+5. **Debug-Dashboard** (3-Finger-Tipp)
+6. **Schwierigkeit** (Skill-Wert, Sägezahn, Near-Miss-Schutz)
+7. **Monetarisierung (simuliert)**
+8. **AutoBalancer**
+9. *Später:* KI mit 6 Gewichten, AI-Arena, Ligen, Leaderboard
 
 ## Manuelle Schritte
 

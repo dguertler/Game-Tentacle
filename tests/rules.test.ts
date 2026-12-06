@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RULES, cellRadius, maxTentaclesFor, regenFor, tentacleEnergy } from '../src/game/rules';
+import { RULES, cellRadius, maxTentaclesFor, regenFor, tentacleEnergy } from '../src/games/tendril/rules';
 
 describe('Regeln', () => {
   it('Stufen: <10 → 0, 10–39 → 1, 40–79 → 2, ab 80 → 3 Tentakel', () => {

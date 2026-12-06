@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_DPR, WORLD_HEIGHT, WORLD_WIDTH, computeViewport, screenToWorld, worldToScreen } from '../src/render/viewport';
+import { MAX_DPR, WORLD_HEIGHT, WORLD_WIDTH, computeViewport, screenToWorld, worldToScreen } from '../src/core-framework/render/viewport';
 
 describe('computeViewport', () => {
   it('passt die Welt auf einem schmalen Handy in die Breite ein', () => {

@@ -1,10 +1,10 @@
-import { curvePoint, tentacleCurve, type Curve, type Vec } from '../game/geometry';
-import { RULES, cellRadius, maxTentaclesFor } from '../game/rules';
-import type { Cell, Faction, GameEvent, GameState, Tentacle } from '../game/types';
-import { effectiveEnergy, getTentacle } from '../game/engine';
+import { curvePoint, tentacleCurve, type Curve, type Vec } from '../geometry';
+import { RULES, cellRadius, maxTentaclesFor } from '../rules';
+import type { Cell, Faction, GameEvent, GameState, Tentacle } from '../types';
+import { effectiveEnergy, getTentacle } from '../engine';
 import { forEachTrailPoint, TRAIL_LIFETIME, type CutGesture, type InputController } from '../input/controller';
 import { COLORS } from './background';
-import { ParticleSystem } from './particles';
+import { ParticleSystem } from '../../../core-framework/render/particles';
 
 const FACTION_COLOR: Record<Faction, string> = {
   player: COLORS.player,

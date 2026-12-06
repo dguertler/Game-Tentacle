@@ -1,34 +1,45 @@
+import { CONFIG_DEFAULTS } from './config';
+
 /**
  * Alle Balancing-Werte an einer Stelle. Einheiten: Energie, Welteinheiten, Sekunden.
- * Die Welt ist 1000×1600 Einheiten groß.
+ * Die Welt ist 1000×1600 Einheiten groß. Die Werte kommen aus game.config.json und können
+ * zur Laufzeit ersetzt werden (lokale Overrides, später der AutoBalancer).
  */
-export const RULES = {
-  maxEnergy: 100,
+export interface Rules {
+  maxEnergy: number;
   /**
    * Energiepunkte pro Sekunde – je Verbindung bzw. als Regeneration einer Zelle ohne Verbindung.
    * Wächst linear mit der Energie der Zelle: 0 → flowMin, 100 → flowMax. Jede weitere Verbindung
    * sendet mit derselben Rate, zwei Verbindungen schicken also doppelt so viele Punkte.
    * Neutrale Zellen erzeugen nichts.
    */
-  flowMin: 1,
-  flowMax: 3,
+  flowMin: number;
+  flowMax: number;
   /** Wachstumsgeschwindigkeit eines Tentakels. */
-  growSpeed: 280,
+  growSpeed: number;
   /** Rückzugsgeschwindigkeit eines Tentakels. */
-  retractSpeed: 560,
-  /** Energie pro Welteinheit Tentakel-Länge (400 Einheiten ≈ 16 Energie). */
-  costPerUnit: 1 / 25,
+  retractSpeed: number;
+  /** Energie pro Welteinheit Tentakel-Länge (0,04 → 1 Energie pro 25 Einheiten). */
+  costPerUnit: number;
   /** Fluggeschwindigkeit eines Bursts nach einem Cut. */
-  burstSpeed: 1000,
+  burstSpeed: number;
   /** Ab welcher Energie eine Zelle 1, 2 bzw. 3 Tentakel halten darf. */
-  tierThresholds: [10, 40, 80] as const,
-  cellRadiusMin: 28,
-  cellRadiusMax: 66,
+  tierThresholds: readonly [number, number, number];
+  cellRadiusMin: number;
+  cellRadiusMax: number;
   /** Krümmung der Tentakel (0 = gerade Verbindungen). */
-  tentacleBend: 0,
+  tentacleBend: number;
   /** Geschwindigkeit der Energiepunkte entlang eines Tentakels. */
-  packetSpeed: 260,
-} as const;
+  packetSpeed: number;
+}
+
+/** Aktuell gültige Regeln (veränderliches Objekt, damit alle Module dieselben Werte sehen). */
+export const RULES: Rules = { ...CONFIG_DEFAULTS.game.rules };
+
+/** Übernimmt neue Regeln, z. B. nach einer Config-Änderung. */
+export function applyRules(next: Rules): void {
+  Object.assign(RULES, next);
+}
 
 /** Wie viele ausgehende Tentakel eine Zelle mit dieser Energie halten darf. */
 export function maxTentaclesFor(energy: number): number {

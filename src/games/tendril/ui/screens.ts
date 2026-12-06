@@ -1,4 +1,4 @@
-import type { Difficulty, LevelDef } from '../game/types';
+import type { Difficulty, LevelDef } from '../types';
 
 /*
  * DOM-Overlays über dem Spielfeld: Levelauswahl, Pause und Ergebnis.

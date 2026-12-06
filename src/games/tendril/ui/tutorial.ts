@@ -1,6 +1,6 @@
-import { curvePoint, tentacleCurve, type Curve, type Vec } from '../game/geometry';
-import { RULES } from '../game/rules';
-import type { GameEvent, GameState } from '../game/types';
+import { curvePoint, tentacleCurve, type Curve, type Vec } from '../geometry';
+import { RULES } from '../rules';
+import type { GameEvent, GameState } from '../types';
 import { COLORS } from '../render/background';
 
 /*

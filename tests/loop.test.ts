@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIXED_DT, MAX_FRAME_TIME, consumeTime } from '../src/core/loop';
+import { FIXED_DT, MAX_FRAME_TIME, consumeTime } from '../src/core-framework/loop/loop';
 
 describe('consumeTime', () => {
   it('führt bei 60 Hz genau einen Schritt pro Frame aus', () => {

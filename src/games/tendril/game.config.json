@@ -1,0 +1,23 @@
+{
+  "configVersion": "tendril-2026.12.1",
+  "features": {
+    "screenPulse": true,
+    "comboPitch": true
+  },
+  "game": {
+    "rules": {
+      "maxEnergy": 100,
+      "flowMin": 1,
+      "flowMax": 3,
+      "growSpeed": 280,
+      "retractSpeed": 560,
+      "costPerUnit": 0.04,
+      "burstSpeed": 1000,
+      "tierThresholds": [10, 40, 80],
+      "cellRadiusMin": 28,
+      "cellRadiusMax": 66,
+      "tentacleBend": 0,
+      "packetSpeed": 260
+    }
+  }
+}

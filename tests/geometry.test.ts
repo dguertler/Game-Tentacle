@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { curvePoint, intersectCurve, segmentIntersection, tentacleCurve } from '../src/game/geometry';
+import { curvePoint, intersectCurve, segmentIntersection, tentacleCurve } from '../src/games/tendril/geometry';
 
 describe('Geometrie', () => {
   it('findet den Schnitt zweier Strecken', () => {

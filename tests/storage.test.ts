@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProgressStore, sanitize, type KeyValueStore } from '../src/platform/storage';
+import { ProgressStore, sanitize, type KeyValueStore } from '../src/games/tendril/progress';
 
 function memoryStore(initial: Record<string, string> = {}): KeyValueStore & { data: Record<string, string> } {
   const data = { ...initial };
@@ -36,7 +36,7 @@ describe('Speicherstand', () => {
   });
 
   it('übersteht kaputte oder manipulierte Daten', () => {
-    expect(new ProgressStore(memoryStore({ 'tendril:v1': '{kaputt' })).data.completed).toEqual([]);
+    expect(new ProgressStore(memoryStore({ 'tendril:save': '{kaputt', 'tendril:v1': '{kaputt' })).data.completed).toEqual([]);
     const p = sanitize({ completed: [1, 'x', -2, 3.5, 2], bestTimes: { 1: -5, 2: 40, 3: 'a' }, sound: 'ja' });
     expect(p.completed).toEqual([1, 2]);
     expect(p.bestTimes).toEqual({ 2: 40 });
@@ -55,5 +55,18 @@ describe('Speicherstand', () => {
     const p = new ProgressStore(throwing);
     expect(() => p.recordWin(1, 10)).not.toThrow();
     expect(p.isCompleted(1)).toBe(true);
+  });
+});
+
+describe('Speicherstand-Migration', () => {
+  it('übernimmt den Stand der ersten Version (tendril:v1)', () => {
+    const store = memoryStore({
+      'tendril:v1': JSON.stringify({ completed: [1, 2], bestTimes: { 1: 80 }, tutorialDone: true, sound: false, haptics: true }),
+    });
+    const p = new ProgressStore(store);
+    expect(p.isCompleted(2)).toBe(true);
+    expect(p.bestTime(1)).toBe(80);
+    expect(p.data.sound).toBe(false);
+    expect(JSON.parse(store.data['tendril:save']!).schemaVersion).toBe(2);
   });
 });

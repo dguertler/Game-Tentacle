@@ -3,9 +3,9 @@
  * Level gegen die Level-KI. Ausgabe: Siege/Niederlagen/Unentschieden und mittlere Dauer.
  *   npm run simulate
  */
-import { AI_PRESETS, AiController } from '../src/game/ai';
-import { createGame, step, clearEvents } from '../src/game/engine';
-import { LEVELS } from '../src/game/levels';
+import { AI_PRESETS, AiController } from '../src/games/tendril/ai';
+import { createGame, step, clearEvents } from '../src/games/tendril/engine';
+import { LEVELS } from '../src/games/tendril/levels';
 
 const DT = 1 / 60;
 const MAX_TIME = 360;

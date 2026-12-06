@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { getTentacle } from '../src/game/engine';
-import { curvePoint, tentacleCurve } from '../src/game/geometry';
-import { RULES } from '../src/game/rules';
-import { InputController } from '../src/input/controller';
+import { getTentacle } from '../src/games/tendril/engine';
+import { curvePoint, tentacleCurve } from '../src/games/tendril/geometry';
+import { RULES } from '../src/games/tendril/rules';
+import { InputController } from '../src/games/tendril/input/controller';
 import { cell, game, runUntil } from './helpers';
 
 function setup() {

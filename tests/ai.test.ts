@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { AI_PRESETS, AiController, createRng } from '../src/game/ai';
-import { clearEvents, connect, createGame, getTentacle, step } from '../src/game/engine';
-import { LEVELS } from '../src/game/levels';
+import { AI_PRESETS, AiController, createRng } from '../src/games/tendril/ai';
+import { clearEvents, connect, createGame, getTentacle, step } from '../src/games/tendril/engine';
+import { LEVELS } from '../src/games/tendril/levels';
 import { cell, game, run, runUntil } from './helpers';
 
 const DT = 1 / 60;

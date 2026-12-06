@@ -1,7 +1,7 @@
-import { canConnect, canReach, connect, cutTentacle, findCuts, type CutHit } from '../game/engine';
-import { distance } from '../game/geometry';
-import { cellRadius } from '../game/rules';
-import type { ActiveFaction, ConnectError, GameState } from '../game/types';
+import { canConnect, canReach, connect, cutTentacle, findCuts, type CutHit } from '../engine';
+import { distance } from '../geometry';
+import { cellRadius } from '../rules';
+import type { ActiveFaction, ConnectError, GameState } from '../types';
 
 /*
  * Übersetzt Zeiger-Gesten (in Weltkoordinaten) in Spielbefehle. Kennt kein DOM, damit sie

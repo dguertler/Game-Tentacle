@@ -1,7 +1,11 @@
 /*
- * Fortschritt und Einstellungen in localStorage. Versionierter Schlüssel; jeder Zugriff ist
- * abgesichert (privater Modus, volle Quota, kaputte Daten), damit das Spiel nie daran scheitert.
+ * Fortschritt und Einstellungen von Tendril. Gespeichert über den versionierten SaveStore des
+ * Frameworks; Stände aus der ersten Version (Schlüssel `tendril:v1`) werden übernommen.
  */
+import { browserStore, type KeyValueStore } from '../../core-framework/storage/key-value';
+import { SaveStore, type SaveSchema } from '../../core-framework/storage/save-store';
+
+export type { KeyValueStore };
 
 export interface Progress {
   /** IDs geschaffter Levels. */
@@ -13,7 +17,6 @@ export interface Progress {
   haptics: boolean;
 }
 
-const KEY = 'tendril:v1';
 
 export function defaultProgress(): Progress {
   return { completed: [], bestTimes: {}, tutorialDone: false, sound: true, haptics: true };
@@ -38,24 +41,25 @@ export function sanitize(raw: unknown): Progress {
   return p;
 }
 
-export interface KeyValueStore {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-function defaultStore(): KeyValueStore | null {
-  try {
-    return typeof localStorage !== 'undefined' ? localStorage : null;
-  } catch {
-    return null; // z. B. Safari mit blockierten Cookies
-  }
-}
+export const PROGRESS_SCHEMA: SaveSchema<Progress> = {
+  key: 'tendril:save',
+  version: 2,
+  defaults: defaultProgress,
+  sanitize,
+  // Version 1 hatte dasselbe Datenformat, nur ohne Umschlag.
+  migrations: { 1: (data) => data },
+  legacy: [{ key: 'tendril:v1', version: 1 }],
+};
 
 export class ProgressStore {
-  readonly data: Progress;
+  private readonly save: SaveStore<Progress>;
 
-  constructor(private readonly store: KeyValueStore | null = defaultStore()) {
-    this.data = this.load();
+  constructor(store: KeyValueStore | null = browserStore()) {
+    this.save = new SaveStore(PROGRESS_SCHEMA, store);
+  }
+
+  get data(): Progress {
+    return this.save.data;
   }
 
   isCompleted(levelId: number): boolean {
@@ -77,29 +81,12 @@ export class ProgressStore {
     const best = this.bestTime(levelId);
     const isBest = best === undefined || seconds < best;
     if (isBest) this.data.bestTimes[String(levelId)] = seconds;
-    this.save();
+    this.save.save();
     return isBest;
   }
 
   set<K extends 'tutorialDone' | 'sound' | 'haptics'>(key: K, value: Progress[K]): void {
     this.data[key] = value;
-    this.save();
-  }
-
-  private load(): Progress {
-    try {
-      const raw = this.store?.getItem(KEY);
-      return raw ? sanitize(JSON.parse(raw)) : defaultProgress();
-    } catch {
-      return defaultProgress();
-    }
-  }
-
-  private save(): void {
-    try {
-      this.store?.setItem(KEY, JSON.stringify(this.data));
-    } catch {
-      // Speichern ist optional; das Spiel läuft weiter.
-    }
+    this.save.save();
   }
 }

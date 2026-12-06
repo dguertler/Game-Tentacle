@@ -1,4 +1,4 @@
-import type { Viewport } from './viewport';
+import type { Viewport } from '../../../core-framework/render/viewport';
 
 export const COLORS = {
   background: '#fcfbfc',

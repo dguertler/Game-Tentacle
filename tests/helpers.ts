@@ -1,6 +1,6 @@
-import { FIXED_DT } from '../src/core/loop';
-import { createGame, step } from '../src/game/engine';
-import type { CellDef, GameState } from '../src/game/types';
+import { FIXED_DT } from '../src/core-framework/loop/loop';
+import { createGame, step } from '../src/games/tendril/engine';
+import type { CellDef, GameState } from '../src/games/tendril/types';
 
 export function game(cells: CellDef[]): GameState {
   return createGame({ id: 0, name: 'test', hint: '', difficulty: 'easy', cells });

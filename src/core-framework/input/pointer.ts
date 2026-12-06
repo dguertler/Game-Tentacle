@@ -1,5 +1,12 @@
 import { screenToWorld, type Point, type Viewport } from '../render/viewport';
-import type { InputController } from './controller';
+/** Alles, was Pointer-Gesten entgegennimmt (z. B. der InputController eines Spiels). */
+export interface PointerSink {
+  readonly gestures: { has(pointerId: number): boolean };
+  down(id: number, x: number, y: number, time: number): void;
+  move(id: number, x: number, y: number, time: number): void;
+  up(id: number, x: number, y: number, time: number): void;
+  cancel(id: number): void;
+}
 
 /**
  * Bindet Pointer Events (Touch, Maus, Stift) an den InputController.
@@ -7,7 +14,7 @@ import type { InputController } from './controller';
  */
 export function bindPointer(
   canvas: HTMLCanvasElement,
-  controller: InputController,
+  controller: PointerSink,
   getViewport: () => Viewport,
   now: () => number,
 ): () => void {

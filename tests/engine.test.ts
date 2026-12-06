@@ -10,10 +10,10 @@ import {
   getTentacle,
   retract,
   step,
-} from '../src/game/engine';
-import { curvePoint, tentacleCurve } from '../src/game/geometry';
-import { RULES, regenFor, tentacleEnergy } from '../src/game/rules';
-import type { GameState, Tentacle } from '../src/game/types';
+} from '../src/games/tendril/engine';
+import { curvePoint, tentacleCurve } from '../src/games/tendril/geometry';
+import { RULES, regenFor, tentacleEnergy } from '../src/games/tendril/rules';
+import type { GameState, Tentacle } from '../src/games/tendril/types';
 import { cell, game, run, runUntil } from './helpers';
 
 function connected(state: GameState, from: number, to: number): Tentacle {
