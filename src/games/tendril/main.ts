@@ -35,6 +35,8 @@ import { accountInfo, DEFAULT_SKIN, SKINS, skinAvailable, skinColor, UNLOCKS, un
 import { matchXp, total } from './xp';
 import { DebugDashboard, onThreeFingerTap } from '../../core-framework/debug/dashboard';
 import { createDebugTabs } from './debug-tabs';
+import { applyBalance, balanceKey, balancedAi, balancedLevel } from './balance';
+import { BalancerLog } from './autobalance';
 import { adjustmentFor, recordMatch, type DdaAdjustment } from '../../core-framework/difficulty/difficulty';
 import { EXPECTED_SECONDS, tuneAi } from './difficulty';
 import {
@@ -95,7 +97,12 @@ let tutorial: Tutorial | null = null;
 // Konfiguration (game.config.json + lokale Overrides) bestimmt die Regeln.
 const config = new ConfigStore(CONFIG_DEFAULTS, 'tendril:config');
 applyRules(config.value.game.rules);
-config.onChange((c) => applyRules(c.game.rules));
+applyBalance(config.value.game.balance);
+config.onChange((c) => {
+  applyRules(c.game.rules);
+  // Balancing-Werte gelten ab dem nächsten Match.
+  applyBalance(c.game.balance);
+});
 const feature = (name: TendrilFeature): boolean => config.isEnabled(name);
 
 /** Alle Meta-Systeme hören hier zu; das Spiel meldet nur, was passiert ist. */
@@ -246,10 +253,13 @@ function startMatch(
   endMatch('aborted');
   level = def;
   mode = matchMode;
-  state = createGame(def, mods);
+  // AutoBalancer-Stellschrauben: Gegner-Startenergie und KI-Tempo je Level.
+  const key = balanceKey(def, matchMode);
+  state = createGame(balancedLevel(def, key), mods);
   // Anpassende Schwierigkeit: Wellen nur in der Kampagne (Runs haben ihren eigenen Sägezahn).
   matchDifficulty = feature('dda') ? adjustmentFor(progress.data.dda, matchMode === 'campaign') : null;
-  const aiConfig = matchDifficulty ? tuneAi(AI_PRESETS[def.difficulty], matchDifficulty) : AI_PRESETS[def.difficulty];
+  const baseAi = balancedAi(AI_PRESETS[def.difficulty], key);
+  const aiConfig = matchDifficulty ? tuneAi(baseAi, matchDifficulty) : baseAi;
   ai = new AiController('enemy', aiConfig, (Math.random() * 2 ** 31) | 0);
   gameOverAt = -1;
   renderer.reset();
@@ -281,7 +291,7 @@ function startMatch(
 
 /** Level-ID für die Telemetrie: Kampagnen-Nummer bzw. Run-Stufe. */
 function matchLevelId(): string {
-  return mode === 'run' ? `run-${level.id - 99}` : String(level.id);
+  return balanceKey(level, mode);
 }
 
 /** Meldet das Ende des laufenden Matches genau einmal. */
@@ -845,6 +855,7 @@ if (testMode) {
       telemetry,
       matchDifficulty: () => (matchOpen ? matchDifficulty : null),
       ads,
+      balancer: new BalancerLog(config),
       onProgressChanged: () => {
         applySkin();
         // Menü offen (dort läuft keine KI)? Dann mit neuem Stand neu zeichnen.

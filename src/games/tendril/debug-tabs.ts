@@ -1,6 +1,6 @@
 /**
- * Reiter des Debug-Dashboards für Tendril: Telemetrie, AutoBalancer (folgt), Config & Cheats,
- * Monetarisierung (folgt). Nur im Testmodus eingebunden (Entwickler-Version oder ?debug).
+ * Reiter des Debug-Dashboards für Tendril: Telemetrie, AutoBalancer, Config & Cheats,
+ * Monetarisierung. Nur im Testmodus eingebunden (Entwickler-Version oder ?debug).
  */
 import type { ConfigStore } from '../../core-framework/config/config-store';
 import {
@@ -9,6 +9,7 @@ import {
   download,
   h,
   percent,
+  progressBar,
   section,
   slider,
   stat,
@@ -23,6 +24,9 @@ import { COSMETICS, CURRENCY, SPORE_PACKS, VIP_PRODUCT } from './shop';
 import { computeDraftStats, computeMetrics } from '../../core-framework/telemetry/metrics';
 import type { TelemetryLogger } from '../../core-framework/telemetry/telemetry';
 import { ABILITIES } from './abilities';
+import { formatRate, type Observation, type Suggestion } from '../../core-framework/balancing/balancer';
+import { analyze, forVersion, PROXY_LABEL, RUN_TARGET, type BalancerLog } from './autobalance';
+import { simulateAll, type Proxy } from './simulation';
 import { CONFIG_DEFAULTS, type TendrilFeature, type TendrilGameConfig } from './config';
 import type { ProgressStore } from './progress';
 import type { Rules } from './rules';
@@ -46,6 +50,8 @@ export interface DebugContext {
   matchDifficulty(): DdaAdjustment | null;
   /** Simulierte Werbung (Dauer einstellbar). */
   ads: SimulatedAds;
+  /** Verlauf und verworfene Vorschläge des AutoBalancers. */
+  balancer: BalancerLog;
 }
 
 /** Regelwerte, die live verändert werden dürfen, mit sinnvollen Grenzen. */
@@ -70,17 +76,15 @@ const FEATURE_LABEL: Record<TendrilFeature, string> = {
 const DEV_VERSION = `${CONFIG_DEFAULTS.configVersion}+dev`;
 
 export function createDebugTabs(ctx: DebugContext): DebugTab[] {
+  const sim: SimState = { proxy: 'easy', perKey: 20, results: null, version: '', running: null };
   return [
     { id: 'telemetry', label: 'Telemetrie', render: (root, d) => telemetryTab(root, ctx, () => d.refresh()) },
-    { id: 'balancer', label: 'AutoBalancer', render: (root) => placeholder(root, 'AutoBalancer', 'Kommt mit Punkt 8: Vorschläge für Regelwerte aus den Telemetrie-Kennzahlen.') },
+    { id: 'balancer', label: 'AutoBalancer', render: (root, d) => balancerTab(root, ctx, sim, () => d.current === 'balancer' && d.refresh()) },
     { id: 'cheats', label: 'Config & Cheats', render: (root, d) => cheatsTab(root, ctx, () => d.refresh()) },
     { id: 'monetization', label: 'Monetarisierung', render: (root, d) => monetizationTab(root, ctx, () => d.refresh()) },
   ];
 }
 
-function placeholder(root: HTMLElement, title: string, text: string): void {
-  section(root, title).append(h('p', 'dbg-note', text));
-}
 
 // ---------------------------------------------------------------- Telemetrie
 
@@ -296,6 +300,172 @@ function cheatsTab(root: HTMLElement, ctx: DebugContext, refresh: () => void): v
       ),
     ),
   );
+}
+
+// ---------------------------------------------------------------- AutoBalancer
+
+interface SimState {
+  proxy: Exclude<Proxy, 'passive'>;
+  perKey: number;
+  results: Observation[] | null;
+  /** Config-Version, für die `results` gelten. */
+  version: string;
+  running: { done: number; total: number; signal: { cancelled: boolean } } | null;
+}
+
+const pct = formatRate;
+const obsText = (o: Observation | null | undefined): string => (o && o.n > 0 ? `${pct(o.wins / o.n)} (n=${o.n})` : '–');
+const factor = (v: number): string => `×${v.toFixed(2)}`;
+
+function balancerTab(root: HTMLElement, ctx: DebugContext, sim: SimState, refresh: () => void): void {
+  const cfg = ctx.config;
+  const version = cfg.version;
+  if (sim.version !== version) sim.results = null;
+  const records = forVersion(ctx.telemetry.all, version);
+  const a = analyze(cfg.value.game, records, sim.results);
+  const log = ctx.balancer;
+
+  // Vorschläge
+  const open = a.suggestions.filter((s) => !log.isDismissed(s));
+  const box = section(root, `Vorschläge (${open.length})`);
+  if (open.length === 0) {
+    box.append(
+      h(
+        'p',
+        'dbg-note',
+        'Keine offenen Vorschläge. Der AutoBalancer braucht mindestens 20 entschiedene Matches je Level (echt oder simuliert) und meldet sich nur, wenn eine Siegquote mehr als 5 Prozentpunkte vom Ziel abweicht.',
+      ),
+    );
+  }
+  for (const s of open) box.append(suggestionCard(s, ctx, refresh));
+
+  // Ziele und Stand
+  const st = section(root, 'Ziele & Stand');
+  st.append(
+    stat('Config-Version', version),
+    stat('Entschiedene Matches dieser Version', String(a.versionMatches)),
+    table(
+      ['Ziel', 'Soll', 'Echt', 'Simuliert'],
+      [
+        ...a.status.map((x) => [x.target.label, pct(x.target.target), obsText(x.telemetry), obsText(x.simulation)]),
+        [RUN_TARGET.label, pct(RUN_TARGET.target), obsText(a.run), '–'],
+      ],
+    ),
+    h('p', 'dbg-note', 'Gezählt wird nur die aktuelle Config-Version – nach jeder Änderung wird neu gemessen.'),
+  );
+
+  // Simulation
+  const sb = section(root, 'Simulation');
+  sb.append(
+    h('p', 'dbg-note', `Ein Ersatzspieler (die Spiel-KI) spielt ${sim.perKey} Matches je Level gegen die Level-KI – ohne Fähigkeiten. Echte Daten haben Vorrang.`),
+    buttonRow(
+      ...(Object.keys(PROXY_LABEL) as (keyof typeof PROXY_LABEL)[]).map((p) =>
+        button(PROXY_LABEL[p], () => {
+          if (sim.running) return;
+          sim.proxy = p;
+          sim.results = null;
+          refresh();
+        }, sim.proxy === p ? 'selected' : 'default'),
+      ),
+    ),
+  );
+  if (sim.running) {
+    const r = sim.running;
+    sb.append(
+      stat('Läuft …', `${r.done}/${r.total} Matches`),
+      progressBar(r.total > 0 ? r.done / r.total : 0),
+      buttonRow(button('Abbrechen', () => {
+        r.signal.cancelled = true;
+      }, 'danger')),
+    );
+  } else {
+    sb.append(
+      buttonRow(
+        button(sim.results ? 'Neu simulieren' : 'Simulation starten', () => {
+          const signal = { cancelled: false };
+          sim.running = { done: 0, total: 0, signal };
+          refresh();
+          void simulateAll(sim.perKey, sim.proxy, (p) => {
+            if (!sim.running) return;
+            sim.running.done = p.done;
+            sim.running.total = p.total;
+            refresh();
+          }, signal).then((results) => {
+            sim.running = null;
+            if (!signal.cancelled) {
+              sim.results = results;
+              sim.version = version;
+            }
+            refresh();
+          });
+        }, 'primary'),
+      ),
+    );
+  }
+
+  // Verlauf
+  const hist = section(root, 'Angewendet');
+  if (log.history.length === 0) hist.append(h('p', 'dbg-note', 'Noch nichts angewendet.'));
+  for (const e of [...log.history].reverse()) {
+    const card = h('div', 'dbg-card');
+    card.append(
+      stat(e.label, e.versionAfter),
+      ...e.changes.map((c) => h('div', 'dbg-note', `${c.label}: ${factor(c.from)} → ${factor(c.to)}`)),
+    );
+    hist.append(card);
+  }
+  hist.append(
+    buttonRow(
+      button('Letzte zurücknehmen', () => {
+        log.undo();
+        refresh();
+      }),
+      button('Alle Balancing-Werte zurücksetzen', () => {
+        log.resetAll();
+        refresh();
+      }, 'danger'),
+    ),
+    h('p', 'dbg-note', 'Änderungen gelten ab dem nächsten Match.'),
+  );
+
+  // Aktuelle Werte
+  const b = cfg.value.game.balance;
+  const levelLabel = new Map(a.status.map((x) => [x.target.key, x.target.label]));
+  section(root, 'Aktuelle Werte').append(
+    table(
+      ['Level', 'Gegner-Energie', 'KI-Tempo'],
+      Object.entries(b.levels).map(([k, l]) => [levelLabel.get(k) ?? k, factor(l.enemyEnergy), factor(l.aiSpeed)]),
+    ),
+    table(
+      ['Fähigkeit', 'Stärke'],
+      Object.entries(b.abilities).map(([id, v]) => [ABILITIES.find((x) => x.id === id)?.name ?? id, factor(v)]),
+    ),
+  );
+}
+
+function suggestionCard(s: Suggestion, ctx: DebugContext, refresh: () => void): HTMLElement {
+  const card = h('div', 'dbg-card');
+  const title = h('div', 'dbg-stat');
+  const name = h('strong', undefined, s.label);
+  name.append(h('span', 'dbg-chip', s.source === 'telemetry' ? 'echt' : 'simuliert'));
+  title.append(name);
+  card.append(
+    title,
+    h('p', 'dbg-note', s.reason),
+    ...s.changes.map((c) => stat(c.label, `${factor(c.from)} → ${factor(c.to)}`)),
+    stat('Erwartet (Schätzung)', `${pct(s.observed)} → ≈ ${pct(s.expected)}`),
+    buttonRow(
+      button('Anwenden', () => {
+        ctx.balancer.apply(s);
+        refresh();
+      }, 'primary'),
+      button('Verwerfen', () => {
+        ctx.balancer.dismiss(s);
+        refresh();
+      }),
+    ),
+  );
+  return card;
 }
 
 // ---------------------------------------------------------------- Monetarisierung (simuliert)

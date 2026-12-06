@@ -3,10 +3,13 @@
  */
 import type { FrameworkConfig } from '../../core-framework/config/config-store';
 import raw from './game.config.json';
+import type { BalanceConfig } from './balance';
 import type { Rules } from './rules';
 
 export interface TendrilGameConfig {
   rules: Rules;
+  /** Stellschrauben des AutoBalancers. */
+  balance: BalanceConfig;
 }
 
 export type TendrilConfig = FrameworkConfig<TendrilGameConfig>;
@@ -27,6 +30,16 @@ function validate(json: unknown): TendrilConfig {
     if (k !== 'tierThresholds' && (typeof v !== 'number' || !Number.isFinite(v))) {
       throw new Error(`game.config.json: rules.${k} ist keine Zahl`);
     }
+  }
+  const b = c.game.balance;
+  if (!b || typeof b.levels !== 'object' || typeof b.abilities !== 'object') {
+    throw new Error('game.config.json: balance fehlt');
+  }
+  for (const [k, l] of Object.entries(b.levels)) {
+    if (!(l.enemyEnergy > 0) || !(l.aiSpeed > 0)) throw new Error(`game.config.json: balance.levels.${k} ist ungültig`);
+  }
+  for (const [k, v] of Object.entries(b.abilities)) {
+    if (typeof v !== 'number' || !(v >= 0)) throw new Error(`game.config.json: balance.abilities.${k} ist ungültig`);
   }
   return c;
 }

@@ -270,3 +270,39 @@ test('Monetarisierung (simuliert): Werbe-Bonus, Shop, VIP und zweite Chance', as
   // Zweite Niederlage: keine weitere Chance, der Run ist vorbei.
   await expect(page.getByRole('heading', { name: 'Run vorbei' })).toBeVisible({ timeout: 5000 });
 });
+
+test('AutoBalancer: Simulation, Vorschlag anwenden (neue Version) und zurücknehmen', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.keyboard.press('Backquote');
+  const dash = page.getByRole('region', { name: 'Debug-Dashboard' });
+  await dash.getByRole('tab', { name: 'AutoBalancer' }).click();
+  await expect(dash).toContainText('Keine offenen Vorschläge');
+  await dash.getByRole('button', { name: 'Simulation starten' }).click();
+  await expect(dash.getByRole('button', { name: 'Neu simulieren' })).toBeVisible({ timeout: 45_000 });
+
+  // Die Ersatz-KI gewinnt Level 1 fast immer (Ziel 85 %) → Vorschlag: Gegner stärker.
+  const card = dash.locator('.dbg-card', { hasText: 'Level 1 „Erster Kontakt“' }).first();
+  await expect(card).toContainText('simuliert');
+  await expect(card).toContainText('Zu leicht');
+  await card.getByRole('button', { name: 'Anwenden' }).click();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tendril:config') ?? '{}'));
+  expect(saved.configVersion).toMatch(/-ab1$/);
+  expect(saved.game.balance.levels['1'].enemyEnergy).toBeGreaterThan(1);
+  await expect(dash.locator('.dbg-section', { hasText: 'Angewendet' })).toContainText(saved.configVersion);
+
+  // Nächstes Match nutzt die neuen Werte.
+  type T = { tendril: { state: { cells: { owner: string; energy: number }[] }; startLevel(i: number): void } };
+  const enemyEnergy = () =>
+    page.evaluate(() => {
+      const t = (window as unknown as T).tendril;
+      t.startLevel(0);
+      return t.state.cells.find((c) => c.owner === 'enemy')!.energy;
+    });
+  expect(await enemyEnergy()).toBe(Math.round(30 * saved.game.balance.levels['1'].enemyEnergy));
+
+  await dash.getByRole('tab', { name: 'AutoBalancer' }).click();
+  await dash.getByRole('button', { name: 'Letzte zurücknehmen' }).click();
+  const after = await page.evaluate(() => JSON.parse(localStorage.getItem('tendril:config') ?? '{}'));
+  expect(after.configVersion).not.toMatch(/-ab/);
+  expect(await enemyEnergy()).toBe(30);
+});

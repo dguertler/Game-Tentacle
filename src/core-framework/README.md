@@ -18,10 +18,11 @@ stellt sicher, dass nichts aus `src/games/` importiert wird.
 | `inventory/` | Fähigkeiten mit 4 Seltenheiten und Tags, `Inventory` (Stapel, Tag-Zählung, Synergie-Stufen), `createOffer` (1 aus n nach Gewicht, Pity-Timer), `nextPity` |
 | `run/` | `RunSnapshot`: Stufen, Inventar, offenes Angebot, Run-XP und Reroll-Marken – speicherbar und geprüft |
 | `debug/` | `DebugDashboard` (unteres Panel mit Reitern über dem laufenden Spiel, eigene Styles), `onThreeFingerTap`, Bausteine für Reiter (Kennzahl, Schieberegler, Schalter, Tabelle, Download) |
+| `balancing/` | AutoBalancer: `suggest` vergleicht beobachtete mit Ziel-Siegquoten und schlägt kleine Änderungen an Stellschrauben vor (Mindestdaten, Toleranz, Schrittgrenze, Wilson-Spanne), `patchFromChanges` (Config-Override), `nextVersion` (A/B-Versionen) |
 | `difficulty/` | DDA: Spielstärke-Schätzung (`performance`, `recordMatch`), Anpassung mit Höchstwert, Wellen und Schutz nach Niederlagen (`adjustmentFor`) |
 | `monetization/` | Simuliert: Geldbörse (eine Spielwährung, Besitz, VIP, Tagesbonus), `AdProvider`/`StoreProvider` mit Test-Umsetzungen `SimulatedAds` und `SimulatedStore`, `computeMonetizationStats` |
 | `progression/` | XP-Kurven (`levelInfo`, `gainXp`), `closestToNext` (welcher Balken hervorgehoben wird), Freischalt-Tabellen (`isUnlocked`, `unlocksBetween`, `nextUnlock`) |
 | `util/` | Deterministischer Zufall (`createRng`, `weighted`, `pick`) |
 | `platform/` | Mobile-Gesten sperren, Safe-Area messen |
 
-Geplant (siehe PLAN.md): `balancing/`, `multiplayer/`.
+Geplant (siehe PLAN.md): `multiplayer/`.

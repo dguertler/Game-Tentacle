@@ -3,6 +3,7 @@
  * `resolveModifiers` übersetzt ein Inventar in Regel-Veränderungen für die Engine.
  */
 import type { AbilityDef, Inventory } from '../../core-framework/inventory/inventory';
+import { power } from './balance';
 import { defaultModifiers } from './engine';
 import type { Modifiers } from './types';
 
@@ -44,26 +45,37 @@ export const SYNERGY_TEXT: Record<AbilityTag, [string, string]> = {
   energy: ['Fluss +10 %', 'Fluss +25 %'],
 };
 
+/** Fähigkeiten mit einstellbarer Stärke (AutoBalancer); Sabotage und Vierter Arm sind Ja/Nein. */
+export const TUNABLE_ABILITIES: readonly string[] = [
+  'swift', 'courier', 'blade', 'splinter', 'shield', 'membrane',
+  'fortress', 'capital', 'abundance', 'thrift', 'vampire', 'chain',
+];
+
+/** Faktor `f` (z. B. 1.25) mit der Stärke der Fähigkeit skaliert: Stärke 0.5 → 1.125. */
+const boost = (id: string, f: number): number => 1 + (f - 1) * power(id);
+/** Zusatzwert (z. B. 10 s) mit der Stärke skaliert. */
+const amount = (id: string, v: number): number => v * power(id);
+
 /** Zusätzliche Startenergie je eigener Zelle (Startkapital). */
 export function startBonus(inv: Inventory<AbilityTag>): number {
-  return inv.stacks('capital') * 10;
+  return Math.round(inv.stacks('capital') * amount('capital', 10));
 }
 
 /** Übersetzt die Fähigkeiten eines Inventars in Regel-Veränderungen. */
 export function resolveModifiers(inv: Inventory<AbilityTag>): Modifiers {
   const m = defaultModifiers();
-  m.growSpeed *= 1.25 ** inv.stacks('swift');
-  if (inv.has('courier')) m.packetSpeed *= 1.3;
-  m.burst *= 1.3 ** inv.stacks('blade');
-  if (inv.has('splinter')) m.splinter = 0.3;
+  m.growSpeed *= boost('swift', 1.25) ** inv.stacks('swift');
+  if (inv.has('courier')) m.packetSpeed *= boost('courier', 1.3);
+  m.burst *= boost('blade', 1.3) ** inv.stacks('blade');
+  if (inv.has('splinter')) m.splinter = amount('splinter', 0.3);
   if (inv.has('sabotage')) m.sabotage = true;
-  if (inv.has('shield')) m.shieldSeconds = 10;
-  if (inv.has('membrane')) m.damageTaken *= 0.75;
-  if (inv.has('fortress')) m.fortress = 0.5;
-  if (inv.has('abundance')) m.flow *= 1.15;
-  if (inv.has('thrift')) m.cost *= 0.8;
-  if (inv.has('vampire')) m.vampire = 0.25;
-  if (inv.has('chain')) m.chainLightning = 10;
+  if (inv.has('shield')) m.shieldSeconds = amount('shield', 10);
+  if (inv.has('membrane')) m.damageTaken *= boost('membrane', 0.75);
+  if (inv.has('fortress')) m.fortress = boost('fortress', 0.5);
+  if (inv.has('abundance')) m.flow *= boost('abundance', 1.15);
+  if (inv.has('thrift')) m.cost *= boost('thrift', 0.8);
+  if (inv.has('vampire')) m.vampire = amount('vampire', 0.25);
+  if (inv.has('chain')) m.chainLightning = amount('chain', 10);
   if (inv.has('arm')) m.extraArm = true;
 
   const speed = inv.synergyLevel('speed');

@@ -60,6 +60,11 @@ export class DebugDashboard {
     document.body.append(this.element);
   }
 
+  /** ID des aktiven Reiters. */
+  get current(): string {
+    return this.active;
+  }
+
   get isOpen(): boolean {
     return !this.element.hidden;
   }
@@ -160,8 +165,12 @@ export function stat(label: string, value: string): HTMLElement {
   return row;
 }
 
-export function button(label: string, onClick: () => void, variant: 'default' | 'danger' = 'default'): HTMLButtonElement {
-  const b = h('button', `dbg-btn${variant === 'danger' ? ' danger' : ''}`, label) as HTMLButtonElement;
+export function button(
+  label: string,
+  onClick: () => void,
+  variant: 'default' | 'danger' | 'primary' | 'selected' = 'default',
+): HTMLButtonElement {
+  const b = h('button', `dbg-btn${variant === 'default' ? '' : ` ${variant}`}`, label) as HTMLButtonElement;
   b.type = 'button';
   b.addEventListener('click', onClick);
   return b;
@@ -237,6 +246,15 @@ export function table(headers: readonly string[], rows: readonly (readonly strin
   return t;
 }
 
+/** Fortschrittsbalken 0–1. */
+export function progressBar(fraction: number): HTMLElement {
+  const bar = h('div', 'dbg-progress');
+  const fill = h('div');
+  fill.style.width = `${Math.round(Math.min(1, Math.max(0, fraction)) * 100)}%`;
+  bar.append(fill);
+  return bar;
+}
+
 /** Anteil als Prozent mit Fallzahl, z. B. „62 % (n=13)“. */
 export function percent(r: { value: number | null; n: number }): string {
   return r.value === null ? '–' : `${Math.round(r.value * 100)} % (n=${r.n})`;
@@ -288,6 +306,13 @@ function injectStyles(): void {
 .dbg-table td{padding:3px 4px;border-bottom:1px solid rgba(148,163,184,.1)}
 .dbg-empty{color:#64748b;text-align:center}
 .dbg-note{color:#94a3b8;margin:4px 0}
+.dbg-card{background:rgba(148,163,184,.1);border-radius:10px;padding:8px 10px;margin:6px 0}
+.dbg-card .dbg-row{margin-bottom:0}
+.dbg-chip{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(45,212,191,.2);color:#5eead4;margin-left:6px}
+.dbg-btn.primary{background:#2dd4bf;color:#0f172a;font-weight:700}
+.dbg-btn.selected{background:#e2e8f0;color:#0f172a;font-weight:700}
+.dbg-progress{height:6px;border-radius:3px;background:rgba(148,163,184,.2);overflow:hidden;margin:6px 0}
+.dbg-progress > div{height:100%;background:#2dd4bf}
 `;
   document.head.append(style);
 }
