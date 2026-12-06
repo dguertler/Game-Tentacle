@@ -1,7 +1,7 @@
 import './style.css';
 import { GameLoop } from './core/loop';
 import { AI_PRESETS, AiController } from './game/ai';
-import { clearEvents, createGame, step } from './game/engine';
+import { clearEvents, connect, createGame, step } from './game/engine';
 import { LEVELS } from './game/levels';
 import type { GameEvent, GameState, LevelDef } from './game/types';
 import { InputController } from './input/controller';
@@ -309,5 +309,6 @@ if (debug || import.meta.env.DEV) {
     surface,
     input,
     startLevel: (i: number) => startLevel(LEVELS[i]!),
+    connect: (from: number, to: number) => connect(state, from, to),
   };
 }

@@ -225,9 +225,11 @@ export class AiController {
         actions.push({ kind: 'retract', tentacle: t.id, score: 1.2 });
       }
 
-      // Verlorener Clash: Gegner drückt, eigene Front ist fast an der Zelle.
-      if (t.state === 'clashing' && t.extent < t.length * 0.15) {
-        actions.push({ kind: 'retract', tentacle: t.id, score: 0.8 });
+      // Aussichtsloser Kampf: Der Gegner schickt deutlich mehr Punkte, und die eigene Zelle wird knapp.
+      if (t.state === 'clashing' && target.owner !== me && src.energy < 15) {
+        const mine = shareOf(state, src);
+        const theirs = shareOf(state, target);
+        if (theirs > mine * 1.3) actions.push({ kind: 'retract', tentacle: t.id, score: 0.8 });
       }
     }
     return actions;

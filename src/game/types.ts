@@ -62,7 +62,7 @@ export type GameEvent =
   | { type: 'connect'; tentacleId: number; owner: ActiveFaction }
   | { type: 'attach'; tentacleId: number }
   | { type: 'clash'; a: number; b: number }
-  | { type: 'clash-won'; winner: number; loser: number }
+  | { type: 'annihilate'; tentacleId: number; position: number }
   | { type: 'retract'; tentacleId: number; reason: RetractReason }
   | { type: 'cut'; tentacleId: number; fraction: number; burst: number }
   | { type: 'burst-hit'; cellId: number; owner: ActiveFaction; amount: number }

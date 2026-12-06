@@ -276,13 +276,22 @@ export function step(state: GameState, dt: number): void {
   checkGameOver(state);
 }
 
-/** 1. Wachsende Tentakel: Startzelle bezahlt; Ankunft am Ziel oder Zusammenstoß. */
+/**
+ * 1. Wachsende Tentakel: Startzelle bezahlt; Ankunft am Ziel oder Treffen in der Mitte.
+ * Stehen sich zwei gegnerische Tentakel auf derselben Achse gegenüber, reicht jeder nur bis
+ * zur Mitte. Ein längerer gegnerischer Tentakel zieht sich bis dorthin zurück.
+ */
 function growTentacles(state: GameState, dt: number): void {
   for (const t of state.tentacles) {
+    if (t.state === 'clashing') {
+      shrinkToMiddle(state, t, dt);
+      continue;
+    }
     if (t.state !== 'growing') continue;
     const src = state.cells[t.from] as Cell;
     const opp = findOpponent(state, t);
-    const limit = opp ? t.length - Math.max(opp.extent, 0) : t.length;
+    if (opp) link(t, opp);
+    const limit = opp ? t.length / 2 : t.length;
     const advance = Math.min(RULES.growSpeed * dt, Math.max(0, limit - t.extent));
     const cost = tentacleEnergy(advance);
 
@@ -293,8 +302,9 @@ function growTentacles(state: GameState, dt: number): void {
     src.energy = Math.max(0, src.energy - cost);
     t.extent += advance;
 
-    if (opp && t.extent + Math.max(opp.extent, 0) >= t.length - EPS) {
-      startClash(state, t, opp);
+    if (opp && t.extent >= limit - EPS) {
+      t.state = 'clashing';
+      state.events.push({ type: 'clash', a: t.id, b: opp.id });
     } else if (!opp && t.extent >= t.length - EPS) {
       t.extent = t.length;
       t.state = 'attached';
@@ -303,18 +313,22 @@ function growTentacles(state: GameState, dt: number): void {
   }
 }
 
-function startClash(state: GameState, t: Tentacle, opp: Tentacle): void {
-  const excess = t.extent + Math.max(opp.extent, 0) - t.length;
-  if (excess > 0) {
-    t.extent -= excess;
-    const src = state.cells[t.from] as Cell;
-    src.energy += tentacleEnergy(excess);
-  }
-  t.state = 'clashing';
-  opp.state = 'clashing';
+/** Verknüpft zwei gegnerische Tentakel. Ein bereits angehängter Gegner wird zum Kämpfer. */
+function link(t: Tentacle, opp: Tentacle): void {
+  if (t.opponent === opp.id && opp.opponent === t.id) return;
   t.opponent = opp.id;
   opp.opponent = t.id;
-  state.events.push({ type: 'clash', a: t.id, b: opp.id });
+  if (opp.state === 'attached') opp.state = 'clashing';
+}
+
+/** Ein kämpfender Tentakel, der über die Mitte hinausreicht, zieht sich bis dorthin zurück. */
+function shrinkToMiddle(state: GameState, t: Tentacle, dt: number): void {
+  const middle = t.length / 2;
+  if (t.extent <= middle) return;
+  const amount = Math.min(t.extent - middle, RULES.retractSpeed * dt);
+  t.extent -= amount;
+  const src = state.cells[t.from];
+  if (src) src.energy += tentacleEnergy(amount);
 }
 
 function releaseOpponent(state: GameState, t: Tentacle): void {
@@ -322,8 +336,7 @@ function releaseOpponent(state: GameState, t: Tentacle): void {
   const opp = getTentacle(state, t.opponent);
   if (opp && opp.opponent === t.id && opp.state === 'clashing') {
     opp.opponent = -1;
-    opp.state = 'growing';
-    if (opp.extent < 0) opp.extent = 0;
+    opp.state = 'growing'; // wächst bis zur Zielzelle durch
   }
   t.opponent = -1;
 }
@@ -367,63 +380,51 @@ function isFlowing(t: Tentacle): boolean {
 }
 
 /**
- * 3. Energiepunkte wandern. Am Ziel wirkt jeder Punkt als 1 Energie (Unterstützung oder Angriff);
- * an der Clash-Front schiebt jeder Punkt die Front um eine Punkt-Länge zum Gegner.
+ * 3. Energiepunkte wandern über die ganze Achse bis zur Zielzelle; jeder Punkt wirkt dort als
+ * 1 Energie. Kämpfen zwei Tentakel gegeneinander, laufen ihre Punkte aufeinander zu: Treffen
+ * sich zwei, löschen sie sich gegenseitig aus. Bei gleicher Stärke geschieht das in der Mitte;
+ * die stärkere Seite schickt mehr Punkte, und die überzähligen erreichen die gegnerische Zelle.
  */
 function movePackets(state: GameState, dt: number): void {
   const move = RULES.packetSpeed * dt;
-  const push = 1 / RULES.costPerUnit; // Tentakel-Länge, die 1 Energie entspricht
   for (const t of state.tentacles) {
-    if (t.packets.length === 0) continue;
     const packets = t.packets;
     for (let i = 0; i < packets.length; i++) packets[i] = (packets[i] as number) + move;
+  }
 
-    if (t.state === 'attached') {
-      while (packets.length > 0 && (packets[0] as number) >= t.length) {
-        packets.shift();
-        const target = state.cells[t.to];
-        if (target) deliverPacket(state, target, t);
-        if (state.status !== 'playing' || t.state !== 'attached') break;
-      }
-    } else if (t.state === 'clashing') {
-      const opp = getTentacle(state, t.opponent);
-      while (packets.length > 0 && (packets[0] as number) >= Math.max(t.extent, 0) && opp) {
-        packets.shift();
-        t.extent += push;
-        opp.extent -= push;
-        const slack = RULES.clashSlackPackets * push;
-        if (opp.extent <= -slack) {
-          winClash(state, t, opp);
-          break;
-        }
-      }
-    } else if (t.state === 'growing') {
-      // Front ist weggefallen, Tentakel wächst wieder: Punkte an der Spitze gehen zurück.
-      while (packets.length > 0 && (packets[0] as number) >= t.extent) {
-        packets.shift();
-        const src = state.cells[t.from];
-        if (src) src.energy += 1;
-      }
+  // Zusammenstöße: Position p auf t entspricht length − p auf dem Gegner.
+  for (const t of state.tentacles) {
+    if (t.opponent < 0 || t.packets.length === 0) continue;
+    const opp = getTentacle(state, t.opponent);
+    if (!opp || opp.opponent !== t.id || t.id > opp.id) continue;
+    while (
+      t.packets.length > 0 &&
+      opp.packets.length > 0 &&
+      (t.packets[0] as number) + (opp.packets[0] as number) >= t.length
+    ) {
+      const at = Math.min(t.packets[0] as number, t.length);
+      t.packets.shift();
+      opp.packets.shift();
+      state.events.push({ type: 'annihilate', tentacleId: t.id, position: at });
+    }
+  }
+
+  // Ankunft an der Zielzelle
+  for (const t of state.tentacles) {
+    if (t.state === 'retracting') continue;
+    const packets = t.packets;
+    while (packets.length > 0 && (packets[0] as number) >= t.length) {
+      packets.shift();
+      const target = state.cells[t.to];
+      if (target) deliverPacket(state, target, t);
+      if (state.status !== 'playing' || isRetracting(t)) break;
     }
   }
 }
 
-function winClash(state: GameState, winner: Tentacle, loser: Tentacle): void {
-  loser.extent = 0;
-  loser.opponent = -1;
-  loser.packets.length = 0; // im Kampf verbraucht
-  loser.pending = 0;
-  loser.state = 'retracting'; // Ausdehnung 0: wird im selben Tick entfernt
-  winner.opponent = -1;
-  winner.extent = Math.min(winner.extent, winner.length);
-  if (winner.extent >= winner.length - EPS) {
-    winner.extent = winner.length;
-    winner.state = 'attached';
-    state.events.push({ type: 'attach', tentacleId: winner.id });
-  } else {
-    winner.state = 'growing';
-  }
-  state.events.push({ type: 'clash-won', winner: winner.id, loser: loser.id });
+/** Eigene Funktion, weil sich der Zustand während einer Lieferung ändern kann (Übernahme). */
+function isRetracting(t: Tentacle): boolean {
+  return t.state === 'retracting';
 }
 
 /**

@@ -82,11 +82,15 @@ export class Renderer {
           this.particles.burst(c.x, c.y, FACTION_COLOR[t.owner], 8, 160, 4, this.radiusOf(c));
           break;
         }
-        case 'clash-won': {
-          const t = getTentacle(state, e.winner);
-          const c = t && state.cells[t.to];
-          if (!t || !c) break;
-          this.particles.burst(c.x, c.y, FACTION_COLOR[t.owner], 10, 220, 4, this.radiusOf(c));
+        case 'annihilate': {
+          const t = getTentacle(state, e.tentacleId);
+          if (!t) break;
+          this.setCurve(state, t);
+          curvePoint(this.curve, e.position / t.length, this.p);
+          this.particles.burst(this.p.x, this.p.y, '#ffffff', 5, 170, 4);
+          this.particles.burst(this.p.x, this.p.y, FACTION_COLOR[t.owner], 3, 140, 3);
+          const opp = getTentacle(state, t.opponent);
+          if (opp) this.particles.burst(this.p.x, this.p.y, FACTION_COLOR[opp.owner], 3, 140, 3);
           break;
         }
         default:
@@ -187,7 +191,8 @@ export class Renderer {
     // Energiepunkte: jeder Punkt = 1 Energie. Der Tentakel wölbt sich pulsierend um jeden Punkt.
     if (t.packets.length > 0) {
       for (let i = 0; i < t.packets.length; i++) {
-        const pos = Math.min(t.packets[i] as number, extent);
+        // Im Kampf laufen Punkte über die Mitte hinaus auf der gegnerischen Hälfte weiter.
+        const pos = Math.min(t.packets[i] as number, t.length);
         const pt = curvePoint(c, pos / t.length, this.q);
         const pulse = 0.5 + 0.5 * Math.sin(time * 11 - pos * 0.045);
         ctx.fillStyle = color;
@@ -207,9 +212,14 @@ export class Renderer {
   private drawClashFronts(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
     for (const t of state.tentacles) {
       if (t.state !== 'clashing' || t.opponent < 0 || t.id > t.opponent) continue;
+      const opp = getTentacle(state, t.opponent);
+      // Treffpunkt erst markieren, wenn beide Seiten die Mitte erreicht haben.
+      if (!opp || opp.state !== 'clashing') continue;
+      const middle = t.length / 2;
+      if (this.extentOf(t) < middle - 2 || this.extentOf(opp) < middle - 2) continue;
       const c = this.setCurve(state, t);
-      const pt = curvePoint(c, this.extentOf(t) / t.length, this.p);
-      const wobble = 1 + Math.sin(time * 18 + t.id) * 0.18;
+      const pt = curvePoint(c, 0.5, this.p);
+      const wobble = 0.8 + Math.sin(time * 14 + t.id) * 0.12;
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = COLORS.ink;
       ctx.globalAlpha = 0.9;

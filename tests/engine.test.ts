@@ -250,55 +250,65 @@ describe('Energiepunkte', () => {
 });
 
 describe('Clash', () => {
-  it('gleich starke Seiten treffen sich in der Mitte und bleiben dort', () => {
+  it('gegnerische Tentakel treffen sich sichtbar in der Mitte', () => {
     const s = game([cell(0, 0, 'player', 60), cell(400, 0, 'enemy', 60)]);
     const p = connected(s, 0, 1);
     const e = connected(s, 1, 0);
-    runUntil(s, () => p.state === 'clashing');
-    expect(p.state).toBe('clashing');
-    expect(e.state).toBe('clashing');
-    expect(Math.abs(p.extent - 200)).toBeLessThan(5);
-    run(s, 5);
-    // Die Front pendelt punktweise um die Mitte.
-    expect(Math.abs(p.extent - 200)).toBeLessThanOrEqual(2 / RULES.costPerUnit + 1);
-    expect(p.extent + e.extent).toBeCloseTo(400, 5);
+    runUntil(s, () => p.state === 'clashing' && e.state === 'clashing');
+    expect(p.extent).toBeCloseTo(200, 5);
+    expect(e.extent).toBeCloseTo(200, 5);
   });
 
-  it('die Front wandert zur schwächeren Seite; der Sieger greift danach an', () => {
-    const s = game([
-      cell(0, 0, 'player', 60),
-      cell(400, 0, 'enemy', 60),
-      cell(400, 400, 'neutral', 100),
-    ]);
+  it('bei gleicher Stärke löschen sich die Punkte in der Mitte aus', () => {
+    const s = game([cell(0, 0, 'player', 60), cell(400, 0, 'enemy', 60)]);
     const p = connected(s, 0, 1);
     const e = connected(s, 1, 0);
-    const e2 = connected(s, 1, 2); // Gegner teilt seinen Fluss auf 2 Tentakel
-    runUntil(s, () => p.state === 'clashing' && e2.state === 'attached');
-    const front = p.extent;
-    run(s, 2);
-    expect(p.extent).toBeGreaterThan(front);
-    runUntil(s, () => p.state === 'attached', 60);
-    expect(p.state).toBe('attached');
-    expect(s.tentacles.includes(e)).toBe(false);
-    expect(s.events.some((ev) => ev.type === 'clash-won' && ev.winner === p.id)).toBe(true);
+    runUntil(s, () => p.state === 'clashing' && e.state === 'clashing');
+    const before = [s.cells[0]!.energy, s.cells[1]!.energy];
+    s.events.length = 0;
+    run(s, 10);
+    const hits = s.events.filter((ev) => ev.type === 'annihilate');
+    expect(hits.length).toBeGreaterThan(10);
+    for (const h of hits) if (h.type === 'annihilate') expect(Math.abs(h.position - 200)).toBeLessThan(10);
+    // Kein Punkt kommt durch: keine Zelle verliert Energie.
+    expect(s.events.some((ev) => ev.type === 'packet-hit')).toBe(false);
+    expect(s.cells[0]!.energy).toBeCloseTo(before[0]!, 5);
+    expect(s.cells[1]!.energy).toBeCloseTo(before[1]!, 5);
+    expect(p.extent).toBeCloseTo(200, 5);
   });
 
-  it('ein neuer Tentakel gegen einen bereits angehängten startet sofort einen Clash', () => {
+  it('die stärkere Seite schickt überzählige Punkte durch und erobert die Zelle', () => {
+    // Grün (Stufe 3: 3 Punkte/s) gegen Rot (Stufe 1: 2 Punkte/s)
+    const s = game([cell(0, 0, 'player', 95), cell(400, 0, 'enemy', 25), cell(900, 900, 'enemy', 10)]);
+    const p = connected(s, 0, 1);
+    const e = connected(s, 1, 0);
+    runUntil(s, () => p.state === 'clashing' && e.state === 'clashing');
+    const enemyBefore = s.cells[1]!.energy;
+    run(s, 6);
+    // Grüne Punkte laufen durch die Mitte und treffen die rote Zelle.
+    expect(s.events.some((ev) => ev.type === 'packet-hit' && ev.cellId === 1 && ev.owner === 'player')).toBe(true);
+    expect(s.events.some((ev) => ev.type === 'packet-hit' && ev.cellId === 0)).toBe(false);
+    expect(s.cells[1]!.energy).toBeLessThan(enemyBefore);
+    runUntil(s, () => s.cells[1]!.owner === 'player', 60);
+    expect(s.cells[1]!.owner).toBe('player');
+    expect(e.state).toBe('retracting');
+    runUntil(s, () => p.state === 'attached', 5);
+    expect(p.state).toBe('attached');
+  });
+
+  it('Gegen-Tentakel gegen einen angehängten Angriff: beide treffen sich in der Mitte', () => {
     const s = game([cell(0, 0, 'player', 60), cell(400, 0, 'enemy', 60)]);
     const e = connected(s, 1, 0);
     runUntil(s, () => e.state === 'attached');
     const p = connected(s, 0, 1);
     step(s, 1 / 60);
-    expect(p.state).toBe('clashing');
     expect(e.state).toBe('clashing');
-    // Gleich starker Fluss: der Gegen-Tentakel blockiert, ohne zu verlieren.
-    const before = s.cells[0]!.energy;
-    run(s, 3);
-    expect(p.state).toBe('clashing');
-    expect(s.cells[0]!.energy).toBeGreaterThanOrEqual(before - 0.01);
+    runUntil(s, () => p.state === 'clashing' && e.extent <= 200 + 1e-6, 5);
+    expect(p.extent).toBeCloseTo(200, 5);
+    expect(e.extent).toBeCloseTo(200, 5);
   });
 
-  it('zieht sich eine Seite zurück, wächst die andere weiter', () => {
+  it('zieht sich eine Seite zurück, wächst die andere bis zur Zelle durch', () => {
     const s = game([cell(0, 0, 'player', 60), cell(400, 0, 'enemy', 60)]);
     const p = connected(s, 0, 1);
     const e = connected(s, 1, 0);

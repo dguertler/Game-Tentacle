@@ -26,8 +26,6 @@ export const RULES = {
   tentacleBend: 0,
   /** Geschwindigkeit der Energiepunkte entlang eines Tentakels. */
   packetSpeed: 260,
-  /** Ein Clash gilt erst als verloren, wenn die Front so viele Punkte hinter der eigenen Zelle liegt. */
-  clashSlackPackets: 1.5,
 } as const;
 
 /** Wie viele ausgehende Tentakel eine Zelle mit dieser Energie halten darf. */

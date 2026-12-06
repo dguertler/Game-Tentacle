@@ -13,7 +13,7 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 | Fluss | Die Regeneration der Startzelle wird auf ihre Tentakel verteilt und wandert als Energiepunkte zum Ziel. Jeder Punkt = 1 Energie: +1 bei eigener Zelle, −1 bei fremder. |
 | Überlauf | Kommt ein Punkt an einer vollen eigenen Zelle (100) an, wandert er reihum auf deren ausgehende Verbindungen weiter; ohne solche verfällt er. |
 | Richtungswechsel | Besteht eine eigene Verbindung b → a und man zieht a → b, zieht sich b → a zurück und a → b baut sich auf. |
-| Kollision | Gegenseitige Angriffe: Jeder ankommende Punkt schiebt die Front ein Stück zum Gegner. Erreicht sie dessen Zelle, wird diese angegriffen. |
+| Kollision | Gegnerische Verbindungen treffen sich in der Mitte. Entgegenkommende Punkte löschen sich paarweise aus; überzählige Punkte der stärkeren Seite laufen durch und treffen die gegnerische Zelle. |
 | Cut | Energie zwischen Schnittstelle und Ziel schießt als Burst ins Ziel, der Rest zieht sich zur Startzelle zurück. |
 | Übernahme | Alle ausgehenden Tentakel der Zelle ziehen sich zurück, ihre Energie geht an den neuen Besitzer. |
 | Sieg / Niederlage | Sieg: Gegner hat keine Zelle mehr. Niederlage: Spieler hat keine Zelle mehr. |
