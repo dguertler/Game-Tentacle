@@ -1,4 +1,4 @@
-import { curveNearSegment, intersectCurve, tentacleCurve, distance, type Curve } from './geometry';
+import { curveNearSegment, intersectCurve, curvePoint, tentacleCurve, distance, type Curve } from './geometry';
 import { RULES, maxTentaclesFor, regenFor, tentacleEnergy } from './rules';
 import { ACTIVE_FACTIONS, isEnemy } from './types';
 import type {
@@ -25,9 +25,14 @@ import type {
 const EPS = 1e-6;
 
 /** Fluss-Faktor je Zelltyp (Brutzelle: doppelt). */
-const KIND_FLOW: Record<CellKind, number> = { normal: 1, nursery: 2, bulwark: 1, mito: 2.5 };
+const KIND_FLOW: Record<CellKind, number> = { normal: 1, nursery: 2, bulwark: 1, mito: 2.5, synapse: 0.5 };
 /** Schadens-Faktor je Zelltyp (Bollwerk: halb) – gilt auch für neutrale Zellen. */
-const KIND_DAMAGE: Record<CellKind, number> = { normal: 1, nursery: 1, bulwark: 0.5, mito: 1 };
+const KIND_DAMAGE: Record<CellKind, number> = { normal: 1, nursery: 1, bulwark: 0.5, mito: 1, synapse: 1 };
+/** Synapse: Punkte auf ihren Tentakeln laufen so viel schneller. */
+export const SYNAPSE_SPEED = 2;
+/** Säure: Verlust je Welteinheit, die ein Tentakel in einer Zone verläuft, und Obergrenze. */
+export const ACID_RATE = 0.0022;
+export const ACID_MAX = 0.8;
 
 /** Halbe Dicke einer Zellwand plus halbe Tentakelbreite (Weltkoordinaten). */
 export const WALL_PAD = 22;
@@ -81,6 +86,7 @@ export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, 
     holdTime: 0,
     lost: 0,
     walls: (level.walls ?? []).map((w) => ({ ...w })),
+    acid: (level.acid ?? []).map((z) => ({ ...z })),
   };
 }
 
@@ -201,6 +207,35 @@ export function wallBetween(state: GameState, fromId: number, toId: number): boo
   return state.walls.some((w) => curveNearSegment(c, w.x1, w.y1, w.x2, w.y2, WALL_PAD));
 }
 
+const acidCurve: Curve = { x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0 };
+const acidPoint = { x: 0, y: 0 };
+const ACID_SAMPLES = 40;
+
+/**
+ * Säure auf dem Weg from → to: Anteil der Punkte, der zersetzt wird, und die Stelle (ab der
+ * Startzelle), an der das geschieht (Mitte der Abschnitte in Säure).
+ */
+export function acidBetween(state: GameState, fromId: number, toId: number): { loss: number; at: number } {
+  const a = state.cells[fromId];
+  const b = state.cells[toId];
+  if (state.acid.length === 0 || !a || !b) return { loss: 0, at: 0 };
+  const c = tentacleCurve(fromId, a.x, a.y, toId, b.x, b.y, RULES.tentacleBend, acidCurve);
+  const len = distance(a.x, a.y, b.x, b.y);
+  const seg = len / ACID_SAMPLES;
+  let inside = 0;
+  let sum = 0;
+  for (let i = 0; i < ACID_SAMPLES; i++) {
+    const u = (i + 0.5) / ACID_SAMPLES;
+    curvePoint(c, u, acidPoint);
+    if (state.acid.some((z) => distance(z.x, z.y, acidPoint.x, acidPoint.y) < z.r)) {
+      inside += seg;
+      sum += u * len;
+    }
+  }
+  if (inside === 0) return { loss: 0, at: 0 };
+  return { loss: Math.min(ACID_MAX, inside * ACID_RATE), at: sum / (inside / seg) };
+}
+
 /** Startet einen Tentakel. Der Besitzer ist der aktuelle Besitzer der Startzelle. */
 export function connect(state: GameState, fromId: number, toId: number): ConnectResult {
   const error = canConnect(state, fromId, toId);
@@ -221,6 +256,7 @@ export function connect(state: GameState, fromId: number, toId: number): Connect
     return { ok: true, tentacleId: existing.id };
   }
 
+  const acid = acidBetween(state, fromId, toId);
   const t: Tentacle = {
     id: state.nextId++,
     from: fromId,
@@ -233,6 +269,9 @@ export function connect(state: GameState, fromId: number, toId: number): Connect
     costFactor: state.mods[owner].cost,
     packets: [],
     pending: 0,
+    acidLoss: acid.loss,
+    acidAt: acid.at,
+    acidCarry: 0,
   };
   state.tentacles.push(t);
   state.events.push({ type: 'connect', tentacleId: t.id, owner });
@@ -498,9 +537,29 @@ function isFlowing(t: Tentacle): boolean {
  */
 function movePackets(state: GameState, dt: number): void {
   for (const t of state.tentacles) {
-    const move = RULES.packetSpeed * state.mods[t.owner].packetSpeed * dt;
+    const synapse = state.cells[t.from]?.kind === 'synapse' ? SYNAPSE_SPEED : 1;
+    const move = RULES.packetSpeed * state.mods[t.owner].packetSpeed * synapse * dt;
     const packets = t.packets;
-    for (let i = 0; i < packets.length; i++) packets[i] = (packets[i] as number) + move;
+    if (t.acidLoss > 0 && t.state !== 'retracting') {
+      // Säure: Punkte, die die Zone durchqueren, werden anteilig zersetzt.
+      let w = 0;
+      for (let i = 0; i < packets.length; i++) {
+        const before = packets[i] as number;
+        const after = before + move;
+        if (before < t.acidAt && after >= t.acidAt) {
+          t.acidCarry += t.acidLoss;
+          if (t.acidCarry >= 1) {
+            t.acidCarry -= 1;
+            state.events.push({ type: 'dissolve', tentacleId: t.id, position: t.acidAt });
+            continue;
+          }
+        }
+        packets[w++] = after;
+      }
+      packets.length = w;
+    } else {
+      for (let i = 0; i < packets.length; i++) packets[i] = (packets[i] as number) + move;
+    }
   }
 
   // Zusammenstöße: Position p auf t entspricht length − p auf dem Gegner.
@@ -544,14 +603,20 @@ function isRetracting(t: Tentacle): boolean {
  */
 function deliverPacket(state: GameState, cell: Cell, t: Tentacle): void {
   state.events.push({ type: 'packet-hit', cellId: cell.id, owner: t.owner, tentacleId: t.id });
-  if (cell.owner === t.owner && cell.energy + 1 > RULES.maxEnergy) {
+  // Synapse: leitet eigene Punkte sofort weiter, wenn sie Ausgänge hat (Relais).
+  const relay = cell.kind === 'synapse' || cell.energy + 1 > RULES.maxEnergy;
+  if (cell.owner === t.owner && relay) {
     const out = pickRelay(state, cell);
     if (out) {
       out.packets.push(0);
       state.events.push({ type: 'relay', cellId: cell.id, tentacleId: out.id });
+      if (cell.energy + 1 > RULES.maxEnergy) cell.energy = RULES.maxEnergy;
+      return;
     }
-    cell.energy = RULES.maxEnergy;
-    return;
+    if (cell.energy + 1 > RULES.maxEnergy) {
+      cell.energy = RULES.maxEnergy;
+      return;
+    }
   }
   if (cell.owner === t.owner) deliver(state, cell, t.owner, 1);
   else damage(state, cell, t.owner, 1, t.from);

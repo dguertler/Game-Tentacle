@@ -16,12 +16,15 @@ export function isEnemy(owner: Faction): owner is EnemyFaction {
  * Mitochondrium (regeneriert 2,5× so schnell, darf aber nur eigene Zellen versorgen, nie angreifen).
  * Besondere Zelltypen werden freigeschaltet und erscheinen dann auch auf Run-Karten.
  */
-export type CellKind = 'normal' | 'nursery' | 'bulwark' | 'mito';
+export type CellKind = 'normal' | 'nursery' | 'bulwark' | 'mito' | 'synapse';
 
 /**
  * Zellwand: ein festes Wandstück von (x1, y1) nach (x2, y2). Keine Verbindung kann hindurch –
  * man muss über andere Zellen außen herum gehen.
  */
+/** Säurezone: runder Fleck, der Energie in durchquerenden Tentakeln zersetzt. */
+export interface AcidZone { x: number; y: number; r: number; }
+
 export interface Wall {
   x1: number;
   y1: number;
@@ -109,6 +112,12 @@ export interface Tentacle {
   packets: number[];
   /** Angesammelte Bruchteile des Flusses, bis ein ganzer Punkt losgeschickt wird. */
   pending: number;
+  /** Anteil der Punkte, den Säurezonen auf dem Weg zersetzen (0..1). */
+  readonly acidLoss: number;
+  /** Position (ab Startzelle), an der Punkte die Säure durchqueren. */
+  readonly acidAt: number;
+  /** Angesammelter Säure-Verlust, bis ein ganzer Punkt zersetzt wird. */
+  acidCarry: number;
 }
 
 /** Energie-Schub nach einem Cut, fliegt schnell ins Ziel. */
@@ -135,6 +144,7 @@ export type GameEvent =
   | { type: 'burst-hit'; cellId: number; owner: ActiveFaction; amount: number }
   | { type: 'packet-hit'; cellId: number; owner: ActiveFaction; tentacleId: number }
   | { type: 'relay'; cellId: number; tentacleId: number }
+  | { type: 'dissolve'; tentacleId: number; position: number }
   | { type: 'capture'; cellId: number; from: Faction; to: ActiveFaction }
   | { type: 'lightning'; from: number; to: number; owner: ActiveFaction; amount: number }
   | { type: 'splinter'; from: number; to: number; owner: ActiveFaction; amount: number }
@@ -162,6 +172,8 @@ export interface GameState {
   lost: number;
   /** Zellwände des Levels (fest). */
   walls: readonly Wall[];
+  /** Säurezonen des Levels (fest). */
+  acid: readonly AcidZone[];
 }
 
 /**
@@ -210,6 +222,8 @@ export interface LevelDef {
   boss?: boolean;
   /** Zellwände (Standard: keine). */
   walls?: Wall[];
+  /** Säurezonen (Standard: keine). */
+  acid?: AcidZone[];
 }
 
 export type ConnectError =

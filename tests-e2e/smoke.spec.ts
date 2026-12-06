@@ -40,7 +40,7 @@ test.afterEach(() => {
   expect(errors, 'Konsolenfehler').toEqual([]);
 });
 
-test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt Kapitel 1 und 2 mit 16 Leveln', async ({ page }) => {
+test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt 3 Kapitel mit 24 Leveln', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Tendril' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run: schaffe zuerst Level 1' })).toBeDisabled();
@@ -48,7 +48,7 @@ test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt Kapitel 1 und 
   await expect(page.getByRole('heading', { name: 'Levelauswahl' })).toBeVisible();
   await expect(page.locator('.chapter-head').first()).toContainText('Grundlagen');
   await expect(page.locator('.chapter-stars').first()).toHaveText('★ 0/24');
-  await expect(page.locator('.level-card')).toHaveCount(16);
+  await expect(page.locator('.level-card')).toHaveCount(24);
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt/ })).toBeEnabled();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: /Level 8: Mutterzelle, Boss/ })).toBeDisabled();
@@ -416,4 +416,16 @@ test('Kapitel 2: Zellwand blockiert die Verbindung und erklärt warum', async ({
   await drag(page, await toScreen(page, 500, 1350), await toScreen(page, 500, 560));
   await expect(page.locator('#tutorial .hint-text')).toHaveText('Eine Zellwand ist im Weg – geh außen herum.');
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.tentacles.length)).toBe(0);
+});
+
+test('Kapitel 3: Säure zersetzt Punkte, der Tipp erklärt sie', async ({ page }) => {
+  type T = { tendril: { state: { acid: unknown[]; tentacles: { acidLoss: number }[] }; startLevel(i: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(16));
+  expect(await page.evaluate(() => (window as unknown as T).tendril.state.acid.length)).toBe(1);
+  await expect(page.locator('#tutorial .hint-text')).toContainText('Säure');
+  // Quer durch den Säuresee: von der Spielerzelle (500,1350) zur Zelle oben (500,520).
+  await drag(page, await toScreen(page, 500, 1350), await toScreen(page, 500, 520));
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as T).tendril.state.tentacles[0]?.acidLoss ?? 0))
+    .toBeGreaterThan(0.3);
 });

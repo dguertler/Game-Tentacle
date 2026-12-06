@@ -1,5 +1,5 @@
 {
-  "configVersion": "tendril-2026.12.7",
+  "configVersion": "tendril-2026.12.8",
   "features": {
     "screenPulse": true,
     "comboPitch": true,
@@ -39,6 +39,14 @@
         "14": { "enemyEnergy": 1, "aiSpeed": 1 },
         "15": { "enemyEnergy": 1, "aiSpeed": 1 },
         "16": { "enemyEnergy": 1, "aiSpeed": 1 },
+        "17": { "enemyEnergy": 1, "aiSpeed": 1 },
+        "18": { "enemyEnergy": 1, "aiSpeed": 1 },
+        "19": { "enemyEnergy": 1, "aiSpeed": 1 },
+        "20": { "enemyEnergy": 1, "aiSpeed": 1 },
+        "21": { "enemyEnergy": 1, "aiSpeed": 1 },
+        "22": { "enemyEnergy": 1, "aiSpeed": 1 },
+        "23": { "enemyEnergy": 1, "aiSpeed": 1 },
+        "24": { "enemyEnergy": 1, "aiSpeed": 1 },
         "run-1": { "enemyEnergy": 1, "aiSpeed": 1 },
         "run-2": { "enemyEnergy": 1, "aiSpeed": 1 },
         "run-3": { "enemyEnergy": 1, "aiSpeed": 1 },

@@ -3,6 +3,7 @@ import {
   activeOutgoing,
   canConnect,
   connect,
+  acidBetween,
   connectionCost,
   cutTentacle,
   freeSlots,
@@ -164,10 +165,12 @@ export class AiController {
       const srcThreat = threat[src.id] ?? 0;
 
       if (slots > 0) {
-        const newShare = regenFor(src.energy);
+        const regen = regenFor(src.energy);
         for (const target of state.cells) {
           if (target.id === src.id) continue;
           if (canConnect(state, src.id, target.id) !== null) continue;
+          // Säure auf dem Weg zersetzt einen Teil des Flusses.
+          const newShare = state.acid.length > 0 ? regen * (1 - acidBetween(state, src.id, target.id).loss) : regen;
           // Eigene Verbindung target → src nicht ständig umdrehen.
           if (hasOwnLink(state, target.id, src.id, me)) continue;
           const cost = connectionCost(state, src.id, target.id);
@@ -381,7 +384,7 @@ function toughness(cell: Cell): number {
 
 /** Besondere Zellen sind wertvollere Ziele. */
 function kindValue(state: GameState, cell: Cell): number {
-  const kind = cell.kind === 'nursery' ? 1.35 : cell.kind === 'mito' ? 1.4 : cell.kind === 'bulwark' ? 1.1 : 1;
+  const kind = cell.kind === 'nursery' ? 1.35 : cell.kind === 'mito' ? 1.4 : cell.kind === 'synapse' ? 1.2 : cell.kind === 'bulwark' ? 1.1 : 1;
   // Halten-Ziel: Die markierten Zellen sind für beide Seiten besonders wertvoll.
   const goal = state.goal.type === 'hold' && state.goal.cells.includes(cell.id) ? 1.8 : 1;
   return kind * goal;

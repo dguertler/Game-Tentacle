@@ -6,11 +6,12 @@
  */
 import { createRng, randInt, type Rng } from '../../core-framework/util/random';
 import { pointSegmentDistance, segmentDistance } from './geometry';
-import type { CellDef, CellKind, Difficulty, LevelDef, Wall } from './types';
+import type { AcidZone, CellDef, CellKind, Difficulty, LevelDef, Wall } from './types';
 
 /** Kampagnen-Elemente, die schon eingeführt sind und deshalb auf Run-Karten erscheinen dürfen. */
 export interface RunFeatures {
   walls?: boolean;
+  acid?: boolean;
 }
 
 export type StageKind = 'normal' | 'boss' | 'power';
@@ -79,6 +80,7 @@ export function generateRunLevel(
   for (let attempt = 0; attempt < 60 && !connected(cells); attempt++) cells = layout(rng, profile);
   if (kinds.length > 0) assignKinds(cells, kinds, createRng((seed ^ Math.imul(stage + 1, 0x85ebca6b) ^ 0xc311) >>> 0));
   const walls = features.walls ? placeWalls(cells, createRng((seed ^ Math.imul(stage + 1, 0x27d4eb2f) ^ 0x5a11) >>> 0)) : [];
+  const acid = features.acid ? placeAcid(cells, walls, createRng((seed ^ Math.imul(stage + 1, 0x165667b1) ^ 0xac1d) >>> 0)) : [];
   return {
     id: 100 + stage,
     name: `Stufe ${stage + 1} · ${STAGE_LABEL[profile.kind]}`,
@@ -86,6 +88,7 @@ export function generateRunLevel(
     difficulty: profile.difficulty,
     cells,
     ...(walls.length > 0 ? { walls } : {}),
+    ...(acid.length > 0 ? { acid } : {}),
   };
 }
 
@@ -111,6 +114,27 @@ function placeWalls(cells: readonly CellDef[], rng: Rng): Wall[] {
     const walls = [wall, twin];
     const clear = cells.every((c) => walls.every((w) => pointSegmentDistance(c.x, c.y, w.x1, w.y1, w.x2, w.y2) >= WALL_CLEARANCE));
     if (clear && connected(cells, walls)) return walls;
+  }
+  return [];
+}
+
+/** Abstand einer Säurezone (Rand) zu jeder Zelle und Wand. */
+const ACID_CLEARANCE = 70;
+
+/**
+ * Ein gespiegeltes Paar Säureflecken im Mittelfeld, das keine Zelle und keine Wand berührt.
+ * Findet der Zufall keins, bleibt die Karte ohne Säure.
+ */
+function placeAcid(cells: readonly CellDef[], walls: readonly Wall[], rng: Rng): AcidZone[] {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const r = randInt(rng, 80, 120);
+    const zone: AcidZone = { x: randInt(rng, 140, W - 140), y: randInt(rng, 820, 1060), r };
+    const twin: AcidZone = { x: W - zone.x, y: H - zone.y, r };
+    const zones = [zone, twin];
+    const clear =
+      cells.every((c) => zones.every((z) => dist(c, z) >= z.r + ACID_CLEARANCE)) &&
+      walls.every((w) => zones.every((z) => pointSegmentDistance(z.x, z.y, w.x1, w.y1, w.x2, w.y2) >= z.r + 30));
+    if (clear) return zones;
   }
   return [];
 }

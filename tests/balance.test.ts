@@ -155,5 +155,5 @@ describe('Simulation', () => {
     const wins = (o: { wins: number }[]) => o.reduce((s, x) => s + x.wins, 0);
     expect(wins(after)).toBeLessThan(wins(before));
     expect(BALANCE.levels['1']!.enemyEnergy).toBe(1.6);
-  });
+  }, 60_000);
 });

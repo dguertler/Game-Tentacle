@@ -65,11 +65,11 @@ describe('Kapitel 2: Zellwände & Mitochondrien', () => {
 describe('Run-Karten mit Kapitel-2-Elementen', () => {
   it('runFeatures schaltet Wände nach Level 9 und Mitochondrien nach Level 10 frei', () => {
     const p = new ProgressStore(memoryStore());
-    expect(runFeatures(p)).toEqual({ kinds: [], walls: false });
+    expect(runFeatures(p)).toEqual({ kinds: [], walls: false, acid: false });
     p.recordWin(9, 100);
-    expect(runFeatures(p)).toEqual({ kinds: [], walls: true });
+    expect(runFeatures(p)).toEqual({ kinds: [], walls: true, acid: false });
     p.recordWin(10, 100);
-    expect(runFeatures(p)).toEqual({ kinds: ['mito'], walls: true });
+    expect(runFeatures(p)).toEqual({ kinds: ['mito'], walls: true, acid: false });
   });
 
   it('Wände kommen gespiegelt, berühren keine Zelle und trennen die Karte nicht', () => {

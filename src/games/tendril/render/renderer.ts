@@ -149,6 +149,14 @@ export class Renderer {
           this.particles.burst(c.x, c.y, FACTION_COLOR[t.owner], 8, 160, 4, this.radiusOf(c));
           break;
         }
+        case 'dissolve': {
+          const t = getTentacle(state, e.tentacleId);
+          if (!t) break;
+          this.setCurve(state, t);
+          curvePoint(this.curve, e.position / t.length, this.p);
+          this.particles.burst(this.p.x, this.p.y, '#a3c21a', 5, 120, 4);
+          break;
+        }
         case 'annihilate': {
           const t = getTentacle(state, e.tentacleId);
           if (!t) break;
@@ -224,6 +232,7 @@ export class Renderer {
     ctx.lineJoin = 'round';
 
     // Einziehende zuerst (blass), dann aktive Tentakel, darüber Bursts und Zellen.
+    this.drawAcid(ctx, state, time);
     this.drawWalls(ctx, state);
     for (const t of state.tentacles) if (t.state === 'retracting') this.drawTentacle(ctx, state, t, time);
     for (const t of state.tentacles) if (t.state !== 'retracting') this.drawTentacle(ctx, state, t, time);
@@ -450,6 +459,45 @@ export class Renderer {
   }
 
   /** Zellwände: dicker, abgerundeter Balken mit Faser-Strichen (Zellulose). */
+  /** Säurezonen: gelbgrüne, leicht pulsierende Flecken mit aufsteigenden Bläschen. */
+  private drawAcid(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
+    if (state.acid.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < state.acid.length; i++) {
+      const z = state.acid[i]!;
+      const pulse = 1 + Math.sin(time * 1.6 + i) * 0.02;
+      const g = ctx.createRadialGradient(z.x, z.y, z.r * 0.2, z.x, z.y, z.r * pulse);
+      g.addColorStop(0, 'rgba(190, 220, 40, 0.34)');
+      g.addColorStop(0.8, 'rgba(170, 205, 30, 0.26)');
+      g.addColorStop(1, 'rgba(150, 190, 20, 0.08)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.r * pulse, 0, TWO_PI);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(132, 160, 20, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 9]);
+      ctx.lineDashOffset = -time * 8;
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Bläschen: steigen in einer Schleife auf und verblassen.
+      ctx.fillStyle = 'rgba(132, 160, 20, 0.45)';
+      for (let k = 0; k < 7; k++) {
+        const phase = (time * 0.35 + k / 7 + i * 0.13) % 1;
+        const ang = k * 2.39 + i;
+        const rad = z.r * (0.25 + ((k * 37) % 50) / 100);
+        const bx = z.x + Math.cos(ang) * rad;
+        const by = z.y + Math.sin(ang) * rad * 0.6 - phase * z.r * 0.35;
+        ctx.globalAlpha = 1 - phase;
+        ctx.beginPath();
+        ctx.arc(bx, by, 3 + (k % 3) * 2, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
   private drawWalls(ctx: CanvasRenderingContext2D, state: GameState): void {
     if (state.walls.length === 0) return;
     ctx.save();
@@ -483,7 +531,34 @@ export class Renderer {
   }
 
   private drawKind(ctx: CanvasRenderingContext2D, c: Cell, r: number, time: number): void {
-    if (c.kind === 'mito') {
+    if (c.kind === 'synapse') {
+      // Synapse: Stern aus Fortsätzen außen, innen ein laufender Impulsring.
+      ctx.save();
+      ctx.strokeStyle = COLORS.ink;
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * TWO_PI + Math.PI / 6;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        ctx.moveTo(c.x + ca * r * 1.08, c.y + sa * r * 1.08);
+        ctx.lineTo(c.x + ca * r * 1.34, c.y + sa * r * 1.34);
+        ctx.moveTo(c.x + ca * r * 1.34, c.y + sa * r * 1.34);
+        ctx.lineTo(c.x + Math.cos(a - 0.25) * r * 1.46, c.y + Math.sin(a - 0.25) * r * 1.46);
+        ctx.moveTo(c.x + ca * r * 1.34, c.y + sa * r * 1.34);
+        ctx.lineTo(c.x + Math.cos(a + 0.25) * r * 1.46, c.y + Math.sin(a + 0.25) * r * 1.46);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = Math.max(3, r * 0.08);
+      const k = (time * 1.4) % 1;
+      ctx.globalAlpha = 0.7 * (1 - k);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * (0.3 + k * 0.55), 0, TWO_PI);
+      ctx.stroke();
+      ctx.restore();
+    } else if (c.kind === 'mito') {
       // Mitochondrium: ovale Innenhülle mit gefalteter Innenlinie (Cristae).
       ctx.save();
       ctx.strokeStyle = '#ffffff';

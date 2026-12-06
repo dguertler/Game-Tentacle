@@ -46,6 +46,7 @@ export const CELL_KIND_TEXT: Record<Exclude<CellKind, 'normal'>, string> = {
   nursery: 'erzeugt doppelt so viel Energie. Erscheint ab jetzt auf Run-Karten.',
   bulwark: 'nimmt nur halben Schaden. Erscheint ab jetzt auf Run-Karten.',
   mito: 'regeneriert sehr schnell, versorgt aber nur eigene Zellen. Erscheint ab jetzt auf Run-Karten.',
+  synapse: 'leitet Energie sofort weiter, ihre Tentakel transportieren doppelt so schnell. Erscheint ab jetzt auf Run-Karten.',
 };
 
 /**

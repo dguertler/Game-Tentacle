@@ -26,6 +26,12 @@ const n = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'ne
 const m = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'neutral', energy, kind: 'mito' });
 const pm = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'player', energy, kind: 'mito' });
 const em = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'enemy', energy, kind: 'mito' });
+/** Synapsen: neutral, des Spielers bzw. des Gegners. */
+const sy = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'neutral', energy, kind: 'synapse' });
+const psy = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'player', energy, kind: 'synapse' });
+const esy = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'enemy', energy, kind: 'synapse' });
+/** Säurefleck um (x, y) mit Radius r. */
+const acid = (x: number, y: number, r: number) => ({ x, y, r });
 /** Zellwand von (x1, y1) nach (x2, y2). */
 const wall = (x1: number, y1: number, x2: number, y2: number) => ({ x1, y1, x2, y2 });
 
@@ -367,7 +373,171 @@ const CHAPTER_2: readonly LevelDef[] = [
   },
 ];
 
-export const LEVELS: readonly LevelDef[] = [...CHAPTER_1, ...CHAPTER_2];
+const CHAPTER_3: readonly LevelDef[] = [
+  {
+    id: 17,
+    name: 'Säuresee',
+    hint: 'Neu: Säure. Verbindungen hindurch verlieren Energie – der Umweg ist oft stärker.',
+    difficulty: 'easy',
+    stars: { time: 110, maxLost: 0 },
+    acid: [acid(500, 800, 150)],
+    cells: [
+      p(500, 1350, 45),
+      e(500, 250, 25),
+      n(500, 1080, 12),
+      n(220, 1000, 12),
+      n(780, 1000, 12),
+      n(170, 700, 14),
+      n(830, 700, 14),
+      n(250, 450, 10),
+      n(750, 450, 10),
+      n(500, 520, 16),
+    ],
+  },
+  {
+    id: 18,
+    name: 'Schaltstelle',
+    hint: 'Neu: Synapse. Sie leitet Energie sofort weiter und schickt sie doppelt so schnell.',
+    difficulty: 'easy',
+    stars: { time: 110, maxLost: 0 },
+    cells: [
+      p(500, 1350, 45),
+      e(500, 250, 25),
+      n(250, 1120, 12),
+      n(750, 1120, 12),
+      sy(500, 900, 10),
+      n(220, 700, 14),
+      n(780, 700, 14),
+      n(500, 560, 18),
+      n(250, 420, 10),
+      n(750, 420, 10),
+    ],
+  },
+  {
+    id: 19,
+    name: 'Giftgraben',
+    hint: 'Ein Graben aus Säure trennt die Hälften. Nutze die schmalen Lücken.',
+    difficulty: 'medium',
+    stars: { time: 160, maxLost: 1 },
+    acid: [acid(170, 800, 110), acid(500, 800, 110), acid(830, 800, 110)],
+    cells: [
+      p(500, 1380, 50),
+      e(500, 220, 36),
+      n(330, 1050, 14),
+      n(670, 1050, 14),
+      n(500, 1170, 12),
+      n(330, 550, 14),
+      n(670, 550, 14),
+      n(500, 420, 16),
+      n(150, 1250, 10),
+      n(850, 350, 10),
+    ],
+  },
+  {
+    id: 20,
+    name: 'Nervenbahn',
+    hint: 'Die Mitte ist ein Säuresee. Außen liegen Synapsen – schnelle Bahnen für deinen Nachschub.',
+    difficulty: 'medium',
+    stars: { time: 160, maxLost: 1 },
+    acid: [acid(500, 800, 170)],
+    cells: [
+      p(500, 1380, 50),
+      e(500, 220, 36),
+      sy(150, 800, 10),
+      sy(850, 800, 10),
+      n(300, 1120, 12),
+      n(700, 1120, 12),
+      n(500, 1150, 14),
+      n(300, 480, 12),
+      n(700, 480, 12),
+      n(500, 450, 14),
+    ],
+  },
+  {
+    id: 21,
+    name: 'Ätzende Mitte',
+    hint: 'Halte die Zelle in der Mitte. Säure schützt sie von vorn – versorge sie von der Seite.',
+    difficulty: 'medium',
+    goal: { type: 'hold', cells: [1], seconds: 30 },
+    stars: { time: 120, maxLost: 1 },
+    acid: [acid(500, 560, 90), acid(500, 1040, 90)],
+    cells: [
+      p(500, 1380, 55),
+      n(500, 800, 20),
+      n(280, 800, 14),
+      n(720, 800, 14),
+      n(300, 1150, 12),
+      n(700, 1150, 12),
+      e(500, 220, 60),
+      n(300, 450, 12),
+      n(700, 450, 12),
+    ],
+  },
+  {
+    id: 22,
+    name: 'Doppelschlag',
+    hint: 'Zwei Gegner, eine Säurepfütze dazwischen. Deine Synapse bringt Nachschub schnell an die Front.',
+    difficulty: 'medium',
+    stars: { time: 170, maxLost: 1 },
+    acid: [acid(500, 700, 110)],
+    cells: [
+      p(500, 1380, 60),
+      psy(500, 1150, 15),
+      e(220, 250, 65),
+      e2(780, 250, 65),
+      n(220, 1050, 12),
+      n(780, 1050, 12),
+      n(200, 700, 16),
+      n(800, 700, 16),
+      n(500, 450, 18),
+    ],
+  },
+  {
+    id: 23,
+    name: 'Säurefluten',
+    hint: 'Zwei starke Gegner, Säure vor deiner Basis. Überlebe – und greif nur an, wo es sich lohnt.',
+    difficulty: 'hard',
+    goal: { type: 'survive', seconds: 90 },
+    stars: { endCells: 3, maxLost: 1 },
+    acid: [acid(250, 950, 100), acid(750, 950, 100)],
+    cells: [
+      p(500, 1350, 35),
+      psy(280, 1250, 10),
+      n(780, 1250, 12),
+      n(500, 1050, 14),
+      e(250, 300, 90),
+      e2(750, 300, 90),
+      n(500, 700, 20),
+      n(150, 650, 12),
+      n(850, 650, 12),
+    ],
+  },
+  {
+    id: 24,
+    name: 'Nervenknoten',
+    hint: 'Boss: Zwei Synapsen speisen die Mutterzelle blitzschnell, Säure schirmt sie ab. Kapp ihre Bahnen.',
+    difficulty: 'hard',
+    boss: true,
+    stars: { time: 220, maxLost: 2 },
+    acid: [acid(500, 620, 120)],
+    cells: [
+      p(500, 1400, 56),
+      p(280, 1300, 30),
+      p(720, 1300, 30),
+      e(500, 230, 95),
+      esy(250, 420, 28),
+      esy(750, 420, 28),
+      n(500, 1100, 14),
+      n(250, 950, 14),
+      n(750, 950, 14),
+      sy(500, 880, 14),
+      n(150, 650, 14),
+      n(850, 650, 14),
+    ],
+  },
+];
+
+export const LEVELS: readonly LevelDef[] = [...CHAPTER_1, ...CHAPTER_2, ...CHAPTER_3];
 
 export const CHAPTERS: readonly Chapter[] = [
   {
@@ -381,6 +551,12 @@ export const CHAPTERS: readonly Chapter[] = [
     name: 'Zellwände & Mitochondrien',
     theme: 'Wände erzwingen Umwege, Mitochondrien liefern schnellen Nachschub.',
     levels: CHAPTER_2,
+  },
+  {
+    id: 3,
+    name: 'Säure & Synapsen',
+    theme: 'Säure zehrt an langen Wegen, Synapsen sind schnelle Bahnen für Nachschub.',
+    levels: CHAPTER_3,
   },
 ];
 
