@@ -1710,10 +1710,6 @@ body {
   stroke: var(--player);
 }
 
-.path-dot {
-  fill: #e2e8f0;
-}
-
 .path-node {
   position: absolute;
   width: 48px;

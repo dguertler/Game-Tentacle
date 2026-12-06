@@ -394,17 +394,6 @@ function pathSvg(nodes: readonly PathNode[], lastOpen: number, height: number): 
   };
   line('path-line', nodes.length - 1);
   if (lastOpen > 0) line('path-line done', lastOpen);
-  // Ein paar ruhende Zellen am Rand als Deko (fest verteilt, kein Zufall).
-  for (let i = 0; i < nodes.length; i += 3) {
-    const n = nodes[i]!;
-    const c = document.createElementNS(NS, 'ellipse');
-    c.setAttribute('class', 'path-dot');
-    c.setAttribute('cx', String(n.x > 50 ? 8 + (i % 4) : 92 - (i % 4)));
-    c.setAttribute('cy', String(n.y + 20));
-    c.setAttribute('rx', String(1.2 + (i % 3) * 0.4));
-    c.setAttribute('ry', String(5 + (i % 3) * 2));
-    svg.append(c);
-  }
   return svg;
 }
 
