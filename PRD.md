@@ -1,0 +1,129 @@
+# Tendril – Product Requirements Document (PRD)
+
+Stand: 6. Dezember 2026 · Config-Version `tendril-2026.12.4` · Details zu Regeln und Technik: [PLAN.md](PLAN.md)
+
+## 1. Projektziel
+
+**Tendril** ist ein mobil-optimiertes 2D-Echtzeit-Strategiespiel im Genre „Node Capture“: Zellen sammeln
+Energie, verbinden sich über Tentakel und erobern so neutrale und gegnerische Zellen. Gespielt wird im
+Browser (Web-App, später auch als App über Capacitor), bedient mit einem Finger im Hochformat.
+
+Das Projekt verfolgt zwei Ziele:
+
+1. **Ein eigenständiges, gut spielbares Spiel** mit kurzen Matches (1–3 Minuten), klaren Regeln, eigenem
+   Namen und eigenem Look. Nur die Genre-Mechanik ist angelehnt; es ist keine Nachbildung eines
+   bestehenden Spiels (kein Name, keine Grafik, keine Levels von Vorbildern).
+2. **Ein wiederverwendbares Meta-Game-Framework** (`src/core-framework/`), das Progression, Telemetrie,
+   Schwierigkeit, Monetarisierung, Balancing und Debug-Werkzeuge spielneutral bereitstellt. Tendril ist
+   das erste Spiel darauf; weitere Spiele sollen es ohne Änderungen nutzen können.
+
+### Erfolgskriterien
+
+| Bereich | Kriterium |
+|---|---|
+| Spielgefühl | Flüssig mit 60 Hz auf aktuellen Smartphones, keine Browser-Gesten (Scrollen, Zoomen) im Spiel |
+| Schwierigkeit | Siegquoten im Zielbereich: Leicht 85 %, Mittel 70 %, Schwer 55 %, Mini-Boss 45 %, ganzer Run 30 % |
+| Bindung | Sofort-nochmal-Rate, Rückkehr-Quote und Matches je Sitzung steigen von Version zu Version (A/B über `configVersion`) |
+| Fairness | Monetarisierung ohne Stärkevorteil (nur Kosmetik und Bequemlichkeit) |
+| Qualität | Alle Unit- und E2E-Tests grün in der CI bei jedem Push |
+| Architektur | Framework importiert nie aus einem Spiel (per Test abgesichert) |
+
+## 2. Zielgruppe und Plattform
+
+- Gelegenheits- und Strategie-Spieler auf dem Smartphone, kurze Sitzungen unterwegs
+- Primär iPhone/Android im Hochformat, Desktop-Browser als Nebenplattform
+- Hosting auf Vercel, Repository bleibt privat; später App-Stores über Capacitor
+
+## 3. Grundsätze
+
+- **Datenschutz:** Telemetrie bleibt auf dem Gerät, keine persönlichen Daten, kein Upload. Eine Cloud-Anbindung
+  kommt erst später und nur mit Einwilligung.
+- **Mensch entscheidet:** Automatische Systeme (AutoBalancer) schlagen vor, wenden aber nichts selbst an.
+- **Unsichtbare Hilfe:** Die anpassende Schwierigkeit ist für Spieler nicht sichtbar und ändert keine Regeln.
+- **Kleine, messbare Schritte:** Jede Balancing-Änderung bekommt eine eigene Config-Version und ist zurücknehmbar.
+- **Etappenweise Entwicklung:** Jeder Punkt wird geplant, freigegeben, umgesetzt, getestet und berichtet.
+
+## 4. Kern-Gameplay (umgesetzt)
+
+| Thema | Anforderung |
+|---|---|
+| Energie | 0–100 pro Zelle; eigene Zellen regenerieren 1–3/s, neutrale nicht |
+| Stufen | Tentakel-Kapazität 0/1/2/3 ab 10/40/80 Energie; Radius wächst mit der Energie |
+| Verbinden | Ziehen von Zelle zu Zelle; Ausfahren kostet Energie, Reichweiten-Vorschau beim Ziehen |
+| Fluss | Jede Verbindung sendet 1–3 Energiepunkte/s; +1 bei eigener, −1 bei fremder Zelle; Überlauf wandert weiter |
+| Kollision | Gegnerische Verbindungen treffen sich in der Mitte, Punkte löschen sich paarweise aus |
+| Cut | Wischen durch eine Verbindung: der vordere Teil schießt als Stoß ins Ziel |
+| Übernahme | Ausgehende Tentakel ziehen sich zurück, Energie geht an den neuen Besitzer |
+| Sieg/Niederlage | Eine Seite hat keine Zelle mehr |
+| Zelltypen | Normal, Brutzelle (doppelter Fluss), Bollwerk (halber Schaden) |
+| Gegner-KI | Bewertungsfunktion mit Presets Leicht/Mittel/Schwer (Bedenkzeit, Aggression, Verteidigung, Bündeln, Cuts) |
+| Feedback | Pulsierende Zellen, Partikel, Screen-Pulse, prozeduraler Sound mit steigender Kombo-Tonhöhe, Haptik |
+| Tutorial | Animierte Hand in Level 1 |
+
+## 5. Spielmodi (umgesetzt)
+
+- **Kampagne:** 3 handgebaute Levels („Erster Kontakt“, „Zange“, „Netzwerk“) mit steigender Schwierigkeit,
+  Bestzeiten und Freischaltung des nächsten Levels.
+- **Run-Modus mit Fähigkeiten-Drafting:** ab Level 1 frei; 4 Stufen auf erzeugten, punktsymmetrischen Karten
+  (Normal → Normal → Mini-Boss → Machtprobe). Nach jedem Sieg 1 aus 3 von 14 Fähigkeiten, 4 Seltenheiten
+  (60/27/10/3 %), Pity-Timer, Synergien über Tags (Speed, Cut, Abwehr, Energie). Run-Stand übersteht Neustarts.
+
+## 6. Meta-Game-Systeme
+
+Reihenfolge nach Priorität. ✅ = fertig, getestet und in der CI grün.
+
+| # | Punkt | Status | Inhalt |
+|---|---|---|---|
+| 1 | Fundament | ✅ | Trennung Framework/Spiel, typisierter Event-Bus, `game.config.json` mit Feature-Flags und `configVersion`, versionierter Speicherstand mit Migrationen (aktuell Schema v6), Screen-Pulse, Kombo-Tonhöhe |
+| 2 | Telemetrie | ✅ | Alle Bus-Events lokal mit Sitzung und Config-Version (Ringpuffer 5000), Kennzahlen: Siegquote, Abbruchrate, Sofort-nochmal, APM, Rückkehr-Quote, je Level und je Config-Version; Drafting-Auswertung (Pick-Rate, Run-Siegquote je Fähigkeit). Cloud-Schnittstelle vorbereitet, ohne Upload |
+| 3 | Runs + Drafting | ✅ | siehe Abschnitt 5 |
+| 4 | Doppelte Progression | ✅ | XP für Sieg, Niederlage, Übernahmen, schnellen Sieg, Erstabschluss. Run-Level (Aufstieg = Reroll-Marke) und Konto-Level (schaltet Farben, Fähigkeiten und Zelltypen frei). Endbildschirm hebt den Balken hervor, der am nächsten an 100 % ist |
+| 5 | Debug-Dashboard | ✅ | Nur im Testmodus (Entwickler-Build oder `?debug`); Drei-Finger-Tipp oder Taste `^`. Reiter: Telemetrie, AutoBalancer, Config & Cheats (Sieg/Niederlage erzwingen, XP, Freischaltungen, Regeln und Feature-Flags live), Monetarisierung |
+| 6 | Schwierigkeit (DDA) | ✅ | Unsichtbare Spielstärke-Schätzung aus Ergebnis, Matchdauer und APM; Gegner ±20 % (Bedenkzeit, Aggression); nach 2 Niederlagen Gegner 12 % langsamer; Wellen in der Kampagne (+10 % nach 3 Siegen, danach −8 %) |
+| 7 | Monetarisierung (simuliert) | ✅ | Belohnungs-Werbung (+50 % XP, Gratis-Reroll, zweite Chance im Run); Spielwährung „Sporen“ nur für Kosmetik (Farben, Ranken-Muster), Pakete 1,99 €/4,99 €; VIP-Pass 4,99 €/Monat (Belohnungen ohne Werbung, täglich 50 Sporen, Gold-Farbe, Abzeichen) – kein Stärkevorteil. Alles simuliert, keine echten Zahlungen |
+| 8 | AutoBalancer | ✅ | Vergleicht Siegquoten mit den Zielquoten. Datenquellen: Telemetrie der aktuellen Config-Version (Vorrang), sonst Simulation im Browser mit Ersatzspieler-KI. Vorschläge erst ab 20 Matches und mehr als 5 Prozentpunkten Abweichung, in kleinen Schritten, mit Begründung, Unsicherheit und geschätzter Wirkung. Stellschrauben: Gegner-Startenergie und KI-Tempo je Level/Run-Stufe, Stärke je Fähigkeit; Grundregeln tabu. „Anwenden“ erzeugt eine neue A/B-Version, Zurücknehmen und Zurücksetzen jederzeit möglich |
+| 9 | KI, Arena, Ligen, Bestenliste | ⏳ offen | siehe Abschnitt 7 |
+
+## 7. Ausstehende Punkte
+
+### 7.1 Punkt 9 – noch zu planen (bewusst „später“)
+
+Für jeden Teil gilt: erst Planung mit Fragen und Freigabe, dann Umsetzung.
+
+| Teil | Ziel | Offene Fragen |
+|---|---|---|
+| **KI mit 6 Gewichten** | Die Gegner-KI bekommt 6 einstellbare Gewichte (z. B. Expansion, Angriff, Verteidigung, Bündeln, Cuts, Risiko) statt fester Presets; Grundlage für unterschiedliche Gegner-Persönlichkeiten und für die Arena | Welche 6 Gewichte genau? Feste Persönlichkeiten oder automatisch optimierte Gewichte (z. B. per Simulation)? Darf der AutoBalancer die Gewichte als Stellschraube nutzen? |
+| **KI-Arena** | KIs mit verschiedenen Gewichten spielen gegeneinander, um starke und abwechslungsreiche Gegner zu finden | **Noch unklar, ob Fähigkeiten in der Arena gelten.** Für Spieler sichtbar (Zuschauen/Wetten) oder nur internes Werkzeug? |
+| **Ligen** | Spieler steigen in Ligen auf und ab (Saison-Rhythmus), als langfristiges Ziel | Grundlage: Kampagne, Runs oder eigener Wettkampfmodus? Saisonlänge? Belohnungen (nur Kosmetik)? Braucht ein Backend |
+| **Bestenliste** | Vergleich mit anderen (Bestzeiten, Run-Erfolge, Liga-Punkte) | Global, Freunde oder beides? Schutz vor Schummeln? Datenschutz (Pseudonym, Einwilligung) |
+
+### 7.2 Weitere offene Punkte
+
+| Punkt | Beschreibung |
+|---|---|
+| Multiplayer (Framework `multiplayer/`) | Geplantes Framework-Modul; Voraussetzung für echte Ligen-Duelle |
+| Echte Monetarisierung | Simulierte Anbieter durch echte ersetzen (z. B. AdMob für Werbung, App-Store-/Play-Käufe); Schnittstellen `AdProvider`/`StoreProvider` sind vorbereitet |
+| Cloud-Telemetrie | Upload nur mit Einwilligung; Schnittstelle vorhanden, Umsetzung offen |
+| Cloud-Speicherstand | `CloudSaveAdapter`-Schnittstelle vorhanden, Umsetzung offen |
+| Capacitor-App | `base: './'` ist gesetzt; App-Projekte für iOS/Android einrichten und testen |
+| Balancing mit echten Daten | Erste Simulation: Ersatz-KI gewinnt alle Kampagnen-Level zu 100 % (Ziel 85/70/55 %), Mini-Boss nur 15 % (Ziel 45 %). Kampagne erst mit echten Matches nachjustieren; Mini-Boss-Vorschlag prüfen |
+| Vercel-Import (manuell) | Repository einmalig in Vercel importieren und die Vercel-GitHub-App für das private Repo freigeben |
+| Test auf echtem iPhone (manuell) | Safari respektiert `overscroll-behavior` nicht zuverlässig; Gesten, Haptik und Sound auf echtem Gerät prüfen |
+
+## 8. Nicht-funktionale Anforderungen
+
+- **Technik:** Vite, TypeScript (strict), Canvas 2D, keine Game-Engine. Fester 60-Hz-Simulationstakt, Rendering
+  entkoppelt, Weltkoordinaten 1000×1600 mit Letterbox-Skalierung, keine Allokationen pro Frame.
+- **Mobile:** keine Browser-Gesten auf dem Spielfeld, `100dvh`, Safe-Area-Ränder, große Touch-Ziele.
+- **Speicherstand:** versioniert mit Schritt-Migrationen, alte Stände bleiben lesbar.
+- **Konfiguration:** alle Balancing-Werte in `game.config.json`; lokale Overrides werden typgeprüft übernommen.
+- **Tests:** Vitest für Regeln, Engine, KI, Framework-Module; Playwright-E2E im iPhone- und Desktop-Viewport;
+  Simulation per `npm run simulate`. CI (GitHub Actions) bei jedem Push.
+- **Debug-Werkzeuge** nur im Testmodus, nie im normalen Spiel sichtbar.
+
+## 9. Design
+
+- Heller Hintergrund `#fcfbfc` mit Punkt-Raster; Spieler Türkis `#0d9488` (Skins wählbar), Gegner `#e11d48`,
+  Neutral `#64748b`
+- Pulsierende Zellen, gerade Tentakel mit sichtbaren Energiepunkten, Partikel bei Übernahmen und Cuts
+- HUD oben: Level, Neustart, Pause; Menüs mit Konto-Level, Shop und Run-Einstieg

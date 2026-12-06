@@ -1,7 +1,7 @@
 # Tendril
 
 Mobil-optimiertes 2D-Echtzeit-Strategiespiel: Zellen wachsen, Tentakel verbinden, Energie erobert.
-Vite + TypeScript + Canvas 2D, ohne Game-Engine. Plan und Regeln: [PLAN.md](PLAN.md).
+Vite + TypeScript + Canvas 2D, ohne Game-Engine. Produktanforderungen und offene Punkte: [PRD.md](PRD.md). Plan und Regeln: [PLAN.md](PLAN.md).
 
 ## Entwicklung
 
