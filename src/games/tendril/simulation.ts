@@ -7,6 +7,7 @@
 import type { Observation } from '../../core-framework/balancing/balancer';
 import { AI_PRESETS, AiController, type AiConfig } from './ai';
 import { balancedAi, balancedLevel } from './balance';
+import { withPersonality } from './personalities';
 import { clearEvents, createGame, step } from './engine';
 import { LEVELS } from './levels';
 import { generateRunLevel, RUN_STAGES } from './run-levels';
@@ -27,7 +28,7 @@ export function playMatch(level: LevelDef, proxy: Proxy, seed: number, enemy?: A
   const state = createGame(level);
   // Eine KI je Gegner-Fraktion auf der Karte.
   const enemies = ENEMY_FACTIONS.filter((f) => level.cells.some((c) => c.owner === f)).map(
-    (f, i) => new AiController(f, enemy ?? AI_PRESETS[level.difficulty], seed + i * 104729),
+    (f, i) => new AiController(f, withPersonality(enemy ?? AI_PRESETS[level.difficulty], level.ai?.[f]), seed + i * 104729),
   );
   const player = proxy === 'passive' ? null : new AiController('player', AI_PRESETS[proxy], seed * 7919);
   while (state.status === 'playing' && state.time < MAX_TIME) {

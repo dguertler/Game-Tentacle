@@ -452,3 +452,10 @@ test('Kapitel 5: Zellkern-Ziel im HUD, Nebelfelder im Nebel-Level', async ({ pag
   await page.evaluate(() => (window as unknown as T).tendril.startLevel(32));
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.fog.length)).toBe(1);
 });
+
+test('Gegner-Persönlichkeit wird beim Matchstart angesagt', async ({ page }) => {
+  await page.evaluate(() => (window as unknown as { tendril: { startLevel(i: number): void } }).tendril.startLevel(1));
+  await expect(page.locator('#tutorial .hint-text')).toHaveText(
+    '✂ Schlitzer – kappt Verbindungen für plötzliche Energiestöße · 🌱 Sammler – erobert erst neutrale Zellen und greift spät an',
+  );
+});

@@ -62,6 +62,7 @@ import {
 import type { BonusOffer } from './ui/screens';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
 import { HintBar } from './ui/hint-bar';
+import { levelPersonalities, personalityLine, withPersonality } from './personalities';
 import { PowerBar } from './ui/power-bar';
 import { chapterEntries, isLevelUnlocked, nextLevel } from './campaign';
 import { renderHome, type HomeTab, type ShopSection, type ShopTabInfo } from './ui/home';
@@ -282,7 +283,7 @@ function startMatch(
   const aiConfig = matchDifficulty ? tuneAi(baseAi, matchDifficulty) : baseAi;
   const seed = (Math.random() * 2 ** 31) | 0;
   const enemyFactions = ENEMY_FACTIONS.filter((f) => def.cells.some((c) => c.owner === f));
-  ais = enemyFactions.map((f, i) => new AiController(f, aiConfig, seed + i * 104729));
+  ais = enemyFactions.map((f, i) => new AiController(f, withPersonality(aiConfig, def.ai?.[f]), seed + i * 104729));
   powerBar.setup(['player', ...enemyFactions]);
   gameOverAt = -1;
   renderer.reset();
@@ -307,6 +308,11 @@ function startMatch(
   setPaused(false);
   matchOpen = true;
   if (!tutorial) offerTip(tipsAtStart(state));
+  // Gegner-Persönlichkeit kurz ansagen, wenn kein Tipp und kein Tutorial die Leiste belegt.
+  const personas = levelPersonalities(def);
+  if (!tutorial && !hintBar.visible && personas.length > 0) {
+    hintBar.show(personas.map((id) => personalityLine(id)).join(' · '), { seconds: 4 });
+  }
   bus.emit('match_started', { gameId: GAME_ID, levelId: matchLevelId(), mode });
   if (matchDifficulty) {
     bus.emit('difficulty_applied', {

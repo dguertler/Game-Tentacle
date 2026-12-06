@@ -82,7 +82,7 @@ Reihenfolge nach Priorität. ✅ = fertig, getestet und in der CI grün.
 | 6 | Schwierigkeit (DDA) | ✅ | Unsichtbare Spielstärke-Schätzung aus Ergebnis, Matchdauer und APM; Gegner ±20 % (Bedenkzeit, Aggression); nach 2 Niederlagen Gegner 12 % langsamer; Wellen in der Kampagne (+10 % nach 3 Siegen, danach −8 %) |
 | 7 | Monetarisierung (simuliert) | ✅ | Belohnungs-Werbung (+50 % XP, Gratis-Reroll, zweite Chance im Run); Spielwährung „Sporen“ nur für Kosmetik (Farben, Ranken-Muster), Pakete 1,99 €/4,99 €; VIP-Pass 4,99 €/Monat (Belohnungen ohne Werbung, täglich 50 Sporen, Gold-Farbe, Abzeichen) – kein Stärkevorteil. Alles simuliert, keine echten Zahlungen |
 | 8 | AutoBalancer | ✅ | Vergleicht Siegquoten mit den Zielquoten. Datenquellen: Telemetrie der aktuellen Config-Version (Vorrang), sonst Simulation im Browser mit Ersatzspieler-KI. Vorschläge erst ab 20 Matches und mehr als 5 Prozentpunkten Abweichung, in kleinen Schritten, mit Begründung, Unsicherheit und geschätzter Wirkung. Stellschrauben: Gegner-Startenergie und KI-Tempo je Level/Run-Stufe, Stärke je Fähigkeit; Grundregeln tabu. „Anwenden“ erzeugt eine neue A/B-Version, Zurücknehmen und Zurücksetzen jederzeit möglich |
-| 9 | KI, Arena, Ligen, Bestenliste | ⏳ offen | siehe Abschnitt 7.1 |
+| 9 | KI, Arena, Ligen, Bestenliste | 🚧 Teil 1 (KI mit 6 Gewichten) fertig | siehe Abschnitt 7.1 |
 | 10 | Tutorial & Level-Vielfalt | ✅ alle 6 Etappen fertig | siehe Abschnitt 7.2 |
 
 ## 7. Ausstehende Punkte
@@ -93,7 +93,7 @@ Für jeden Teil gilt: erst Planung mit Fragen und Freigabe, dann Umsetzung.
 
 | Teil | Ziel | Offene Fragen |
 |---|---|---|
-| **KI mit 6 Gewichten** | Die Gegner-KI bekommt 6 einstellbare Gewichte (z. B. Expansion, Angriff, Verteidigung, Bündeln, Cuts, Risiko) statt fester Presets; Grundlage für unterschiedliche Gegner-Persönlichkeiten und für die Arena | Welche 6 Gewichte genau? Feste Persönlichkeiten oder automatisch optimierte Gewichte (z. B. per Simulation)? Darf der AutoBalancer die Gewichte als Stellschraube nutzen? |
+| **KI mit 6 Gewichten** ✅ | Sechs Gewichte je 0–100 %: Expansion, Angriff, Verteidigung, Bündeln, Schneiden, Risiko. 50 % ist neutral (verhält sich exakt wie das Schwierigkeits-Preset); ausgeprägte Werte schalten Taktiken an oder ab. Fünf feste Persönlichkeiten: ⚖ Ausgewogen, 🌱 Sammler, ⚔ Stürmer, 🛡 Festung, ✂ Schlitzer. 27 Kampagnen-Level haben per Simulation passende Persönlichkeiten (Einführungslevel bleiben ausgewogen); Runs mischen ab Stufe 2 (in Stufe 3 ohne Stürmer/Schlitzer). Anzeige: Levelkarte, Weiter-Karte und Ansage beim Matchstart. Der AutoBalancer dreht weiter nur an Energie und Tempo | entschieden: feste Persönlichkeiten; Gewichte keine AutoBalancer-Stellschraube; für Spieler sichtbar |
 | **KI-Arena** | KIs mit verschiedenen Gewichten spielen gegeneinander, um starke und abwechslungsreiche Gegner zu finden | **Noch unklar, ob Fähigkeiten in der Arena gelten.** Für Spieler sichtbar (Zuschauen/Wetten) oder nur internes Werkzeug? |
 | **Ligen** | Spieler steigen in Ligen auf und ab (Saison-Rhythmus), als langfristiges Ziel | Grundlage: Kampagne, Runs oder eigener Wettkampfmodus? Saisonlänge? Belohnungen (nur Kosmetik)? Braucht ein Backend |
 | **Bestenliste** | Vergleich mit anderen (Bestzeiten, Run-Erfolge, Liga-Punkte) | Global, Freunde oder beides? Schutz vor Schummeln? Datenschutz (Pseudonym, Einwilligung) |

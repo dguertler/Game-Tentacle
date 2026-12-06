@@ -20,6 +20,8 @@ export interface LevelEntry {
   /** Ziel als Satz und Symbol. */
   goal: string;
   goalIcon: string;
+  /** Gegner-Persönlichkeit(en), z. B. „Gegner: ⚔ Stürmer“. */
+  enemy?: string | undefined;
 }
 
 /** Kapitel mit seinen Leveln für die Levelauswahl. */
@@ -559,6 +561,7 @@ export function levelCard(entry: LevelEntry, onSelect: (level: LevelDef) => void
   info.append(el('div', 'level-name', level.name));
   if (entry.unlocked) {
     info.append(el('div', 'level-hint', level.hint), el('div', 'level-goal', `${entry.goalIcon} ${entry.goal}`));
+    if (entry.enemy) info.append(el('div', 'level-enemy', entry.enemy));
   } else {
     info.append(el('div', 'level-hint', entry.lockReason ?? 'Schaffe zuerst das vorherige Level.'));
   }

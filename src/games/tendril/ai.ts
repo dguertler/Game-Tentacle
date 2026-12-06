@@ -28,6 +28,32 @@ import type { ActiveFaction, Cell, GameState, Tentacle } from './types';
 /** Gegner-KIs greifen einander seltener an als den Spieler (Faktor auf die Angriffsbewertung). */
 export const RIVAL_FACTOR = 0.35;
 
+/**
+ * Sechs Gewichte (je 0..1) formen die Persönlichkeit einer KI. 0,5 ist neutral: Eine KI mit
+ * lauter 0,5 verhält sich genau wie das Schwierigkeits-Preset allein.
+ */
+export interface AiWeights {
+  /** Neutrale Zellen erobern. */
+  expand: number;
+  /** Fremde Zellen angreifen. */
+  attack: number;
+  /** Bedrohte eigene Zellen stützen und Angreifer blocken. */
+  defend: number;
+  /** Angriffe auf ein Ziel bündeln. */
+  focus: number;
+  /** Cut-Taktik (Energiestoß zur sofortigen Übernahme). */
+  cut: number;
+  /** Wie wenig Reserve sie behält (hoch = riskant). */
+  risk: number;
+}
+
+export const NEUTRAL_WEIGHTS: AiWeights = { expand: 0.5, attack: 0.5, defend: 0.5, focus: 0.5, cut: 0.5, risk: 0.5 };
+
+/** Gewicht → Faktor auf die Bewertung: 0 → 0,25, 0,5 → 1, 1 → 1,75. */
+export function weightFactor(w: number): number {
+  return 0.25 + 1.5 * Math.min(Math.max(w, 0), 1);
+}
+
 export interface AiConfig {
   /** Mittlere Bedenkzeit zwischen zwei Entscheidungen (Sekunden). */
   thinkInterval: number;
@@ -47,6 +73,8 @@ export interface AiConfig {
   useCuts: boolean;
   /** Energie, die eine Zelle nach dem Ausfahren mindestens behalten will. */
   reserve: number;
+  /** Persönlichkeit (Standard: neutral). */
+  weights?: AiWeights;
 }
 
 export const AI_PRESETS = {
@@ -100,6 +128,19 @@ export class AiController {
   /** Seit wann ein Tentakel angehängt ist (Simulationszeit), um festgefahrene Angriffe zu erkennen. */
   private readonly attachedSince = new Map<number, number>();
 
+  /** Aus Preset und Gewichten abgeleitetes Verhalten. */
+  private readonly f: {
+    expand: number;
+    attack: number;
+    defend: number;
+    focus: number;
+    cut: number;
+    defendOn: boolean;
+    focusOn: boolean;
+    cutsOn: boolean;
+    reserve: number;
+  };
+
   constructor(
     readonly faction: ActiveFaction,
     readonly config: AiConfig,
@@ -107,6 +148,19 @@ export class AiController {
   ) {
     this.rng = createRng(seed);
     this.timer = config.startDelay;
+    const w = config.weights ?? NEUTRAL_WEIGHTS;
+    this.f = {
+      expand: weightFactor(w.expand),
+      attack: weightFactor(w.attack),
+      defend: weightFactor(w.defend),
+      focus: weightFactor(w.focus),
+      cut: weightFactor(w.cut),
+      // Ausgeprägte Persönlichkeiten schalten Taktiken an oder ab, die das Preset sonst vorgibt.
+      defendOn: config.defend ? w.defend > 0.1 : w.defend >= 0.8,
+      focusOn: config.focus ? w.focus > 0.1 : w.focus >= 0.8,
+      cutsOn: config.useCuts ? w.cut > 0.1 : w.cut >= 0.8,
+      reserve: config.reserve * (2 - 2 * Math.min(Math.max(w.risk, 0), 1)),
+    };
   }
 
   update(state: GameState, dt: number): void {
@@ -155,7 +209,6 @@ export class AiController {
   }
 
   private collectActions(state: GameState): Action[] {
-    const cfg = this.config;
     const me = this.faction;
     const actions: Action[] = [];
     const threat = this.threatMap(state);
@@ -175,7 +228,7 @@ export class AiController {
           // Eigene Verbindung target → src nicht ständig umdrehen.
           if (hasOwnLink(state, target.id, src.id, me)) continue;
           const cost = connectionCost(state, src.id, target.id);
-          if (src.energy < cost + cfg.reserve) continue;
+          if (src.energy < cost + this.f.reserve) continue;
 
           let score = 0;
           if (target.owner === 'neutral') {
@@ -203,24 +256,24 @@ export class AiController {
       if (!src || !target) continue;
 
       // Cut: Burst reicht zur sofortigen Übernahme.
-      if (cfg.useCuts && t.state === 'attached' && target.owner !== me) {
+      if (this.f.cutsOn && t.state === 'attached' && target.owner !== me) {
         const fraction = 0.08;
         const burst = tentacleEnergy(t.length * (1 - fraction));
-        if (burst > target.energy + 2) actions.push({ kind: 'cut', tentacle: t.id, fraction, score: 3 });
+        if (burst > target.energy + 2) actions.push({ kind: 'cut', tentacle: t.id, fraction, score: 3 * this.f.cut });
       }
 
       // Festgefahrener Angriff: kein Fortschritt seit einer Weile → Energie zurückholen.
       if (t.state === 'attached' && target.owner !== me) {
         const since = this.attachedSince.get(t.id) ?? state.time;
         const net = attackFlow(state, target.id, me) - defenseOf(state, target);
-        const help = cfg.focus ? this.potentialFlow(state, t.from, target.id) : 0;
+        const help = this.f.focusOn ? this.potentialFlow(state, t.from, target.id) : 0;
         if (net + help <= 0.05 && state.time - since > 6) {
           actions.push({ kind: 'retract', tentacle: t.id, score: 0.6 });
         }
       }
 
       // Bedrohte Quelle mit wenig Energie: Unterstützung für Dritte abbrechen.
-      if (cfg.defend && target.owner === me && (threat[src.id] ?? 0) > 0 && src.energy < 12) {
+      if (this.f.defendOn && target.owner === me && (threat[src.id] ?? 0) > 0 && src.energy < 12) {
         actions.push({ kind: 'retract', tentacle: t.id, score: 1.2 });
       }
 
@@ -238,9 +291,9 @@ export class AiController {
     // Zeit bis zur Eroberung ≈ Wachstum + Energie / Fluss (inkl. bereits laufender eigener Angriffe).
     const flow = share + attackFlow(state, target.id, this.faction);
     const time = cost / 4 + toughness(target) / Math.max(flow, 0.1);
-    let score = (14 / (time + 4)) * (1.2 - this.config.aggression * 0.5) * kindValue(state, target, this.faction);
+    let score = (14 / (time + 4)) * (1.2 - this.config.aggression * 0.5) * kindValue(state, target, this.faction) * this.f.expand;
     // Schon angegriffen: Bündeln lohnt, aber nicht unbegrenzt.
-    if (attackFlow(state, target.id, this.faction) > 0) score *= this.config.focus ? 1.1 : 0.5;
+    if (attackFlow(state, target.id, this.faction) > 0) score *= this.f.focusOn ? 1.1 : 0.5;
     return score;
   }
 
@@ -252,35 +305,34 @@ export class AiController {
 
     // Abwehr: Gegen-Tentakel gegen einen laufenden Angriff erzeugt einen Clash.
     if (blocking) {
-      if (!cfg.defend) return 0;
+      if (!this.f.defendOn) return 0;
       const theirShare = shareOf(target);
-      return share >= theirShare * 0.9 ? 2.2 : 0.4;
+      return (share >= theirShare * 0.9 ? 2.2 : 0.4) * this.f.defend;
     }
 
     let net = share + existing - defense;
     let bundled = false;
-    if (net <= 0.1 && cfg.focus) {
+    if (net <= 0.1 && this.f.focusOn) {
       // Bündeln: Reicht der Fluss aller eigenen Zellen, die das Ziel noch erreichen können?
       net = share + existing + this.potentialFlow(state, src.id, target.id) - defense;
       bundled = true;
     }
     if (net <= 0.1) return 0; // aussichtslos
     const time = cost / 4 + toughness(target) / net;
-    let score = (16 / (time + 4)) * cfg.aggression * kindValue(state, target, this.faction);
+    let score = (16 / (time + 4)) * cfg.aggression * kindValue(state, target, this.faction) * this.f.attack;
     if (bundled) score *= 0.7; // erster Schritt eines gemeinsamen Angriffs
-    if (cfg.focus && existing > 0) score *= 1.6;
+    if (this.f.focusOn && existing > 0) score *= 1 + 0.6 * this.f.focus;
     // Gegnerische Zellen, die gerade selbst angreifen, sind weich.
     if (outputs(state, target.id) > 0) score *= 1.25;
     return score;
   }
 
   private scoreSupport(state: GameState, src: Cell, target: Cell, cost: number, threat: number[]): number {
-    const cfg = this.config;
     const t = threat[target.id] ?? 0;
-    if (t > 0 && cfg.defend) {
+    if (t > 0 && this.f.defendOn) {
       // Je knapper die bedrohte Zelle, desto dringender.
       const urgency = t / Math.max(target.energy, 3);
-      return Math.min(2.5, 0.6 + urgency * 4) * (20 / (cost + 20));
+      return Math.min(2.5, 0.6 + urgency * 4) * (20 / (cost + 20)) * this.f.defend;
     }
     // Volle Zelle ohne Ausgänge verschwendet Regeneration → zur Front weiterleiten.
     if (src.energy >= 95 && outputs(state, src.id) === 0 && activeOutgoing(state, src.id) === 0) {
@@ -298,7 +350,7 @@ export class AiController {
       if (c.owner !== this.faction || c.id === exclude) continue;
       if (freeSlots(state, c) <= 0 || canConnect(state, c.id, targetId) !== null) continue;
       if (hasOwnLink(state, targetId, c.id, this.faction)) continue;
-      if (c.energy < connectionCost(state, c.id, targetId) + this.config.reserve) continue;
+      if (c.energy < connectionCost(state, c.id, targetId) + this.f.reserve) continue;
       f += regenFor(c.energy);
     }
     return f;

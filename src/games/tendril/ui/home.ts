@@ -180,6 +180,7 @@ function heroCard(next: NonNullable<HomeInfo['next']>, onSelect: (level: LevelDe
   const stars = el('span', 'hero-stars', starString(entry.stars));
   stars.setAttribute('aria-label', `${entry.stars} von 3 Sternen`);
   text.append(stars, el('span', 'hero-goal', `${entry.goalIcon} ${entry.goal}`));
+  if (entry.enemy) text.append(el('span', 'hero-enemy', entry.enemy));
   row.append(text);
   card.append(row, el('p', 'hero-hint', lv.hint));
   const play = button('', () => onSelect(lv), true);

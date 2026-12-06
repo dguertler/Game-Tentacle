@@ -1,3 +1,4 @@
+import type { PersonalityId } from './personalities';
 export type Faction = 'player' | 'enemy' | 'enemy2' | 'enemy3' | 'neutral';
 /** Fraktionen, die Tentakel ausfahren können. */
 export type ActiveFaction = Exclude<Faction, 'neutral'>;
@@ -248,6 +249,8 @@ export interface LevelDef {
   membranes?: Membrane[];
   /** Nebelfelder (Standard: keine). */
   fog?: FogZone[];
+  /** Persönlichkeit je Gegner-Fraktion (Standard: ausgewogen). */
+  ai?: Partial<Record<EnemyFaction, PersonalityId>>;
 }
 
 export type ConnectError =

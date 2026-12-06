@@ -6,6 +6,7 @@
  */
 import { createRng, randInt, type Rng } from '../../core-framework/util/random';
 import { pointSegmentDistance, segmentDistance } from './geometry';
+import { PERSONALITY_IDS, type PersonalityId } from './personalities';
 import type { AcidZone, CellDef, CellKind, Difficulty, FogZone, LevelDef, Membrane, Wall } from './types';
 
 /** Kampagnen-Elemente, die schon eingeführt sind und deshalb auf Run-Karten erscheinen dürfen. */
@@ -86,6 +87,11 @@ export function generateRunLevel(
     ? placeMembranes(cells, walls, createRng((seed ^ Math.imul(stage + 1, 0x7feb352d) ^ 0x3e3b) >>> 0))
     : [];
   const acid = features.acid ? placeAcid(cells, [...walls, ...membranes], createRng((seed ^ Math.imul(stage + 1, 0x165667b1) ^ 0xac1d) >>> 0)) : [];
+  // Gegner-Persönlichkeit: Stufe 1 ausgewogen, danach gemischt (eigener Zufall, die Karte bleibt gleich).
+  const prng = createRng((seed ^ Math.imul(stage + 1, 0x51ed27) ^ 0xa1) >>> 0);
+  // In Stufe 3 (Boss) wären Stürmer und Schlitzer laut Simulation deutlich zu stark – dort nicht.
+  const pool = stage === 2 ? PERSONALITY_IDS.filter((p) => p !== 'striker' && p !== 'slicer') : PERSONALITY_IDS;
+  const personality: PersonalityId = stage === 0 ? 'balanced' : pool[randInt(prng, 0, pool.length - 1)]!;
   return {
     id: 100 + stage,
     name: `Stufe ${stage + 1} · ${STAGE_LABEL[profile.kind]}`,
@@ -95,6 +101,7 @@ export function generateRunLevel(
     ...(walls.length > 0 ? { walls } : {}),
     ...(acid.length > 0 ? { acid } : {}),
     ...(membranes.length > 0 ? { membranes } : {}),
+    ...(personality !== 'balanced' ? { ai: { enemy: personality } } : {}),
     ...(features.fog ? { fog: placeFog(createRng((seed ^ Math.imul(stage + 1, 0x2c1b3c6d) ^ 0xf06) >>> 0)) } : {}),
   };
 }

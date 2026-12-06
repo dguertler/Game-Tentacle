@@ -4,6 +4,7 @@
  */
 import { BOSS_STARS, CHAPTERS, LEVELS, chapterOf } from './levels';
 import { goalIcon, goalText } from './objectives';
+import { enemyLabel } from './personalities';
 import type { ProgressStore } from './progress';
 import type { LevelDef } from './types';
 import type { ChapterEntry, LevelEntry } from './ui/screens';
@@ -47,6 +48,7 @@ export function levelEntry(progress: ProgressStore, def: LevelDef): LevelEntry {
     bestTime: progress.bestTime(def.id),
     stars: progress.starsOf(def.id),
     goal: goalText(def.goal),
+    enemy: enemyLabel(def) ?? undefined,
     goalIcon: goalIcon(def.goal),
   };
 }
