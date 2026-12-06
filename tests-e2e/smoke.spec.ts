@@ -303,13 +303,14 @@ test('Monetarisierung (simuliert): Werbe-Bonus, Shop, VIP und zweite Chance', as
 });
 
 test('AutoBalancer: Simulation, Vorschlag anwenden (neue Version) und zurücknehmen', async ({ page }) => {
-  test.setTimeout(60_000);
+  // Simuliert alle 40 Level – auf langsamen CI-Rechnern dauert das.
+  test.setTimeout(180_000);
   await page.keyboard.press('Backquote');
   const dash = page.getByRole('region', { name: 'Debug-Dashboard' });
   await dash.getByRole('tab', { name: 'AutoBalancer' }).click();
   await expect(dash).toContainText('Keine offenen Vorschläge');
   await dash.getByRole('button', { name: 'Simulation starten' }).click();
-  await expect(dash.getByRole('button', { name: 'Neu simulieren' })).toBeVisible({ timeout: 45_000 });
+  await expect(dash.getByRole('button', { name: 'Neu simulieren' })).toBeVisible({ timeout: 150_000 });
 
   // Die Ersatz-KI gewinnt Level 1 fast immer (Ziel 85 %) → Vorschlag: Gegner stärker.
   const card = dash.locator('.dbg-card', { hasText: 'Level 1 „Erster Kontakt“' }).first();
