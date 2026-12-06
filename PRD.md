@@ -82,7 +82,8 @@ Reihenfolge nach Priorität. ✅ = fertig, getestet und in der CI grün.
 | 6 | Schwierigkeit (DDA) | ✅ | Unsichtbare Spielstärke-Schätzung aus Ergebnis, Matchdauer und APM; Gegner ±20 % (Bedenkzeit, Aggression); nach 2 Niederlagen Gegner 12 % langsamer; Wellen in der Kampagne (+10 % nach 3 Siegen, danach −8 %) |
 | 7 | Monetarisierung (simuliert) | ✅ | Belohnungs-Werbung (+50 % XP, Gratis-Reroll, zweite Chance im Run); Spielwährung „Sporen“ nur für Kosmetik (Farben, Ranken-Muster), Pakete 1,99 €/4,99 €; VIP-Pass 4,99 €/Monat (Belohnungen ohne Werbung, täglich 50 Sporen, Gold-Farbe, Abzeichen) – kein Stärkevorteil. Alles simuliert, keine echten Zahlungen |
 | 8 | AutoBalancer | ✅ | Vergleicht Siegquoten mit den Zielquoten. Datenquellen: Telemetrie der aktuellen Config-Version (Vorrang), sonst Simulation im Browser mit Ersatzspieler-KI. Vorschläge erst ab 20 Matches und mehr als 5 Prozentpunkten Abweichung, in kleinen Schritten, mit Begründung, Unsicherheit und geschätzter Wirkung. Stellschrauben: Gegner-Startenergie und KI-Tempo je Level/Run-Stufe, Stärke je Fähigkeit; Grundregeln tabu. „Anwenden“ erzeugt eine neue A/B-Version, Zurücknehmen und Zurücksetzen jederzeit möglich |
-| 9 | KI, Arena, Ligen, Bestenliste | ⏳ offen | siehe Abschnitt 7 |
+| 9 | KI, Arena, Ligen, Bestenliste | ⏳ offen | siehe Abschnitt 7.1 |
+| 10 | Tutorial & Level-Vielfalt | 📝 geplant | siehe Abschnitt 7.2 |
 
 ## 7. Ausstehende Punkte
 
@@ -97,7 +98,56 @@ Für jeden Teil gilt: erst Planung mit Fragen und Freigabe, dann Umsetzung.
 | **Ligen** | Spieler steigen in Ligen auf und ab (Saison-Rhythmus), als langfristiges Ziel | Grundlage: Kampagne, Runs oder eigener Wettkampfmodus? Saisonlänge? Belohnungen (nur Kosmetik)? Braucht ein Backend |
 | **Bestenliste** | Vergleich mit anderen (Bestzeiten, Run-Erfolge, Liga-Punkte) | Global, Freunde oder beides? Schutz vor Schummeln? Datenschutz (Pseudonym, Einwilligung) |
 
-### 7.2 Weitere offene Punkte
+### 7.2 Punkt 10 – Tutorial & Level-Vielfalt (geplant, Antworten liegen vor)
+
+**Tutorial**
+- Level 1 wird ein geführter Ablauf in Mini-Schritten ohne Textfenster: verbinden → neutrale Zelle erobern →
+  schneiden → angreifen; der nächste Schritt startet erst nach Erfolg
+- Tipps im passenden Moment (z. B. Schneiden beim ersten Angriff, Stufen-Ringe bei 40 Energie, neues Element
+  beim ersten Auftauchen), Überspringen-Button, Tipp nach 2 Niederlagen in Folge
+- Telemetrie `tutorial_step` je Schritt; Abbruchkurve im Debug-Dashboard
+
+**Hindernisse** (Tentakel sind gerade Linien → Schnitt-Test; die KI nutzt dieselbe Prüfung)
+
+| Hindernis | Wirkung |
+|---|---|
+| Zellwand | Tentakel können nicht hindurch |
+| Säurezone | zehrt Energie aus Tentakeln, die sie kreuzen |
+| Membran | nur in eine Richtung durchlässig |
+| Nebel | Energie fremder Zellen verborgen, bis man angrenzt |
+
+**Neue Zelltypen** (zusätzlich zu Brutzelle und Bollwerk)
+
+| Zelle | Wirkung |
+|---|---|
+| Mitochondrium | regeneriert sehr schnell, fährt selbst keine Tentakel aus (reiner Versorger) |
+| Zellkern | geht er verloren, ist das Match verloren |
+| Synapse / Relais | leitet Energie verlustfrei weiter, Tentakel von ihr aus kosten weniger |
+| Lysosom | platzt bei Übernahme und schadet den Nachbarn |
+
+**Kampagne**
+- 5 Kapitel à 8 Level, das letzte jeweils ein Boss-Level (~40 Level, kapitelweise gebaut). Je Kapitel:
+  neues Element gefahrlos einführen → vertiefen → mit Bekanntem kombinieren → Boss
+  1. Grundlagen (enthält die bisherigen 3 Level) · 2. Zellwände & Mitochondrien · 3. Säure & Synapsen ·
+  4. Membran & Lysosom · 5. Nebel & Zellkern
+- Level-Ziele: alle Gegner erobern (Standard), Zellkern schützen/zerstören, markierte Zellen 30 s halten, überleben
+- 3 Sterne je Level: Sieg · Zielzeit · Zielzeit und wenige Verluste. Sterne geben XP/Sporen und öffnen Boss-Level
+- Speicherstand-Migration: bisheriger Fortschritt bleibt erhalten (alte Level = Kapitel 1)
+
+**Run-Modus:** Elemente erscheinen auf Run-Karten, sobald sie in der Kampagne eingeführt wurden – immer
+gespiegelt, damit es fair bleibt.
+
+**Qualität:** Jedes neue Element bekommt Unit-Tests, KI-Unterstützung, Simulation und AutoBalancer-Ziele.
+
+**Umsetzung in Etappen (je mit Stopp):**
+1. Tutorial, Tipps, Überspringen, Abbruch-Messung
+2. Level-Ziele und 3 Sterne, Kapitel-Struktur und Speicherstand-Migration, Kapitel 1 auf 8 Level erweitern
+3. Zellwand + Mitochondrium, Kapitel 2
+4. Säurezone + Synapse, Kapitel 3
+5. Membran + Lysosom, Kapitel 4
+6. Nebel + Zellkern, Kapitel 5
+
+### 7.3 Weitere offene Punkte
 
 | Punkt | Beschreibung |
 |---|---|
