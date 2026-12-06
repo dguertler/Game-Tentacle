@@ -19,8 +19,9 @@ stellt sicher, dass nichts aus `src/games/` importiert wird.
 | `run/` | `RunSnapshot`: Stufen, Inventar, offenes Angebot, Run-XP und Reroll-Marken – speicherbar und geprüft |
 | `debug/` | `DebugDashboard` (unteres Panel mit Reitern über dem laufenden Spiel, eigene Styles), `onThreeFingerTap`, Bausteine für Reiter (Kennzahl, Schieberegler, Schalter, Tabelle, Download) |
 | `difficulty/` | DDA: Spielstärke-Schätzung (`performance`, `recordMatch`), Anpassung mit Höchstwert, Wellen und Schutz nach Niederlagen (`adjustmentFor`) |
+| `monetization/` | Simuliert: Geldbörse (eine Spielwährung, Besitz, VIP, Tagesbonus), `AdProvider`/`StoreProvider` mit Test-Umsetzungen `SimulatedAds` und `SimulatedStore`, `computeMonetizationStats` |
 | `progression/` | XP-Kurven (`levelInfo`, `gainXp`), `closestToNext` (welcher Balken hervorgehoben wird), Freischalt-Tabellen (`isUnlocked`, `unlocksBetween`, `nextUnlock`) |
 | `util/` | Deterministischer Zufall (`createRng`, `weighted`, `pick`) |
 | `platform/` | Mobile-Gesten sperren, Safe-Area messen |
 
-Geplant (siehe PLAN.md): `monetization/`, `balancing/`, `multiplayer/`.
+Geplant (siehe PLAN.md): `balancing/`, `multiplayer/`.

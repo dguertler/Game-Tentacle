@@ -137,11 +137,23 @@ export class RunMode {
     return offer.options;
   }
 
-  /** Würfelt das offene Angebot mit einer Reroll-Marke neu. */
-  reroll(): TendrilAbility[] | null {
+  /** Ist in dieser Auswahl noch ein Bonus-Reroll (Werbung/VIP) frei? Einmal pro Auswahl. */
+  get bonusRerollAvailable(): boolean {
     const run = this.snapshot;
-    if (!run || !run.awaitingPick || run.rerolls <= 0) return null;
-    run.rerolls--;
+    return !!run && run.awaitingPick && run.bonusRerollStage !== run.stage;
+  }
+
+  /** Würfelt das offene Angebot neu: mit einer Reroll-Marke oder (`bonus`) einmal pro Auswahl gratis. */
+  reroll(bonus = false): TendrilAbility[] | null {
+    const run = this.snapshot;
+    if (!run || !run.awaitingPick) return null;
+    if (bonus) {
+      if (!this.bonusRerollAvailable) return null;
+      run.bonusRerollStage = run.stage;
+    } else {
+      if (run.rerolls <= 0) return null;
+      run.rerolls--;
+    }
     run.rerollsUsed++;
     this.bus.emit('reroll_used', { stage: run.stage, left: run.rerolls });
     return this.offer(run, true);
@@ -174,6 +186,21 @@ export class RunMode {
     run.awaitingPick = false;
     run.offer = [];
     this.save(run);
+    return true;
+  }
+
+  /** Kann die verlorene Stufe einmal pro Run wiederholt werden? */
+  get secondChanceAvailable(): boolean {
+    return !!this.snapshot && !this.snapshot.secondChanceUsed;
+  }
+
+  /** Zweite Chance: Der Run läuft weiter, die verlorene Stufe startet neu. */
+  useSecondChance(): boolean {
+    const run = this.snapshot;
+    if (!run || run.secondChanceUsed) return false;
+    run.secondChanceUsed = true;
+    this.save(run);
+    this.bus.emit('second_chance_used', { stage: run.stage + 1 });
     return true;
   }
 

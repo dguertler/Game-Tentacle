@@ -31,6 +31,18 @@ export interface CoreEvents {
   unlock_granted: { kind: string; id: string; level: number };
   /** Schwierigkeit für ein Match festgelegt (DDA). `strength` positiv = Gegner stärker. */
   difficulty_applied: { skill: number; strength: number; slowdown: number; phase: string };
+  /** Eine Belohnungs-Werbung wurde angeboten (Knopf sichtbar). */
+  ad_offered: { placement: string };
+  /** Werbung gestartet; `completed` = bis zum Ende angesehen. VIPs überspringen sie (`vip`). */
+  ad_watched: { placement: string; completed: boolean; vip: boolean };
+  /** Kauf mit Echtgeld (simuliert) versucht bzw. abgeschlossen. */
+  purchase: { productId: string; price: string; completed: boolean };
+  /** Spielwährung verdient. */
+  currency_earned: { amount: number; source: string };
+  /** Spielwährung ausgegeben. */
+  currency_spent: { amount: number; itemId: string };
+  /** Zweite Chance im Run genutzt (verlorene Stufe wird wiederholt). */
+  second_chance_used: { stage: number };
   /** Ein Fähigkeiten-Angebot wurde mit einer Marke neu gewürfelt. */
   reroll_used: { stage: number; left: number };
 }

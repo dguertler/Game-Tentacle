@@ -159,3 +159,31 @@ describe('Zelltypen auf Run-Karten', () => {
     }
   });
 });
+
+describe('Belohnungen im Run', () => {
+  it('Gratis-Reroll einmal pro Auswahl, zusätzlich zu Marken', () => {
+    const { mode } = setup();
+    mode.start(4);
+    expect(mode.bonusRerollAvailable).toBe(false); // keine offene Auswahl
+    mode.stageWon();
+    expect(mode.bonusRerollAvailable).toBe(true);
+    expect(mode.reroll(true)).not.toBeNull();
+    expect(mode.bonusRerollAvailable).toBe(false);
+    expect(mode.reroll(true)).toBeNull();
+    mode.pick(mode.offer()[0]!.id);
+    mode.stageWon();
+    expect(mode.bonusRerollAvailable).toBe(true);
+  });
+
+  it('zweite Chance einmal pro Run; danach endet der Run bei einer Niederlage', () => {
+    const { mode, seen } = setup();
+    mode.start(4);
+    expect(mode.secondChanceAvailable).toBe(true);
+    expect(mode.useSecondChance()).toBe(true);
+    expect(mode.active).toBe(true);
+    expect(mode.snapshot?.stage).toBe(0);
+    expect(mode.secondChanceAvailable).toBe(false);
+    expect(mode.useSecondChance()).toBe(false);
+    expect(seen).toContain('second_chance_used');
+  });
+});

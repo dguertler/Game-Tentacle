@@ -11,6 +11,7 @@ import {
 } from '../../core-framework/progression/progression';
 import { ABILITIES, type TendrilAbility } from './abilities';
 import type { CellKind } from './types';
+import { COSMETICS } from './shop';
 
 /** Level 2 nach etwa 2 Matches, Level 10 nach etwa 30–40. */
 export const ACCOUNT_CURVE: XpCurve = { base: 100, step: 30 };
@@ -75,8 +76,16 @@ export function skinUnlocked(id: string, accountLevel: number): boolean {
   return SKINS.some((s) => s.id === id) && isUnlocked(UNLOCKS, 'skin', id, accountLevel);
 }
 
+/** Darf die Farbe genutzt werden? Level-Farben ab ihrem Level, Shop-Farben gekauft, VIP-Farben mit VIP. */
+export function skinAvailable(id: string, accountLevel: number, wallet: { owned: readonly string[]; vip: boolean }): boolean {
+  if (skinUnlocked(id, accountLevel)) return true;
+  const item = COSMETICS.find((c) => c.kind === 'skin' && c.id === id);
+  if (!item) return false;
+  return item.price === 'vip' ? wallet.vip : wallet.owned.includes(id);
+}
+
 export function skinColor(id: string): string {
-  return (SKINS.find((s) => s.id === id) ?? SKINS[0]!).color;
+  return SKINS.find((s) => s.id === id)?.color ?? COSMETICS.find((c) => c.id === id)?.color ?? SKINS[0]!.color;
 }
 
 /** Besondere Zelltypen, die auf Run-Karten vorkommen dürfen. */

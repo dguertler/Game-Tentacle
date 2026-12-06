@@ -24,10 +24,14 @@ export interface RunSnapshot {
   rerolls: number;
   /** Bereits eingesetzte Marken (macht jedes neue Würfeln anders). */
   rerollsUsed: number;
+  /** Stufe, in deren Auswahl der Bonus-Reroll (z. B. per Werbung) genutzt wurde; −1 = noch nie. */
+  bonusRerollStage: number;
+  /** Wurde die zweite Chance (verlorene Stufe wiederholen) in diesem Run genutzt? */
+  secondChanceUsed: boolean;
 }
 
 export function createRunSnapshot(seed: number, totalStages: number): RunSnapshot {
-  return { seed, stage: 0, totalStages, inventory: [], picks: [], awaitingPick: false, offer: [], xp: 0, rerolls: 0, rerollsUsed: 0 };
+  return { seed, stage: 0, totalStages, inventory: [], picks: [], awaitingPick: false, offer: [], xp: 0, rerolls: 0, rerollsUsed: 0, bonusRerollStage: -1, secondChanceUsed: false };
 }
 
 /** Prüft gespeicherte Daten; ungültige ergeben null. */
@@ -55,6 +59,8 @@ export function sanitizeRun(raw: unknown): RunSnapshot | null {
     xp: int(r.xp, 0) ? r.xp : 0,
     rerolls: int(r.rerolls, 0) ? r.rerolls : 0,
     rerollsUsed: int(r.rerollsUsed, 0) ? r.rerollsUsed : 0,
+    bonusRerollStage: int(r.bonusRerollStage, -1) ? r.bonusRerollStage : -1,
+    secondChanceUsed: r.secondChanceUsed === true,
   };
 }
 

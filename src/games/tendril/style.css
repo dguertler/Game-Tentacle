@@ -753,3 +753,122 @@ body {
 .run-text.center {
   text-align: center;
 }
+
+/* ---------------------------------------------------------------- Shop & Belohnungen (simuliert) */
+
+.wallet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.wallet-chip {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(15, 23, 42, 0.12);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.vip-badge {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fbbf24, #a16207);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.btn.shop-btn {
+  width: auto;
+  padding: 8px 18px;
+}
+
+.btn.bonus {
+  border-color: #fbbf24;
+  background: color-mix(in srgb, #fbbf24 14%, #fff);
+}
+
+.btn.bonus.primary {
+  color: var(--ink);
+}
+
+.shop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.vip-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.18), rgba(161, 98, 7, 0.1));
+  border: 1.5px solid rgba(161, 98, 7, 0.35);
+  text-align: left;
+}
+
+.vip-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+}
+
+.shop-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+}
+
+.shop-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 10px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1.5px rgba(15, 23, 42, 0.1);
+}
+
+.shop-item.selected {
+  box-shadow: inset 0 0 0 2px var(--player);
+}
+
+.shop-item .btn {
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.shop-swatch {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--skin, var(--player));
+}
+
+.shop-swatch.trail {
+  width: 64px;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--player);
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--player) 18%, transparent);
+}
+
+.shop-label {
+  font-weight: 800;
+}
+
+.shop-desc {
+  font-size: 12px;
+  color: var(--neutral);
+}
+
+.btn.shop-pack {
+  font-size: 14px;
+}

@@ -31,12 +31,32 @@ import {
   type LevelInfo,
   type XpGain,
 } from '../../core-framework/progression/progression';
-import { accountInfo, DEFAULT_SKIN, SKINS, skinColor, skinUnlocked, UNLOCKS, unlockText } from './unlocks';
+import { accountInfo, DEFAULT_SKIN, SKINS, skinAvailable, skinColor, UNLOCKS, unlockText } from './unlocks';
 import { matchXp, total } from './xp';
 import { DebugDashboard, onThreeFingerTap } from '../../core-framework/debug/dashboard';
 import { createDebugTabs } from './debug-tabs';
 import { adjustmentFor, recordMatch, type DdaAdjustment } from '../../core-framework/difficulty/difficulty';
 import { EXPECTED_SECONDS, tuneAi } from './difficulty';
+import {
+  claimDaily,
+  SimulatedAds,
+  SimulatedStore,
+  spend,
+} from '../../core-framework/monetization/monetization';
+import {
+  AD_XP_BONUS,
+  COSMETICS,
+  CURRENCY,
+  CURRENCY_ICON,
+  SPORE_PACKS,
+  sporesForXp,
+  VIP_BENEFITS,
+  VIP_DAILY,
+  VIP_PRODUCT,
+  type Placement,
+  type Trail,
+} from './shop';
+import type { BonusOffer } from './ui/screens';
 import { Tutorial } from './ui/tutorial';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -105,13 +125,57 @@ let matchActions = 0;
 let matchDifficulty: DdaAdjustment | null = null;
 
 /** Gewählte Farbe anwenden (nur wenn sie mit dem Konto-Level freigeschaltet ist). */
-function applySkin(): void {
+function currentSkin(): string {
   const level = accountInfo(progress.data.accountXp).level;
-  setPlayerColor(skinColor(skinUnlocked(progress.data.skin, level) ? progress.data.skin : DEFAULT_SKIN));
+  return skinAvailable(progress.data.skin, level, progress.data.wallet) ? progress.data.skin : DEFAULT_SKIN;
 }
-applySkin();
+
+/** Farbe und Verbindungs-Muster anwenden (nur, was freigeschaltet bzw. gekauft ist). */
+function applySkin(): void {
+  setPlayerColor(skinColor(currentSkin()));
+  const trail = progress.data.trail as Trail;
+  renderer.playerTrail = trail !== 'plain' && progress.data.wallet.owned.includes(trail) ? trail : 'plain';
+}
+
+// ---------------------------------------------------------------- Monetarisierung (simuliert)
+
+const ads = new SimulatedAds();
+const store = new SimulatedStore();
+const monetization = (): boolean => feature('monetization');
+
+function earnCurrency(amount: number, source: string): void {
+  if (amount <= 0) return;
+  progress.data.wallet.currency += amount;
+  progress.commit();
+  bus.emit('currency_earned', { amount, source });
+}
+
+/** VIP-Tagesbonus abholen (einmal pro Tag). */
+function claimVipDaily(): void {
+  const amount = claimDaily(progress.data.wallet, VIP_DAILY);
+  if (amount > 0) {
+    progress.commit();
+    bus.emit('currency_earned', { amount, source: 'vip_daily' });
+  }
+}
+
+/** Ein Belohnungs-Angebot: VIPs bekommen die Belohnung sofort, alle anderen nach der Werbung. */
+function rewardOffer(placement: Placement, label: string, reward: () => string | null): BonusOffer {
+  const vip = progress.data.wallet.vip;
+  bus.emit('ad_offered', { placement });
+  return {
+    label: vip ? `VIP: ${label}` : `📺 Werbung ansehen: ${label}`,
+    claim: async () => {
+      const completed = vip ? true : await ads.showRewarded(placement);
+      bus.emit('ad_watched', { placement, completed, vip });
+      return completed ? reward() : null;
+    },
+  };
+}
 
 const renderer = new Renderer();
+applySkin();
+claimVipDaily();
 const background = new Background();
 const input = new InputController(() => state, 'player', {
   onConnect: () => {
@@ -312,7 +376,17 @@ function showMenu(): void {
 function accountMenu(): Parameters<Screens['showMenu']>[4] {
   const info = accountInfo(progress.data.accountXp);
   const next = nextUnlock(UNLOCKS, info.level);
-  const current = skinUnlocked(progress.data.skin, info.level) ? progress.data.skin : DEFAULT_SKIN;
+  const current = currentSkin();
+  const wallet = progress.data.wallet;
+  // Gekaufte bzw. VIP-Farben erscheinen in der Auswahl, sobald man sie besitzt.
+  const extra = COSMETICS.filter((c) => c.kind === 'skin' && skinAvailable(c.id, info.level, wallet)).map((c) => ({
+    id: c.id,
+    label: c.label,
+    color: c.color!,
+    unlocked: true,
+    unlockLevel: 1,
+    selected: c.id === current,
+  }));
   return {
     level: info.level,
     into: info.into,
@@ -322,13 +396,112 @@ function accountMenu(): Parameters<Screens['showMenu']>[4] {
     skins: SKINS.map((skin) => {
       const unlockLevel = UNLOCKS.find((u) => u.kind === 'skin' && u.id === skin.id)?.level ?? 1;
       return { ...skin, unlocked: unlockLevel <= info.level, unlockLevel, selected: skin.id === current };
-    }),
+    }).concat(extra),
     onSkin: (id) => {
       progress.set('skin', id);
       applySkin();
       sfx.play('click');
     },
+    shop: monetization() ? { currency: wallet.currency, icon: CURRENCY_ICON, vip: wallet.vip, onOpen: showShop } : undefined,
   };
+}
+
+/** Shop (simuliert): VIP-Pass, Kosmetik gegen Sporen, Sporen-Pakete. */
+function showShop(): void {
+  const wallet = progress.data.wallet;
+  const skin = currentSkin();
+  screens.showShop(
+    {
+      currency: wallet.currency,
+      currencyLabel: CURRENCY,
+      currencyIcon: CURRENCY_ICON,
+      vip: wallet.vip,
+      vipPrice: VIP_PRODUCT.price,
+      vipBenefits: VIP_BENEFITS,
+      items: COSMETICS.map((c) => {
+        const owned = c.price === 'vip' ? wallet.vip : wallet.owned.includes(c.id);
+        return {
+          id: c.id,
+          kind: c.kind,
+          label: c.label,
+          color: c.color,
+          description: c.description,
+          price: c.price,
+          owned,
+          selected: c.kind === 'skin' ? skin === c.id : renderer.playerTrail === c.id,
+          affordable: typeof c.price === 'number' && wallet.currency >= c.price,
+        };
+      }),
+      packs: SPORE_PACKS.map((p) => ({ id: p.id, title: p.title, price: p.price })),
+    },
+    {
+      buyItem: (id) => {
+        const item = COSMETICS.find((c) => c.id === id);
+        if (!item || typeof item.price !== 'number' || !spend(wallet, item.price, id)) return;
+        progress.commit();
+        bus.emit('currency_spent', { amount: item.price, itemId: id });
+        sfx.play('capture-good');
+        haptics.pulse('capture');
+        useCosmetic(id);
+      },
+      useItem: useCosmetic,
+      buyPack: (id) => {
+        const pack = SPORE_PACKS.find((p) => p.id === id);
+        if (!pack) return;
+        void store.purchase(pack).then((ok) => {
+          bus.emit('purchase', { productId: pack.id, price: pack.price, completed: ok });
+          if (ok) earnCurrency(pack.amount, 'purchase');
+          showShop();
+        });
+      },
+      buyVip: () => {
+        void store.purchase(VIP_PRODUCT).then((ok) => {
+          bus.emit('purchase', { productId: VIP_PRODUCT.id, price: VIP_PRODUCT.price, completed: ok });
+          if (ok) {
+            wallet.vip = true;
+            progress.commit();
+            claimVipDaily();
+          }
+          showShop();
+        });
+      },
+      back: showMenu,
+    },
+  );
+}
+
+/** Gekaufte Kosmetik anlegen und den Shop neu zeichnen. */
+function useCosmetic(id: string): void {
+  const item = COSMETICS.find((c) => c.id === id);
+  if (!item) return;
+  if (item.kind === 'skin') progress.set('skin', id);
+  else progress.set('trail', id);
+  applySkin();
+  sfx.play('click');
+  showShop();
+}
+
+/** Bonus-XP (z. B. +50 % per Werbung): Konto und laufender Run. Gibt den Ergebnistext zurück. */
+function grantBonusXp(amount: number): string {
+  const { news } = creditAccount(amount, 'ad');
+  if (runMode.active) runMode.addXp(amount);
+  return [`+${amount} XP Bonus erhalten!`, ...news].join(' · ');
+}
+
+/** Konto-XP gutschreiben, Aufstiege und Freischaltungen melden. */
+function creditAccount(amount: number, source: string): { gain: XpGain; news: string[] } {
+  const news: string[] = [];
+  const account = progress.addAccountXp(amount);
+  bus.emit('xp_gained', { track: 'account', amount: account.amount, level: account.after.level, source });
+  for (const level of account.levelsGained) {
+    bus.emit('level_up', { track: 'account', level });
+    news.push(`Konto-Level ${level} erreicht!`);
+  }
+  for (const u of unlocksBetween(UNLOCKS, account.before.level, account.after.level)) {
+    bus.emit('unlock_granted', { kind: u.kind, id: u.id, level: u.level });
+    news.push(`Neu: ${u.label} – ${unlockText(u)}`);
+  }
+  return { gain: account, news };
 }
 
 /**
@@ -349,19 +522,23 @@ function awardXp(won: boolean, firstClear: boolean, showRunBar: boolean): XpSumm
     }
   }
 
-  const account = progress.addAccountXp(amount);
-  bus.emit('xp_gained', { track: 'account', amount: account.amount, level: account.after.level, source: mode });
-  for (const level of account.levelsGained) {
-    bus.emit('level_up', { track: 'account', level });
-    news.push(`Konto-Level ${level} erreicht!`);
-  }
-  for (const u of unlocksBetween(UNLOCKS, account.before.level, account.after.level)) {
-    bus.emit('unlock_granted', { kind: u.kind, id: u.id, level: u.level });
-    news.push(`Neu: ${u.label} – ${unlockText(u)}`);
-  }
-  bars.push(barOf('account', 'Konto-Level', account));
+  const account = creditAccount(amount, mode);
+  news.push(...account.news);
+  bars.push(barOf('account', 'Konto-Level', account.gain));
   const focus = closestToNext(bars.map((b) => ({ id: b.id, info: b.after })));
-  return { lines, bars, focus, news };
+
+  // Sporen fürs Spielen; freiwillig +50 % XP per Werbung (VIP: ohne Werbung).
+  const spores = sporesForXp(amount);
+  earnCurrency(spores, 'match');
+  const extra = Math.round(amount * AD_XP_BONUS);
+  return {
+    lines,
+    bars,
+    focus,
+    news,
+    currency: monetization() ? { amount: spores, label: `${CURRENCY_ICON} ${CURRENCY}` } : undefined,
+    bonus: monetization() ? rewardOffer('xp_bonus', `+${extra} XP`, () => grantBonusXp(extra)) : undefined,
+  };
 }
 
 function barOf(id: 'run' | 'account', label: string, gain: XpGain): XpBarInfo & { after: LevelInfo } {
@@ -407,6 +584,13 @@ function showDraft(xp?: XpSummaryInfo): void {
       showDraft();
     },
     xp,
+    monetization() && runMode.bonusRerollAvailable
+      ? rewardOffer('free_reroll', 'Gratis neu würfeln', () => {
+          if (!runMode.reroll(true)) return null;
+          showDraft();
+          return 'Neu gewürfelt!';
+        })
+      : undefined,
   );
 }
 
@@ -506,8 +690,27 @@ function showRunResult(): void {
     else showDraft(xp);
   } else {
     const cleared = run.stage;
-    runMode.stageLost();
-    showRunEnd(false, cleared, stages, owned, xp);
+    const giveUp = (): void => {
+      runMode.stageLost();
+      showRunEnd(false, cleared, stages, owned, xp);
+    };
+    // Zweite Chance: einmal pro Run die verlorene Stufe wiederholen (Werbung bzw. VIP).
+    if (monetization() && runMode.secondChanceAvailable) {
+      screens.showSecondChance(
+        {
+          stage: run.stage + 1,
+          total: stages,
+          offer: rewardOffer('second_chance', 'Zweite Chance: Stufe wiederholen', () => {
+            if (!runMode.useSecondChance()) return null;
+            startRunStage();
+            return 'Weiter geht’s!';
+          }),
+        },
+        { giveUp },
+      );
+    } else {
+      giveUp();
+    }
   }
 }
 
@@ -641,6 +844,7 @@ if (testMode) {
       config,
       telemetry,
       matchDifficulty: () => (matchOpen ? matchDifficulty : null),
+      ads,
       onProgressChanged: () => {
         applySkin();
         // Menü offen (dort läuft keine KI)? Dann mit neuem Stand neu zeichnen.
@@ -684,6 +888,7 @@ if (debug || import.meta.env.DEV) {
     get dashboard() {
       return dashboard;
     },
+    ads,
     startRun: (seed?: number) => {
       runMode.start(seed);
       startRunStage();

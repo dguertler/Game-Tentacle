@@ -212,3 +212,61 @@ test('Schwierigkeit: nach 2 Niederlagen startet das nächste Match mit langsamer
   // Für Spieler unsichtbar: kein Hinweis auf dem Bildschirm.
   await expect(page.getByText(/schwächer|Schwierigkeit/)).toHaveCount(0);
 });
+
+test('Monetarisierung (simuliert): Werbe-Bonus, Shop, VIP und zweite Chance', async ({ page }) => {
+  type T = {
+    tendril: {
+      state: { cells: { owner: string }[] };
+      startLevel(i: number): void;
+      startRun(seed?: number): void;
+      ads: { seconds: number };
+    };
+  };
+  await page.evaluate(() => {
+    localStorage.setItem('tendril:save', JSON.stringify({ schemaVersion: 6, savedAt: 1, data: { completed: [1], tutorialDone: true } }));
+  });
+  await page.reload();
+  await page.evaluate(() => ((window as unknown as T).tendril.ads.seconds = 1));
+
+  // +50 % XP per Werbung nach einem Sieg; Sporen werden gutgeschrieben.
+  await page.evaluate(() => {
+    const t = (window as unknown as T).tendril;
+    t.startLevel(0);
+    for (const c of t.state.cells) if (c.owner === 'enemy') c.owner = 'player';
+  });
+  await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('.xp-currency')).toContainText('Sporen');
+  await page.getByRole('button', { name: /Werbung ansehen/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Werbung (Test)' })).toBeVisible();
+  await expect(page.getByText(/XP Bonus erhalten/)).toBeVisible({ timeout: 4000 });
+
+  // Shop: Sporen kaufen (Testkauf), Farbe kaufen und anlegen.
+  await page.getByRole('button', { name: 'Levelauswahl' }).last().click();
+  await page.getByRole('button', { name: 'Shop' }).click();
+  await page.getByRole('button', { name: /500 Sporen · 1,99 €/ }).click();
+  await page.getByRole('dialog', { name: 'Testkauf' }).getByRole('button', { name: 'Kaufen' }).click();
+  await page.getByRole('button', { name: 'Mitternacht: ✦ 150' }).click();
+  await expect(page.getByRole('button', { name: 'Mitternacht: Ausgewählt' })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--player'))).toBe('#1e3a8a');
+
+  // VIP: Belohnungen ohne Werbung, Tagesbonus, Abzeichen.
+  await page.getByRole('button', { name: /VIP holen/ }).click();
+  await page.getByRole('dialog', { name: 'Testkauf' }).getByRole('button', { name: 'Kaufen' }).click();
+  await expect(page.locator('.vip-card.active')).toBeVisible();
+  await page.getByRole('button', { name: 'Zurück' }).click();
+  await expect(page.locator('.vip-badge')).toBeVisible();
+
+  // Zweite Chance im Run: VIP sofort, die Stufe startet neu.
+  await page.evaluate(() => {
+    const t = (window as unknown as T).tendril;
+    t.startRun(9);
+    for (const c of t.state.cells) if (c.owner === 'player') c.owner = 'enemy';
+  });
+  await page.getByRole('button', { name: /VIP: Zweite Chance/ }).click({ timeout: 5000 });
+  await expect(page.locator('#hud-level')).toHaveText(/Run · Stufe 1/);
+  await page.evaluate(() => {
+    for (const c of (window as unknown as T).tendril.state.cells) if (c.owner === 'player') c.owner = 'enemy';
+  });
+  // Zweite Niederlage: keine weitere Chance, der Run ist vorbei.
+  await expect(page.getByRole('heading', { name: 'Run vorbei' })).toBeVisible({ timeout: 5000 });
+});

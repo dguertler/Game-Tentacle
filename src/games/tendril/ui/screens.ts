@@ -93,6 +93,48 @@ export interface XpSummaryInfo {
   focus: 'run' | 'account' | null;
   /** Neuigkeiten: Aufstiege, Freischaltungen, Reroll-Marken. */
   news: string[];
+  /** Verdiente Spielwährung (Anzeige als eigene Zeile). */
+  currency?: { amount: number; label: string } | undefined;
+  /** Freiwilliger Bonus (Werbung bzw. VIP), z. B. +50 % XP. `claim` liefert den Ergebnistext oder null. */
+  bonus?: BonusOffer | undefined;
+}
+
+/** Ein Knopf für eine Belohnung per Werbung (bzw. ohne Werbung für VIPs). */
+export interface BonusOffer {
+  label: string;
+  claim(): Promise<string | null>;
+}
+
+export interface ShopItemInfo {
+  id: string;
+  kind: 'skin' | 'trail';
+  label: string;
+  color?: string | undefined;
+  description?: string | undefined;
+  /** Preis in Spielwährung oder 'vip'. */
+  price: number | 'vip';
+  owned: boolean;
+  selected: boolean;
+  affordable: boolean;
+}
+
+export interface ShopInfo {
+  currency: number;
+  currencyLabel: string;
+  currencyIcon: string;
+  vip: boolean;
+  vipPrice: string;
+  vipBenefits: readonly string[];
+  items: ShopItemInfo[];
+  packs: { id: string; title: string; price: string }[];
+}
+
+export interface ShopHandlers {
+  buyItem(id: string): void;
+  useItem(id: string): void;
+  buyPack(id: string): void;
+  buyVip(): void;
+  back(): void;
 }
 
 export interface SkinOption {
@@ -114,6 +156,8 @@ export interface AccountMenuInfo {
   next?: { level: number; label: string } | undefined;
   skins: SkinOption[];
   onSkin(id: string): void;
+  /** Geldbörse und Shop (fehlt, wenn Monetarisierung aus ist). */
+  shop?: { currency: number; icon: string; vip: boolean; onOpen(): void } | undefined;
 }
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = {
@@ -160,6 +204,7 @@ export class Screens {
     const title = el('h1', 'title');
     title.append('Tendr', span('accent', 'i'), 'l');
     panel.append(title, el('p', 'subtitle', 'Verbinde Zellen. Erobere das Feld.'));
+    if (account?.shop) panel.append(walletBar(account.shop));
     if (account) panel.append(accountCard(account));
 
     const list = el('div', 'level-list');
@@ -235,7 +280,13 @@ export class Screens {
   }
 
   /** Nach einem Stufen-Sieg: 1 aus 3 Fähigkeiten wählen. */
-  showDraft(info: DraftInfo, onPick: (id: string) => void, onReroll: () => void, xp?: XpSummaryInfo): void {
+  showDraft(
+    info: DraftInfo,
+    onPick: (id: string) => void,
+    onReroll: () => void,
+    xp?: XpSummaryInfo,
+    bonusReroll?: BonusOffer,
+  ): void {
     const panel = el('div', 'panel draft');
     panel.append(
       el('p', 'eyebrow', `Stufe ${info.cleared}/${info.total} geschafft`),
@@ -264,9 +315,10 @@ export class Screens {
       const b = button(`🎲 Neu würfeln · ${info.rerolls} ${info.rerolls === 1 ? 'Marke' : 'Marken'}`, onReroll);
       b.classList.add('reroll');
       panel.append(b);
-    } else {
+    } else if (!bonusReroll) {
       panel.append(el('p', 'run-text center', 'Reroll-Marken gibt es für jeden Run-Level-Aufstieg.'));
     }
+    if (bonusReroll) panel.append(bonusButton(bonusReroll));
     if (info.owned.length > 0) panel.append(ownedList(info.owned, info.tagCounts));
     this.open(panel, false);
   }
@@ -293,6 +345,55 @@ export class Screens {
     if (xp) panel.append(xpSummary(xp));
     if (info.owned.length > 0) panel.append(ownedList(info.owned));
     panel.append(button('Neuer Run', handlers.again, true), button('Levelauswahl', handlers.menu));
+    this.open(panel, false);
+  }
+
+  /** Nach einer Niederlage im Run: Stufe einmal wiederholen (Werbung/VIP) oder aufgeben. */
+  showSecondChance(info: { stage: number; total: number; offer: BonusOffer }, handlers: { giveUp(): void }): void {
+    const panel = el('div', 'panel');
+    panel.append(
+      el('h2', 'result-title lost', 'Verloren'),
+      el('p', 'subtitle', `Stufe ${info.stage}/${info.total}. Einmal pro Run darfst du eine Stufe wiederholen.`),
+      bonusButton(info.offer, true),
+      button('Aufgeben', handlers.giveUp),
+    );
+    this.open(panel, false);
+  }
+
+  /** Shop: VIP-Pass, Kosmetik gegen Spielwährung, Währungspakete (alles simuliert). */
+  showShop(info: ShopInfo, h: ShopHandlers): void {
+    const panel = el('div', 'panel shop');
+    const head = el('div', 'shop-head');
+    head.append(el('h2', 'draft-title', 'Shop'), el('span', 'wallet-chip', `${info.currencyIcon} ${info.currency} ${info.currencyLabel}`));
+    panel.append(head, el('p', 'run-text center', 'Testmodus: Käufe und Werbung sind simuliert, es wird nichts berechnet.'));
+
+    const vip = el('div', `vip-card${info.vip ? ' active' : ''}`);
+    const vipHead = el('div', 'run-head');
+    vipHead.append(el('span', 'run-title', 'VIP-Pass'), el('span', 'run-meta', info.vip ? 'Aktiv' : `${info.vipPrice} / Monat`));
+    const list = el('ul', 'vip-list');
+    for (const b of info.vipBenefits) list.append(el('li', undefined, b));
+    vip.append(vipHead, list);
+    if (!info.vip) vip.append(button(`VIP holen · ${info.vipPrice}`, h.buyVip, true));
+    panel.append(vip);
+
+    for (const [kind, title] of [
+      ['skin', 'Farben'],
+      ['trail', 'Ranken-Muster'],
+    ] as const) {
+      panel.append(el('div', 'owned-title', title));
+      const grid = el('div', 'shop-grid');
+      for (const item of info.items.filter((i) => i.kind === kind)) grid.append(shopItem(item, info, h));
+      panel.append(grid);
+    }
+
+    panel.append(el('div', 'owned-title', `${info.currencyLabel} kaufen`));
+    const packs = el('div', 'shop-grid');
+    for (const p of info.packs) {
+      const b = button(`${info.currencyIcon} ${p.title} · ${p.price}`, () => h.buyPack(p.id));
+      b.classList.add('shop-pack');
+      packs.append(b);
+    }
+    panel.append(packs, button('Zurück', h.back));
     this.open(panel, false);
   }
 
@@ -343,8 +444,61 @@ function xpSummary(info: XpSummaryInfo): HTMLElement {
   }
   box.append(lines);
   for (const bar of info.bars) box.append(xpBar(bar, bar.id === info.focus));
+  if (info.currency) {
+    const row = el('div', 'xp-line xp-currency');
+    row.append(el('span', undefined, info.currency.label), el('strong', undefined, `+${info.currency.amount}`));
+    lines.append(row);
+  }
   for (const n of info.news) box.append(el('div', 'xp-news', n));
+  if (info.bonus) box.append(bonusButton(info.bonus));
   return box;
+}
+
+/** Bonus-Knopf: nach dem Einlösen ersetzt ihn der Ergebnistext. */
+function bonusButton(offer: BonusOffer, primary = false): HTMLElement {
+  const b = button(offer.label, () => {
+    b.disabled = true;
+    void offer.claim().then((result) => {
+      if (!b.isConnected) return;
+      if (result) b.replaceWith(el('div', 'xp-news', result));
+      else b.disabled = false;
+    });
+  }, primary);
+  b.classList.add('bonus');
+  return b;
+}
+
+function walletBar(shop: NonNullable<AccountMenuInfo['shop']>): HTMLElement {
+  const row = el('div', 'wallet-bar');
+  row.append(el('span', 'wallet-chip', `${shop.icon} ${shop.currency}`));
+  if (shop.vip) row.append(el('span', 'vip-badge', 'VIP'));
+  const b = button('Shop', shop.onOpen);
+  b.classList.add('shop-btn');
+  row.append(b);
+  return row;
+}
+
+function shopItem(item: ShopItemInfo, info: ShopInfo, h: ShopHandlers): HTMLElement {
+  const card = el('div', `shop-item${item.selected ? ' selected' : ''}`);
+  const swatch = el('span', `shop-swatch ${item.kind}`);
+  if (item.color) swatch.style.setProperty('--skin', item.color);
+  card.append(swatch, el('div', 'shop-label', item.label));
+  if (item.description) card.append(el('div', 'shop-desc', item.description));
+  let action: HTMLButtonElement;
+  if (item.owned) {
+    action = button(item.selected ? 'Ausgewählt' : 'Verwenden', () => h.useItem(item.id), !item.selected);
+    action.disabled = item.selected;
+  } else if (item.price === 'vip') {
+    action = button('Nur VIP', h.buyVip);
+    action.disabled = info.vip;
+  } else {
+    action = button(`${info.currencyIcon} ${item.price}`, () => h.buyItem(item.id));
+    action.disabled = !item.affordable;
+    if (!item.affordable) action.title = `Zu wenig ${info.currencyLabel}`;
+  }
+  action.setAttribute('aria-label', `${item.label}: ${action.textContent}`);
+  card.append(action);
+  return card;
 }
 
 function xpBar(bar: XpBarInfo, focus: boolean): HTMLElement {

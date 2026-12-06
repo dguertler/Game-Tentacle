@@ -18,6 +18,8 @@ import {
 } from '../../core-framework/debug/dashboard';
 import { levelInfo, xpForLevel } from '../../core-framework/progression/progression';
 import { adjustmentFor, defaultDda, type DdaAdjustment } from '../../core-framework/difficulty/difficulty';
+import { computeMonetizationStats, type SimulatedAds } from '../../core-framework/monetization/monetization';
+import { COSMETICS, CURRENCY, SPORE_PACKS, VIP_PRODUCT } from './shop';
 import { computeDraftStats, computeMetrics } from '../../core-framework/telemetry/metrics';
 import type { TelemetryLogger } from '../../core-framework/telemetry/telemetry';
 import { ABILITIES } from './abilities';
@@ -42,6 +44,8 @@ export interface DebugContext {
   restartRunStage(): void;
   /** Schwierigkeits-Anpassung des laufenden Matches (null = keins oder DDA aus). */
   matchDifficulty(): DdaAdjustment | null;
+  /** Simulierte Werbung (Dauer einstellbar). */
+  ads: SimulatedAds;
 }
 
 /** Regelwerte, die live verändert werden dürfen, mit sinnvollen Grenzen. */
@@ -59,6 +63,7 @@ const FEATURE_LABEL: Record<TendrilFeature, string> = {
   screenPulse: 'Bildschirm-Puls bei Übernahmen',
   comboPitch: 'Steigende Tonhöhe bei Kombos',
   dda: 'Anpassende Schwierigkeit (DDA)',
+  monetization: 'Monetarisierung (Shop, Werbung, VIP)',
 };
 
 /** Overrides aus dem Dashboard bekommen eine eigene configVersion, damit sie die Telemetrie nicht vermischen. */
@@ -69,7 +74,7 @@ export function createDebugTabs(ctx: DebugContext): DebugTab[] {
     { id: 'telemetry', label: 'Telemetrie', render: (root, d) => telemetryTab(root, ctx, () => d.refresh()) },
     { id: 'balancer', label: 'AutoBalancer', render: (root) => placeholder(root, 'AutoBalancer', 'Kommt mit Punkt 8: Vorschläge für Regelwerte aus den Telemetrie-Kennzahlen.') },
     { id: 'cheats', label: 'Config & Cheats', render: (root, d) => cheatsTab(root, ctx, () => d.refresh()) },
-    { id: 'monetization', label: 'Monetarisierung', render: (root) => placeholder(root, 'Monetarisierung (Test)', 'Kommt mit Punkt 7: simulierte Rewarded Ads, VIP-Pass und Shop.') },
+    { id: 'monetization', label: 'Monetarisierung', render: (root, d) => monetizationTab(root, ctx, () => d.refresh()) },
   ];
 }
 
@@ -290,5 +295,77 @@ function cheatsTab(root: HTMLElement, ctx: DebugContext, refresh: () => void): v
         'danger',
       ),
     ),
+  );
+}
+
+// ---------------------------------------------------------------- Monetarisierung (simuliert)
+
+const PLACEMENT_LABEL: Record<string, string> = {
+  xp_bonus: '+50 % XP',
+  free_reroll: 'Gratis neu würfeln',
+  second_chance: 'Zweite Chance',
+};
+
+function monetizationTab(root: HTMLElement, ctx: DebugContext, refresh: () => void): void {
+  const p = ctx.progress;
+  const wallet = p.data.wallet;
+  const changed = (): void => {
+    p.commit();
+    ctx.onProgressChanged();
+    refresh();
+  };
+
+  const state = section(root, 'Konto (simuliert)');
+  state.append(
+    stat(CURRENCY, String(wallet.currency)),
+    stat('VIP-Pass', wallet.vip ? 'aktiv' : 'nein'),
+    stat('Gekauft', wallet.owned.length > 0 ? wallet.owned.map((id) => COSMETICS.find((c) => c.id === id)?.label ?? id).join(', ') : '–'),
+    buttonRow(
+      button(`+500 ${CURRENCY}`, () => {
+        wallet.currency += 500;
+        changed();
+      }),
+      button(wallet.vip ? 'VIP beenden' : 'VIP aktivieren', () => {
+        wallet.vip = !wallet.vip;
+        changed();
+      }),
+      button('Käufe zurücksetzen', () => {
+        wallet.currency = 0;
+        wallet.owned = [];
+        wallet.vip = false;
+        wallet.lastDaily = '';
+        changed();
+      }, 'danger'),
+    ),
+    toggle('Werbung sofort (ohne 5-s-Wartezeit)', ctx.ads.seconds === 0, (on) => {
+      ctx.ads.seconds = on ? 0 : 5;
+    }),
+  );
+
+  const stats = computeMonetizationStats(ctx.telemetry.all);
+  section(root, 'Belohnungs-Werbung').append(
+    table(
+      ['Platzierung', 'Angeb.', 'Gestartet', 'Annahme', 'Zu Ende'],
+      stats.placements.map((s) => [
+        PLACEMENT_LABEL[s.placement] ?? s.placement,
+        String(s.offered),
+        String(s.started),
+        percent(s.takeRate),
+        percent(s.completionRate),
+      ]),
+    ),
+    h('p', 'dbg-note', 'Annahme = gestartet, wenn angeboten. VIPs zählen als gestartet und zu Ende angesehen.'),
+  );
+  const title = (id: string): string =>
+    id === VIP_PRODUCT.id ? 'VIP-Pass' : (SPORE_PACKS.find((x) => x.id === id)?.title ?? id);
+  section(root, 'Käufe (Echtgeld, simuliert)').append(
+    table(
+      ['Produkt', 'Versucht', 'Gekauft'],
+      stats.purchases.map((x) => [title(x.productId), String(x.started), String(x.completed)]),
+    ),
+  );
+  section(root, CURRENCY).append(
+    stat('Verdient (Spielen, Käufe, VIP-Bonus)', String(stats.currencyEarned)),
+    stat('Ausgegeben', String(stats.currencySpent)),
   );
 }

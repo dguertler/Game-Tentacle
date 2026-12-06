@@ -42,6 +42,8 @@ const BOLT_LIFE = 0.35;
 
 export class Renderer {
   readonly particles = new ParticleSystem();
+  /** Muster der Spieler-Verbindungen (Kosmetik aus dem Shop). */
+  playerTrail: 'plain' | 'glow' | 'flow' = 'plain';
   private readonly curve: Curve = { x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0 };
   private readonly p: Vec = { x: 0, y: 0 };
   private readonly q: Vec = { x: 0, y: 0 };
@@ -267,16 +269,35 @@ export class Renderer {
     const retracting = t.state === 'retracting';
     const tip = curvePoint(c, tEnd, this.p);
 
+    const trail = t.owner === 'player' && !retracting ? this.playerTrail : 'plain';
     ctx.beginPath();
     ctx.moveTo(c.x0, c.y0);
     ctx.lineTo(tip.x, tip.y);
     ctx.strokeStyle = color;
+    if (trail === 'glow') {
+      // Leuchtranken: breiter, weicher Schein (ohne teures shadowBlur).
+      ctx.globalAlpha = 0.1 + 0.04 * Math.sin(time * 3 + t.id);
+      ctx.lineWidth = TENTACLE_WIDTH * 3.6;
+      ctx.stroke();
+    }
     ctx.globalAlpha = retracting ? 0.12 : 0.18;
     ctx.lineWidth = TENTACLE_WIDTH * 2;
     ctx.stroke();
     ctx.globalAlpha = retracting ? 0.45 : 1;
     ctx.lineWidth = TENTACLE_WIDTH;
     ctx.stroke();
+    if (trail === 'flow') {
+      // Strömung: Lichtwellen laufen von der Startzelle zum Ziel.
+      ctx.save();
+      ctx.setLineDash([14, 22]);
+      ctx.lineDashOffset = -time * 90;
+      ctx.strokeStyle = '#ffffff';
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = TENTACLE_WIDTH * 0.5;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.globalAlpha = 1;
 
     // Gespeicherte Energie: Der Aufbau kostet die Startzelle 1 Energie pro Abschnitt

@@ -8,6 +8,7 @@ import { sanitizeRun, type RunSnapshot } from '../../core-framework/run/run';
 import { gainXp, type XpGain } from '../../core-framework/progression/progression';
 import { ACCOUNT_CURVE } from './unlocks';
 import { defaultDda, sanitizeDda, type DdaState } from '../../core-framework/difficulty/difficulty';
+import { defaultWallet, sanitizeWallet, type WalletState } from '../../core-framework/monetization/monetization';
 
 export type { KeyValueStore };
 
@@ -30,6 +31,10 @@ export interface Progress {
   skin: string;
   /** Geschätzte Spielstärke für die anpassende Schwierigkeit. */
   dda: DdaState;
+  /** Spielwährung, gekaufte Kosmetik, VIP (alles simuliert). */
+  wallet: WalletState;
+  /** Gewähltes Muster der eigenen Verbindungen. */
+  trail: string;
 }
 
 export interface RunStats {
@@ -53,6 +58,8 @@ export function defaultProgress(): Progress {
     accountXp: 0,
     skin: 'teal',
     dda: defaultDda(),
+    wallet: defaultWallet(),
+    trail: 'plain',
   };
 }
 
@@ -84,6 +91,8 @@ export function sanitize(raw: unknown): Progress {
   if (Number.isInteger(r.accountXp) && (r.accountXp as number) >= 0) p.accountXp = r.accountXp as number;
   if (typeof r.skin === 'string' && /^[a-z]{1,20}$/.test(r.skin)) p.skin = r.skin;
   p.dda = sanitizeDda(r.dda);
+  p.wallet = sanitizeWallet(r.wallet);
+  if (r.trail === 'glow' || r.trail === 'flow') p.trail = r.trail;
   return p;
 }
 
@@ -102,13 +111,13 @@ function addAccountXp(data: unknown): unknown {
 
 export const PROGRESS_SCHEMA: SaveSchema<Progress> = {
   key: 'tendril:save',
-  version: 5,
+  version: 6,
   defaults: defaultProgress,
   sanitize,
   // Version 1 hatte dasselbe Datenformat, nur ohne Umschlag.
-  // v4 → v5: DDA-Schätzung (ergänzt sanitize).
+  // v4 → v5: DDA-Schätzung, v5 → v6: Geldbörse und Muster (ergänzt sanitize).
   // v2 → v3: Run-Modus (fehlende Felder ergänzt sanitize mit Standardwerten).
-  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data },
+  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data, 5: (data) => data },
   legacy: [{ key: 'tendril:v1', version: 1 }],
 };
 
@@ -146,7 +155,7 @@ export class ProgressStore {
     return isBest;
   }
 
-  set<K extends 'tutorialDone' | 'sound' | 'haptics' | 'run' | 'pity' | 'skin' | 'dda'>(key: K, value: Progress[K]): void {
+  set<K extends 'tutorialDone' | 'sound' | 'haptics' | 'run' | 'pity' | 'skin' | 'dda' | 'trail'>(key: K, value: Progress[K]): void {
     this.data[key] = value;
     this.save.save();
   }
