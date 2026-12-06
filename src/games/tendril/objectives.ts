@@ -12,12 +12,16 @@ export function goalText(goal: LevelGoal | undefined): string {
     const n = goal.cells.length;
     return `Halte ${n === 1 ? 'die markierte Zelle' : `alle ${n} markierten Zellen`} ${goal.seconds} s am Stück.`;
   }
+  if (goal.type === 'protect') return 'Schütze deinen Zellkern und erobere alle gegnerischen Zellen.';
+  if (goal.type === 'destroy') return 'Erobere den gegnerischen Zellkern.';
   return `Überlebe ${time(goal.seconds)} – behalte mindestens eine Zelle.`;
 }
 
 /** Kurzes Symbol für das Ziel (Menü). */
 export function goalIcon(goal: LevelGoal | undefined): string {
   if (!goal || goal.type === 'conquer') return '⚔';
+  if (goal.type === 'protect') return '🛡';
+  if (goal.type === 'destroy') return '◉';
   return goal.type === 'hold' ? '◎' : '⏳';
 }
 
@@ -31,6 +35,14 @@ export function goalStatus(state: GameState): { text: string; done: boolean } | 
       : { text: `◎ Halten: ${Math.floor(state.holdTime)}/${g.seconds} s`, done: true };
   }
   if (g.type === 'survive') return { text: `⏳ Überleben: noch ${time(Math.max(0, g.seconds - state.time))}`, done: false };
+  if (g.type === 'protect') {
+    const core = state.cells.find((c) => c.kind === 'nucleus' && c.owner === 'player');
+    return { text: `🛡 Zellkern: ${core ? Math.floor(core.energy) : 0} Energie`, done: false };
+  }
+  if (g.type === 'destroy') {
+    const core = state.cells.find((c) => c.kind === 'nucleus' && c.owner !== 'player');
+    return { text: `◉ Gegnerischer Zellkern: ${core ? Math.floor(core.energy) : 0}`, done: false };
+  }
   return null;
 }
 

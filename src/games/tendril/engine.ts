@@ -25,9 +25,9 @@ import type {
 const EPS = 1e-6;
 
 /** Fluss-Faktor je Zelltyp (Brutzelle: doppelt). */
-const KIND_FLOW: Record<CellKind, number> = { normal: 1, nursery: 2, bulwark: 1, mito: 2.5, synapse: 0.5, lysosome: 1 };
+const KIND_FLOW: Record<CellKind, number> = { normal: 1, nursery: 2, bulwark: 1, mito: 2.5, synapse: 0.5, lysosome: 1, nucleus: 1 };
 /** Schadens-Faktor je Zelltyp (Bollwerk: halb) – gilt auch für neutrale Zellen. */
-const KIND_DAMAGE: Record<CellKind, number> = { normal: 1, nursery: 1, bulwark: 0.5, mito: 1, synapse: 1, lysosome: 1 };
+const KIND_DAMAGE: Record<CellKind, number> = { normal: 1, nursery: 1, bulwark: 0.5, mito: 1, synapse: 1, lysosome: 1, nucleus: 0.7 };
 /** Synapse: Punkte auf ihren Tentakeln laufen so viel schneller. */
 export const SYNAPSE_SPEED = 2;
 /** Säure: Verlust je Welteinheit, die ein Tentakel in einer Zone verläuft, und Obergrenze. */
@@ -36,6 +36,10 @@ export const ACID_MAX = 0.8;
 /** Lysosom: Reichweite und Schaden beim Platzen. Getroffene Zellen behalten mindestens 1 Energie. */
 export const LYSIS_RANGE = 280;
 export const LYSIS_DAMAGE = 15;
+/** Zellkern: hält höchstens so viele Tentakel. */
+export const NUCLEUS_ARMS = 2;
+/** Nebel: Eine eigene Zelle in diesem Abstand deckt eine Zelle im Nebel auf. */
+export const FOG_REVEAL = 320;
 
 /** Halbe Dicke einer Zellwand plus halbe Tentakelbreite (Weltkoordinaten). */
 export const WALL_PAD = 22;
@@ -91,6 +95,7 @@ export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, 
     walls: (level.walls ?? []).map((w) => ({ ...w })),
     acid: (level.acid ?? []).map((z) => ({ ...z })),
     membranes: (level.membranes ?? []).map((m) => ({ ...m })),
+    fog: (level.fog ?? []).map((z) => ({ ...z })),
   };
 }
 
@@ -106,7 +111,8 @@ function segmentEnergy(t: Tentacle, length: number): number {
 /** Wie viele Tentakel eine Zelle mit dieser (effektiven) Energie halten darf. */
 export function capacityOf(state: GameState, cell: Cell, energy = effectiveEnergy(state, cell)): number {
   if (cell.owner === 'neutral') return 0;
-  return maxTentaclesFor(energy, state.mods[cell.owner].extraArm);
+  const arms = maxTentaclesFor(energy, state.mods[cell.owner].extraArm);
+  return cell.kind === 'nucleus' ? Math.min(arms, NUCLEUS_ARMS) : arms;
 }
 
 export function getCell(state: GameState, id: number): Cell | undefined {
@@ -239,6 +245,21 @@ export function acidBetween(state: GameState, fromId: number, toId: number): { l
   }
   if (inside === 0) return { loss: 0, at: 0 };
   return { loss: Math.min(ACID_MAX, inside * ACID_RATE), at: sum / (inside / seg) };
+}
+
+/**
+ * Nebel: Ist die Zelle für `viewer` verborgen? Das gilt für fremde Zellen in einem Nebelfeld,
+ * solange keine eigene Zelle näher als FOG_REVEAL ist.
+ */
+export function isHidden(state: GameState, cell: Cell, viewer: ActiveFaction = 'player'): boolean {
+  if (state.fog.length === 0 || cell.owner === viewer) return false;
+  // Ziel-Zellen (Halten) bleiben immer sichtbar.
+  if (state.goal.type === 'hold' && state.goal.cells.includes(cell.id)) return false;
+  if (!state.fog.some((z) => distance(z.x, z.y, cell.x, cell.y) < z.r)) return false;
+  for (const o of state.cells) {
+    if (o.owner === viewer && distance(o.x, o.y, cell.x, cell.y) <= FOG_REVEAL) return false;
+  }
+  return true;
 }
 
 /** Liegt eine Membran gegen ihre Durchlassrichtung auf dem Weg from → to? */
@@ -425,7 +446,8 @@ export function step(state: GameState, dt: number): void {
   enforceSupplyOnly(state);
   clampEnergy(state);
   removeDeadTentacles(state);
-  checkGameOver(state);
+  // Ein Zellkern kann das Match schon während des Schritts entschieden haben.
+  if (state.status === 'playing') checkGameOver(state);
   if (state.status === 'playing') checkGoal(state, dt);
 }
 
@@ -723,6 +745,14 @@ function capture(state: GameState, cell: Cell, owner: ActiveFaction, energy: num
   state.events.push({ type: 'capture', cellId: cell.id, from: previous, to: owner });
   if (previous === 'player') state.lost++;
   if (cell.kind === 'lysosome') lyse(state, cell);
+  // Zellkern: Fällt der des Spielers, ist das Match verloren; erobert er einen gegnerischen, gewonnen.
+  if (cell.kind === 'nucleus' && state.status === 'playing') {
+    const status = previous === 'player' ? 'lost' : isEnemy(previous) && owner === 'player' ? 'won' : null;
+    if (status) {
+      state.status = status;
+      state.events.push({ type: 'game-over', status });
+    }
+  }
 
   // Kettenblitz: springt zur nächsten fremden Zelle (höchstens zwei Sprünge hintereinander).
   const bolt = state.mods[owner].chainLightning;

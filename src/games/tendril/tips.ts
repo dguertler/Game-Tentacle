@@ -5,7 +5,7 @@
  */
 import { isEnemy, type CellKind, type GameEvent, type GameState } from './types';
 
-export type TipId = 'tiers' | 'attacked' | 'overflow' | 'kind-nursery' | 'kind-bulwark' | 'kind-mito' | 'wall' | 'kind-synapse' | 'acid' | 'membrane' | 'kind-lysosome';
+export type TipId = 'tiers' | 'attacked' | 'overflow' | 'kind-nursery' | 'kind-bulwark' | 'kind-mito' | 'wall' | 'kind-synapse' | 'acid' | 'membrane' | 'kind-lysosome' | 'fog' | 'kind-nucleus';
 
 export const TIPS: Record<TipId, string> = {
   tiers: 'Ab 40 Energie hält eine Zelle 2 Verbindungen, ab 80 drei. Die Ringe unter der Zelle zeigen freie Plätze.',
@@ -16,6 +16,8 @@ export const TIPS: Record<TipId, string> = {
   'kind-mito': 'Mitochondrium (gefaltete Linie): Lädt sich sehr schnell auf, versorgt aber nur deine eigenen Zellen.',
   wall: 'Zellwand: Keine Verbindung kommt hindurch. Geh über andere Zellen außen herum.',
   'kind-synapse': 'Synapse (Stern mit Fortsätzen): Leitet ankommende Energie sofort weiter, und ihre Verbindungen sind doppelt so schnell. Selbst erzeugt sie wenig.',
+  fog: 'Nebel: Fremde Zellen darin siehst du nur als „?“, bis eine deiner Zellen nah genug ist. Auch gegnerische Verbindungen bleiben verborgen.',
+  'kind-nucleus': 'Zellkern (doppelte Hülle mit Poren): das Herz einer Partei. Fällt deiner, ist das Match verloren – eroberst du den gegnerischen, hast du gewonnen. Er nimmt weniger Schaden und hält höchstens 2 Verbindungen.',
   membrane: 'Membran (Band mit Pfeilen): Verbindungen wachsen nur in Pfeilrichtung hindurch, in Gegenrichtung blockt sie wie eine Wand.',
   'kind-lysosome': 'Lysosom (Bläschen mit Warnring): Wer es erobert, bringt es zum Platzen – alle Zellen in der Nähe verlieren 15 Energie, auch deine.',
   acid: 'Säure (gelbgrüner Fleck): Verbindungen hindurch verlieren unterwegs Energie – je länger der Weg durch die Säure, desto mehr.',
@@ -36,7 +38,7 @@ export function lossTip(lossStreak: number): string | null {
   return LOSS_TIPS[(lossStreak - 2) % LOSS_TIPS.length]!;
 }
 
-const KIND_TIP: Partial<Record<CellKind, TipId>> = { nursery: 'kind-nursery', bulwark: 'kind-bulwark', mito: 'kind-mito', synapse: 'kind-synapse', lysosome: 'kind-lysosome' };
+const KIND_TIP: Partial<Record<CellKind, TipId>> = { nursery: 'kind-nursery', bulwark: 'kind-bulwark', mito: 'kind-mito', synapse: 'kind-synapse', lysosome: 'kind-lysosome', nucleus: 'kind-nucleus' };
 
 /** Tipps, die zu Beginn eines Matches fällig sind (neue Zelltypen auf der Karte). */
 export function tipsAtStart(state: GameState): TipId[] {
@@ -44,6 +46,7 @@ export function tipsAtStart(state: GameState): TipId[] {
   if (state.walls.length > 0) out.push('wall');
   if (state.acid.length > 0) out.push('acid');
   if (state.membranes.length > 0) out.push('membrane');
+  if (state.fog.length > 0) out.push('fog');
   for (const c of state.cells) {
     const id = KIND_TIP[c.kind];
     if (id && !out.includes(id)) out.push(id);

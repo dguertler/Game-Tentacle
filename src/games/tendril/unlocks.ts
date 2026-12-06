@@ -47,6 +47,7 @@ export const CELL_KIND_TEXT: Record<Exclude<CellKind, 'normal'>, string> = {
   bulwark: 'nimmt nur halben Schaden. Erscheint ab jetzt auf Run-Karten.',
   mito: 'regeneriert sehr schnell, versorgt aber nur eigene Zellen. Erscheint ab jetzt auf Run-Karten.',
   lysosome: 'platzt bei der Übernahme und schadet allen Zellen in der Nähe. Erscheint ab jetzt auf Run-Karten.',
+  nucleus: 'ist das Herz einer Partei – wer ihn verliert, verliert das Match.',
   synapse: 'leitet Energie sofort weiter, ihre Tentakel transportieren doppelt so schnell. Erscheint ab jetzt auf Run-Karten.',
 };
 

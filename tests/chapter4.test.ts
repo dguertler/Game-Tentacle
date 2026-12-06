@@ -148,7 +148,7 @@ describe('Run-Karten mit Kapitel-4-Elementen', () => {
   it('runFeatures schaltet Membranen nach Level 25 und Lysosomen nach Level 26 frei', () => {
     const p = new ProgressStore(memoryStore());
     p.recordWin(25, 100);
-    expect(runFeatures(p)).toEqual({ kinds: [], walls: false, acid: false, membranes: true });
+    expect(runFeatures(p)).toEqual({ kinds: [], walls: false, acid: false, membranes: true, fog: false });
     p.recordWin(26, 100);
     expect(runFeatures(p).kinds).toEqual(['lysosome']);
   });
@@ -157,7 +157,7 @@ describe('Run-Karten mit Kapitel-4-Elementen', () => {
     let count = 0;
     for (let seed = 1; seed <= 40; seed++) {
       for (let stage = 0; stage < RUN_STAGES; stage++) {
-        const def = generateRunLevel(seed, stage, ['lysosome'], { walls: true, acid: true, membranes: true });
+        const def = generateRunLevel(seed, stage, ['lysosome'], { walls: true, acid: true, membranes: true, fog: false });
         const ms = def.membranes ?? [];
         if (ms.length === 0) continue;
         count++;

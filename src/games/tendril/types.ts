@@ -16,12 +16,15 @@ export function isEnemy(owner: Faction): owner is EnemyFaction {
  * Mitochondrium (regeneriert 2,5× so schnell, darf aber nur eigene Zellen versorgen, nie angreifen).
  * Besondere Zelltypen werden freigeschaltet und erscheinen dann auch auf Run-Karten.
  */
-export type CellKind = 'normal' | 'nursery' | 'bulwark' | 'mito' | 'synapse' | 'lysosome';
+export type CellKind = 'normal' | 'nursery' | 'bulwark' | 'mito' | 'synapse' | 'lysosome' | 'nucleus';
 
 /**
  * Zellwand: ein festes Wandstück von (x1, y1) nach (x2, y2). Keine Verbindung kann hindurch –
  * man muss über andere Zellen außen herum gehen.
  */
+/** Nebelfeld: verbirgt fremde Zellen darin, bis eine eigene Zelle nah genug ist. */
+export interface FogZone { x: number; y: number; r: number; }
+
 /** Säurezone: runder Fleck, der Energie in durchquerenden Tentakeln zersetzt. */
 export interface AcidZone { x: number; y: number; r: number; }
 
@@ -185,6 +188,8 @@ export interface GameState {
   acid: readonly AcidZone[];
   /** Membranen des Levels (fest). */
   membranes: readonly Membrane[];
+  /** Nebelfelder des Levels (nur Darstellung für den Spieler). */
+  fog: readonly FogZone[];
 }
 
 /**
@@ -195,7 +200,11 @@ export interface GameState {
 export type LevelGoal =
   | { type: 'conquer' }
   | { type: 'hold'; cells: number[]; seconds: number }
-  | { type: 'survive'; seconds: number };
+  | { type: 'survive'; seconds: number }
+  /** Eigenen Zellkern schützen: Fällt er, ist das Match verloren (Sieg wie bei „erobern“). */
+  | { type: 'protect' }
+  /** Gegnerischen Zellkern zerstören: Seine Eroberung gewinnt sofort. */
+  | { type: 'destroy' };
 
 /**
  * Sterne: ★ Ziel erreicht · ★★ Zielzeit (`time`) bzw. bei Überleben mindestens `endCells` eigene
@@ -237,6 +246,8 @@ export interface LevelDef {
   acid?: AcidZone[];
   /** Membranen (Standard: keine). */
   membranes?: Membrane[];
+  /** Nebelfelder (Standard: keine). */
+  fog?: FogZone[];
 }
 
 export type ConnectError =

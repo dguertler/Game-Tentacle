@@ -40,7 +40,7 @@ test.afterEach(() => {
   expect(errors, 'Konsolenfehler').toEqual([]);
 });
 
-test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt 4 Kapitel mit 32 Leveln', async ({ page }) => {
+test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt 5 Kapitel mit 40 Leveln', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Tendril' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run: schaffe zuerst Level 1' })).toBeDisabled();
@@ -48,7 +48,7 @@ test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt 4 Kapitel mit 
   await expect(page.getByRole('heading', { name: 'Levelauswahl' })).toBeVisible();
   await expect(page.locator('.chapter-head').first()).toContainText('Grundlagen');
   await expect(page.locator('.chapter-stars').first()).toHaveText('★ 0/24');
-  await expect(page.locator('.level-card')).toHaveCount(32);
+  await expect(page.locator('.level-card')).toHaveCount(40);
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt/ })).toBeEnabled();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: /Level 8: Mutterzelle, Boss/ })).toBeDisabled();
@@ -440,4 +440,14 @@ test('Kapitel 4: Membran lässt nur in Pfeilrichtung durch und erklärt warum', 
   await drag(page, await toScreen(page, 500, 1380), await toScreen(page, 750, 550));
   await expect(page.locator('#tutorial .hint-text')).toHaveText('Die Membran lässt nur in Pfeilrichtung durch.');
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.tentacles.length)).toBe(0);
+});
+
+test('Kapitel 5: Zellkern-Ziel im HUD, Nebelfelder im Nebel-Level', async ({ page }) => {
+  type T = { tendril: { state: { cells: { owner: string; kind: string; energy: number }[]; fog: unknown[] }; startLevel(i: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(33));
+  await expect(page.locator('#hud-goal')).toContainText('🛡 Zellkern');
+  expect(await page.evaluate(() => (window as unknown as T).tendril.state.cells[0]!.kind)).toBe('nucleus');
+  // Nebel-Level davor hat Nebelfelder.
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(32));
+  expect(await page.evaluate(() => (window as unknown as T).tendril.state.fog.length)).toBe(1);
 });

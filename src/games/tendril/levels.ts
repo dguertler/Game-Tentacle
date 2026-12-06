@@ -36,6 +36,11 @@ const ly = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'n
 const mem = (x1: number, y1: number, x2: number, y2: number, dir: 'up' | 'down') => ({
   x1, y1, x2, y2, nx: 0, ny: dir === 'up' ? -1 : 1,
 });
+/** Zellkerne: des Spielers bzw. des Gegners. */
+const pn = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'player', energy, kind: 'nucleus' });
+const en = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'enemy', energy, kind: 'nucleus' });
+/** Nebelfeld um (x, y) mit Radius r. */
+const fog = (x: number, y: number, r: number) => ({ x, y, r });
 /** Säurefleck um (x, y) mit Radius r. */
 const acid = (x: number, y: number, r: number) => ({ x, y, r });
 /** Zellwand von (x1, y1) nach (x2, y2). */
@@ -709,7 +714,184 @@ const CHAPTER_4: readonly LevelDef[] = [
   },
 ];
 
-export const LEVELS: readonly LevelDef[] = [...CHAPTER_1, ...CHAPTER_2, ...CHAPTER_3, ...CHAPTER_4];
+const CHAPTER_5: readonly LevelDef[] = [
+  {
+    id: 33,
+    name: 'Nebelbank',
+    hint: 'Neu: Nebel. Was darin liegt, siehst du erst, wenn eine deiner Zellen nah genug ist.',
+    difficulty: 'easy',
+    stars: { time: 110, maxLost: 0 },
+    fog: [fog(500, 400, 330)],
+    cells: [
+      p(500, 1350, 45),
+      e(500, 250, 25),
+      n(500, 1080, 12),
+      n(220, 1000, 12),
+      n(780, 1000, 12),
+      n(170, 720, 14),
+      n(830, 720, 14),
+      n(250, 450, 10),
+      n(750, 450, 10),
+      n(500, 560, 16),
+    ],
+  },
+  {
+    id: 34,
+    name: 'Herzstück',
+    hint: 'Neu: Zellkern. Er ist dein Herz – fällt er, ist das Match verloren. Schütze ihn.',
+    difficulty: 'easy',
+    goal: { type: 'protect' },
+    stars: { time: 120, maxLost: 0 },
+    cells: [
+      pn(500, 1350, 45),
+      p(250, 1250, 20),
+      e(500, 250, 25),
+      n(500, 1080, 12),
+      n(220, 1000, 12),
+      n(780, 1000, 12),
+      n(170, 720, 14),
+      n(830, 720, 14),
+      n(250, 450, 10),
+      n(750, 450, 10),
+      n(500, 560, 16),
+    ],
+  },
+  {
+    id: 35,
+    name: 'Im Trüben',
+    hint: 'Zwei Nebelfelder an den Flanken. Taste dich heran, bevor du angreifst.',
+    difficulty: 'medium',
+    stars: { time: 160, maxLost: 1 },
+    fog: [fog(220, 560, 220), fog(780, 560, 220)],
+    cells: [
+      p(500, 1380, 50),
+      e(500, 220, 28),
+      e(200, 500, 8),
+      n(800, 500, 14),
+      n(500, 900, 18),
+      n(250, 1100, 12),
+      n(750, 1100, 12),
+      n(500, 520, 14),
+      n(150, 850, 10),
+      n(850, 850, 10),
+    ],
+  },
+  {
+    id: 36,
+    name: 'Kernjagd',
+    hint: 'Irgendwo im Nebel liegt der gegnerische Zellkern. Erobere ihn, und du hast gewonnen.',
+    difficulty: 'medium',
+    goal: { type: 'destroy' },
+    stars: { time: 160, maxLost: 1 },
+    fog: [fog(500, 280, 260)],
+    cells: [
+      p(500, 1380, 55),
+      p(300, 1260, 20),
+      en(500, 200, 20),
+      e(250, 350, 35),
+      e(750, 350, 35),
+      n(500, 1050, 14),
+      n(200, 900, 12),
+      n(800, 900, 12),
+      n(500, 700, 18),
+      n(220, 620, 12),
+      n(780, 620, 12),
+    ],
+  },
+  {
+    id: 37,
+    name: 'Schutzwall',
+    hint: 'Eine Wand deckt deinen Zellkern von vorn. Halte die Flanken, dann geh zum Angriff über.',
+    difficulty: 'medium',
+    goal: { type: 'protect' },
+    stars: { time: 160, maxLost: 1 },
+    walls: [wall(380, 1080, 620, 1080)],
+    cells: [
+      pn(500, 1380, 40),
+      p(260, 1250, 30),
+      p(740, 1250, 30),
+      e(500, 250, 78),
+      n(500, 900, 16),
+      n(200, 950, 12),
+      n(800, 950, 12),
+      n(250, 600, 14),
+      n(750, 600, 14),
+      n(500, 560, 16),
+    ],
+  },
+  {
+    id: 38,
+    name: 'Blindflug',
+    hint: 'Halte die Zelle im Nebel. Woher der Gegner kommt, siehst du erst spät.',
+    difficulty: 'medium',
+    goal: { type: 'hold', cells: [1], seconds: 30 },
+    stars: { time: 120, maxLost: 1 },
+    fog: [fog(500, 700, 250)],
+    cells: [
+      p(500, 1380, 55),
+      n(500, 760, 18),
+      n(250, 1000, 12),
+      n(750, 1000, 12),
+      n(500, 1100, 12),
+      e(500, 220, 60),
+      n(200, 600, 14),
+      n(800, 600, 14),
+      n(300, 380, 12),
+      n(700, 380, 12),
+    ],
+  },
+  {
+    id: 39,
+    name: 'Zwei Herzen',
+    hint: 'Beide Seiten haben einen Zellkern. Wer seinen zuerst verliert, verliert alles.',
+    difficulty: 'hard',
+    goal: { type: 'destroy' },
+    stars: { time: 180, maxLost: 1 },
+    fog: [fog(500, 330, 280)],
+    cells: [
+      pn(500, 1380, 60),
+      p(280, 1280, 25),
+      p(720, 1280, 25),
+      en(500, 200, 40),
+      e(260, 330, 30),
+      e(740, 330, 30),
+      n(500, 1080, 14),
+      n(220, 900, 12),
+      n(780, 900, 12),
+      n(500, 750, 20),
+      n(200, 620, 12),
+      n(800, 620, 12),
+    ],
+  },
+  {
+    id: 40,
+    name: 'Urkern',
+    hint: 'Finale: Der Urkern liegt im Nebel hinter Wänden und Säure. Erobere ihn – alles, was du gelernt hast, zählt.',
+    difficulty: 'hard',
+    boss: true,
+    goal: { type: 'destroy' },
+    stars: { time: 240, maxLost: 2 },
+    fog: [fog(500, 300, 300)],
+    acid: [acid(500, 620, 100)],
+    walls: [wall(150, 520, 330, 520), wall(670, 520, 850, 520)],
+    cells: [
+      p(500, 1400, 65),
+      p(280, 1300, 40),
+      p(720, 1300, 40),
+      en(500, 200, 88),
+      e(260, 330, 60),
+      e(740, 330, 60),
+      n(500, 1100, 14),
+      n(250, 950, 14),
+      n(750, 950, 14),
+      n(500, 850, 18),
+      n(150, 700, 14),
+      n(850, 700, 14),
+    ],
+  },
+];
+
+export const LEVELS: readonly LevelDef[] = [...CHAPTER_1, ...CHAPTER_2, ...CHAPTER_3, ...CHAPTER_4, ...CHAPTER_5];
 
 export const CHAPTERS: readonly Chapter[] = [
   {
@@ -735,6 +917,12 @@ export const CHAPTERS: readonly Chapter[] = [
     name: 'Membran & Lysosom',
     theme: 'Membranen lassen nur in eine Richtung durch, Lysosomen platzen bei der Übernahme.',
     levels: CHAPTER_4,
+  },
+  {
+    id: 5,
+    name: 'Nebel & Zellkern',
+    theme: 'Nebel verbirgt den Gegner, der Zellkern entscheidet das Match.',
+    levels: CHAPTER_5,
   },
 ];
 

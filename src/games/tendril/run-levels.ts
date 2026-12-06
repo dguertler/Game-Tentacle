@@ -6,13 +6,14 @@
  */
 import { createRng, randInt, type Rng } from '../../core-framework/util/random';
 import { pointSegmentDistance, segmentDistance } from './geometry';
-import type { AcidZone, CellDef, CellKind, Difficulty, LevelDef, Membrane, Wall } from './types';
+import type { AcidZone, CellDef, CellKind, Difficulty, FogZone, LevelDef, Membrane, Wall } from './types';
 
 /** Kampagnen-Elemente, die schon eingeführt sind und deshalb auf Run-Karten erscheinen dürfen. */
 export interface RunFeatures {
   walls?: boolean;
   acid?: boolean;
   membranes?: boolean;
+  fog?: boolean;
 }
 
 export type StageKind = 'normal' | 'boss' | 'power';
@@ -94,6 +95,7 @@ export function generateRunLevel(
     ...(walls.length > 0 ? { walls } : {}),
     ...(acid.length > 0 ? { acid } : {}),
     ...(membranes.length > 0 ? { membranes } : {}),
+    ...(features.fog ? { fog: placeFog(createRng((seed ^ Math.imul(stage + 1, 0x2c1b3c6d) ^ 0xf06) >>> 0)) } : {}),
   };
 }
 
@@ -152,6 +154,16 @@ function placeMembranes(cells: readonly CellDef[], walls: readonly Wall[], rng: 
     if (clear && connected(cells, [...walls, ...pair])) return pair;
   }
   return [];
+}
+
+/**
+ * Gespiegeltes Nebelpaar über dem Mittelfeld. Nebel betrifft nur die Sicht des Spielers:
+ * Der obere Fleck verbirgt Gegnerzellen, der untere hält das Bild symmetrisch.
+ */
+function placeFog(rng: Rng): FogZone[] {
+  const r = randInt(rng, 170, 240);
+  const zone: FogZone = { x: randInt(rng, 200, W - 200), y: randInt(rng, 380, 620), r };
+  return [zone, { x: W - zone.x, y: H - zone.y, r }];
 }
 
 /** Abstand einer Säurezone (Rand) zu jeder Zelle und Wand. */

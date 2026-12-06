@@ -1,7 +1,7 @@
 import { curvePoint, tentacleCurve, type Curve, type Vec } from '../geometry';
 import { RULES, cellRadius } from '../rules';
 import type { Cell, Faction, GameEvent, GameState, Tentacle } from '../types';
-import { capacityOf, getTentacle } from '../engine';
+import { capacityOf, getTentacle, isHidden } from '../engine';
 import { forEachTrailPoint, TRAIL_LIFETIME, type CutGesture, type InputController } from '../input/controller';
 import { COLORS } from './background';
 import { ParticleSystem } from '../../../core-framework/render/particles';
@@ -250,8 +250,12 @@ export class Renderer {
     for (const t of state.tentacles) if (t.state !== 'retracting') this.drawTentacle(ctx, state, t, time);
     this.drawClashFronts(ctx, state, time);
     this.drawBursts(ctx, state);
+    this.drawFog(ctx, state, time);
     this.drawPreview(ctx, state, input, time);
-    for (const c of state.cells) this.drawCell(ctx, state, c, time, input);
+    for (const c of state.cells) {
+      if (isHidden(state, c)) this.drawHiddenCell(ctx, c, time);
+      else this.drawCell(ctx, state, c, time, input);
+    }
     this.drawBolts(ctx);
     this.particles.draw(ctx);
     this.drawTrails(ctx, input, realTime);
@@ -299,6 +303,11 @@ export class Renderer {
   }
 
   private drawTentacle(ctx: CanvasRenderingContext2D, state: GameState, t: Tentacle, time: number): void {
+    // Nebel: Fremde Tentakel aus verborgenen Zellen bleiben unsichtbar.
+    if (t.owner !== 'player' && state.fog.length > 0) {
+      const src = state.cells[t.from];
+      if (src && isHidden(state, src)) return;
+    }
     const extent = this.extentOf(t);
     if (extent <= 0 || t.length <= 0) return;
     const c = this.setCurve(state, t);
@@ -471,6 +480,51 @@ export class Renderer {
   }
 
   /** Zellwände: dicker, abgerundeter Balken mit Faser-Strichen (Zellulose). */
+  /** Nebelfelder: weiche, langsam treibende graue Schwaden über Tentakeln, unter den Zellen. */
+  private drawFog(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
+    if (state.fog.length === 0) return;
+    ctx.save();
+    for (let i = 0; i < state.fog.length; i++) {
+      const z = state.fog[i]!;
+      for (let k = 0; k < 5; k++) {
+        const a = k * 1.26 + i;
+        const drift = time * 0.15 + k;
+        const x = z.x + Math.cos(a + Math.sin(drift) * 0.3) * z.r * 0.35;
+        const y = z.y + Math.sin(a + Math.cos(drift) * 0.3) * z.r * 0.35;
+        const rr = z.r * (0.7 + (k % 2) * 0.12);
+        const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
+        g.addColorStop(0, 'rgba(148, 163, 184, 0.42)');
+        g.addColorStop(0.7, 'rgba(148, 163, 184, 0.26)');
+        g.addColorStop(1, 'rgba(148, 163, 184, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(x, y, rr, 0, TWO_PI);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Verborgene Zelle im Nebel: nur ein gestrichelter Umriss mit Fragezeichen. */
+  private drawHiddenCell(ctx: CanvasRenderingContext2D, c: Cell, time: number): void {
+    const r = 34;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(71, 85, 105, 0.7)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 7]);
+    ctx.lineDashOffset = -time * 6;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, 0, TWO_PI);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(71, 85, 105, 0.85)';
+    ctx.font = '700 30px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', c.x, c.y + 1);
+    ctx.restore();
+  }
+
   /** Säurezonen: gelbgrüne, leicht pulsierende Flecken mit aufsteigenden Bläschen. */
   private drawAcid(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
     if (state.acid.length === 0) return;
@@ -581,7 +635,31 @@ export class Renderer {
   }
 
   private drawKind(ctx: CanvasRenderingContext2D, c: Cell, r: number, time: number): void {
-    if (c.kind === 'lysosome') {
+    if (c.kind === 'nucleus') {
+      // Zellkern: doppelte Hülle mit Poren, innen ein Kernkörperchen.
+      ctx.save();
+      ctx.strokeStyle = COLORS.ink;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 3;
+      for (const k of [1.14, 1.27]) {
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r * k, 0, TWO_PI);
+        ctx.stroke();
+      }
+      ctx.fillStyle = COLORS.ink;
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TWO_PI + time * 0.2;
+        ctx.beginPath();
+        ctx.arc(c.x + Math.cos(a) * r * 1.205, c.y + Math.sin(a) * r * 1.205, 3, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.arc(c.x + r * 0.32, c.y + r * 0.3, r * 0.22, 0, TWO_PI);
+      ctx.fill();
+      ctx.restore();
+    } else if (c.kind === 'lysosome') {
       // Lysosom: gestrichelter Warnring außen, innen drei Bläschen.
       ctx.save();
       ctx.strokeStyle = '#f59e0b';

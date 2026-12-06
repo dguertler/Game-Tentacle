@@ -391,6 +391,7 @@ function kindValue(state: GameState, cell: Cell, me: ActiveFaction): number {
     : cell.kind === 'synapse' ? 1.2
     : cell.kind === 'bulwark' ? 1.1
     : cell.kind === 'lysosome' ? lysosomeValue(state, cell, me)
+    : cell.kind === 'nucleus' ? 2
     : 1;
   // Halten-Ziel: Die markierten Zellen sind für beide Seiten besonders wertvoll.
   const goal = state.goal.type === 'hold' && state.goal.cells.includes(cell.id) ? 1.8 : 1;
