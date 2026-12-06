@@ -18,7 +18,13 @@ export function chapterStars(progress: ProgressStore, chapterId: number, include
 export function levelLock(progress: ProgressStore, def: LevelDef): { unlocked: boolean; reason?: string } {
   const i = LEVELS.indexOf(def);
   const previous = LEVELS[i - 1];
-  if (previous && !progress.isCompleted(previous.id)) return { unlocked: false, reason: 'Schaffe zuerst das vorherige Level.' };
+  if (previous && !progress.isCompleted(previous.id)) {
+    const newChapter = chapterOf(previous.id) !== chapterOf(def.id);
+    const reason = newChapter && previous.boss
+      ? `Besiege zuerst den Boss von Kapitel ${chapterOf(previous.id)?.id ?? ''}.`
+      : 'Schaffe zuerst das vorherige Level.';
+    return { unlocked: false, reason };
+  }
   if (def.boss) {
     const chapter = chapterOf(def.id);
     const have = chapter ? chapterStars(progress, chapter.id) : 0;
@@ -67,4 +73,18 @@ export function nextLevel(chapters: readonly ChapterEntry[]): { entry: LevelEntr
   if (fresh) return { ...fresh, replay: false };
   const missing = open.find((x) => x.entry.stars < 3) ?? open[open.length - 1];
   return missing ? { ...missing, replay: true } : null;
+}
+
+/**
+ * Level, die ein neues Element einführen. Ist es geschafft, erscheint das Element auch auf
+ * Run-Karten (immer gespiegelt, damit es fair bleibt).
+ */
+export const INTRO_LEVEL = { walls: 9, mito: 10 } as const;
+
+/** Kampagnen-Elemente für Run-Karten nach dem Stand der Kampagne. */
+export function runFeatures(progress: ProgressStore): { kinds: 'mito'[]; walls: boolean } {
+  return {
+    kinds: progress.isCompleted(INTRO_LEVEL.mito) ? ['mito'] : [],
+    walls: progress.isCompleted(INTRO_LEVEL.walls),
+  };
 }

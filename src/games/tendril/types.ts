@@ -12,10 +12,22 @@ export function isEnemy(owner: Faction): owner is EnemyFaction {
 }
 
 /**
- * Zelltypen: normal; Brutzelle (erzeugt doppelt so viel Energie); Bollwerk (nimmt halben Schaden).
- * Besondere Zelltypen werden mit dem Konto-Level freigeschaltet und erscheinen auf Run-Karten.
+ * Zelltypen: normal; Brutzelle (erzeugt doppelt so viel Energie); Bollwerk (nimmt halben Schaden);
+ * Mitochondrium (regeneriert 2,5× so schnell, darf aber nur eigene Zellen versorgen, nie angreifen).
+ * Besondere Zelltypen werden freigeschaltet und erscheinen dann auch auf Run-Karten.
  */
-export type CellKind = 'normal' | 'nursery' | 'bulwark';
+export type CellKind = 'normal' | 'nursery' | 'bulwark' | 'mito';
+
+/**
+ * Zellwand: ein festes Wandstück von (x1, y1) nach (x2, y2). Keine Verbindung kann hindurch –
+ * man muss über andere Zellen außen herum gehen.
+ */
+export interface Wall {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
 
 export interface Cell {
   readonly id: number;
@@ -148,6 +160,8 @@ export interface GameState {
   holdTime: number;
   /** Vom Gegner eroberte eigene Zellen (für die Sterne). */
   lost: number;
+  /** Zellwände des Levels (fest). */
+  walls: readonly Wall[];
 }
 
 /**
@@ -194,6 +208,8 @@ export interface LevelDef {
   stars?: StarRule;
   /** Boss-Level am Ende eines Kapitels. */
   boss?: boolean;
+  /** Zellwände (Standard: keine). */
+  walls?: Wall[];
 }
 
 export type ConnectError =
@@ -202,6 +218,10 @@ export type ConnectError =
   | 'same-cell'
   | 'not-owner'
   | 'no-capacity'
-  | 'exists';
+  | 'exists'
+  /** Eine Zellwand liegt im Weg. */
+  | 'blocked'
+  /** Mitochondrien versorgen nur eigene Zellen. */
+  | 'supply-only';
 
 export type ConnectResult = { ok: true; tentacleId: number } | { ok: false; reason: ConnectError };

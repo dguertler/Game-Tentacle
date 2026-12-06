@@ -40,7 +40,7 @@ test.afterEach(() => {
   expect(errors, 'Konsolenfehler').toEqual([]);
 });
 
-test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt Kapitel 1 mit 8 Leveln', async ({ page }) => {
+test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt Kapitel 1 und 2 mit 16 Leveln', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Tendril' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run: schaffe zuerst Level 1' })).toBeDisabled();
@@ -48,7 +48,7 @@ test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt Kapitel 1 mit 
   await expect(page.getByRole('heading', { name: 'Levelauswahl' })).toBeVisible();
   await expect(page.locator('.chapter-head').first()).toContainText('Grundlagen');
   await expect(page.locator('.chapter-stars').first()).toHaveText('★ 0/24');
-  await expect(page.locator('.level-card')).toHaveCount(8);
+  await expect(page.locator('.level-card')).toHaveCount(16);
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt/ })).toBeEnabled();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: /Level 8: Mutterzelle, Boss/ })).toBeDisabled();
@@ -406,4 +406,14 @@ test('Übermacht-Balken: ein Segment je Partei, Breite nach Punkten, Feld bleibt
   });
   await expect(bar).toHaveAttribute('aria-label', /Du (9\d|100) %/);
   expect(await hudHeight()).toBe(h);
+});
+
+test('Kapitel 2: Zellwand blockiert die Verbindung und erklärt warum', async ({ page }) => {
+  type T = { tendril: { state: { tentacles: unknown[]; walls: unknown[] }; startLevel(i: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(8));
+  expect(await page.evaluate(() => (window as unknown as T).tendril.state.walls.length)).toBe(1);
+  // Von der Spielerzelle (500,1350) zur Zelle hinter der Wand (500,560).
+  await drag(page, await toScreen(page, 500, 1350), await toScreen(page, 500, 560));
+  await expect(page.locator('#tutorial .hint-text')).toHaveText('Eine Zellwand ist im Weg – geh außen herum.');
+  expect(await page.evaluate(() => (window as unknown as T).tendril.state.tentacles.length)).toBe(0);
 });

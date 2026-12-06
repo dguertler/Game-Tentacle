@@ -3,7 +3,7 @@ import { GameLoop } from '../../core-framework/loop/loop';
 import { AI_PRESETS, AiController } from './ai';
 import { clearEvents, connect, createGame, factionPower, step } from './engine';
 import { LEVELS } from './levels';
-import { ENEMY_FACTIONS, isEnemy, type ActiveFaction, type GameState, type LevelDef, type Modifiers } from './types';
+import { ENEMY_FACTIONS, isEnemy, type ActiveFaction, type ConnectError, type GameState, type LevelDef, type Modifiers } from './types';
 import { InputController } from './input/controller';
 import { bindPointer } from '../../core-framework/input/pointer';
 import { lockMobileGestures, measureSafeAreaBottom } from '../../core-framework/platform/mobile';
@@ -193,6 +193,12 @@ function rewardOffer(placement: Placement, label: string, reward: () => string |
   };
 }
 
+/** Kurze Erklärung, wenn eine Verbindung an einem Spielelement scheitert. */
+const REJECT_TEXT: Partial<Record<ConnectError, string>> = {
+  blocked: 'Eine Zellwand ist im Weg – geh außen herum.',
+  'supply-only': 'Mitochondrien versorgen nur eigene Zellen.',
+};
+
 const renderer = new Renderer();
 applySkin();
 claimVipDaily();
@@ -203,7 +209,11 @@ const input = new InputController(() => state, 'player', {
     sfx.play('connect');
     haptics.pulse('tap');
   },
-  onReject: () => sfx.play('reject'),
+  onReject: (_from, reason) => {
+    sfx.play('reject');
+    const text = REJECT_TEXT[reason];
+    if (text && !tutorial?.active) hintBar.show(text, { seconds: 2.5 });
+  },
   onCut: () => {
     bus.emit('player_action', { kind: 'cut' });
     sfx.play('cut');

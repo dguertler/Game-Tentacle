@@ -5,7 +5,7 @@
  */
 import { isEnemy, type CellKind, type GameEvent, type GameState } from './types';
 
-export type TipId = 'tiers' | 'attacked' | 'overflow' | 'kind-nursery' | 'kind-bulwark';
+export type TipId = 'tiers' | 'attacked' | 'overflow' | 'kind-nursery' | 'kind-bulwark' | 'kind-mito' | 'wall';
 
 export const TIPS: Record<TipId, string> = {
   tiers: 'Ab 40 Energie hält eine Zelle 2 Verbindungen, ab 80 drei. Die Ringe unter der Zelle zeigen freie Plätze.',
@@ -13,6 +13,8 @@ export const TIPS: Record<TipId, string> = {
   overflow: 'Volle Zelle: Überschüssige Energie fließt über ihre Verbindungen weiter. Nutze sie als Versorger.',
   'kind-nursery': 'Brutzelle (mit kreisenden Punkten): Ihre Verbindungen liefern doppelt so viel Energie.',
   'kind-bulwark': 'Bollwerk (doppelter Rand): Nimmt nur halben Schaden – schwer zu erobern, gut zu halten.',
+  'kind-mito': 'Mitochondrium (gefaltete Linie): Lädt sich sehr schnell auf, versorgt aber nur deine eigenen Zellen.',
+  wall: 'Zellwand: Keine Verbindung kommt hindurch. Geh über andere Zellen außen herum.',
 };
 
 /** Strategie-Tipps nach Niederlagen, der Reihe nach. */
@@ -30,11 +32,12 @@ export function lossTip(lossStreak: number): string | null {
   return LOSS_TIPS[(lossStreak - 2) % LOSS_TIPS.length]!;
 }
 
-const KIND_TIP: Partial<Record<CellKind, TipId>> = { nursery: 'kind-nursery', bulwark: 'kind-bulwark' };
+const KIND_TIP: Partial<Record<CellKind, TipId>> = { nursery: 'kind-nursery', bulwark: 'kind-bulwark', mito: 'kind-mito' };
 
 /** Tipps, die zu Beginn eines Matches fällig sind (neue Zelltypen auf der Karte). */
 export function tipsAtStart(state: GameState): TipId[] {
   const out: TipId[] = [];
+  if (state.walls.length > 0) out.push('wall');
   for (const c of state.cells) {
     const id = KIND_TIP[c.kind];
     if (id && !out.includes(id)) out.push(id);

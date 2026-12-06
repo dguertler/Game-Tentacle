@@ -1,4 +1,4 @@
-import { intersectCurve, tentacleCurve, distance, type Curve } from './geometry';
+import { curveNearSegment, intersectCurve, tentacleCurve, distance, type Curve } from './geometry';
 import { RULES, maxTentaclesFor, regenFor, tentacleEnergy } from './rules';
 import { ACTIVE_FACTIONS, isEnemy } from './types';
 import type {
@@ -25,9 +25,12 @@ import type {
 const EPS = 1e-6;
 
 /** Fluss-Faktor je Zelltyp (Brutzelle: doppelt). */
-const KIND_FLOW: Record<CellKind, number> = { normal: 1, nursery: 2, bulwark: 1 };
+const KIND_FLOW: Record<CellKind, number> = { normal: 1, nursery: 2, bulwark: 1, mito: 2.5 };
 /** Schadens-Faktor je Zelltyp (Bollwerk: halb) – gilt auch für neutrale Zellen. */
-const KIND_DAMAGE: Record<CellKind, number> = { normal: 1, nursery: 1, bulwark: 0.5 };
+const KIND_DAMAGE: Record<CellKind, number> = { normal: 1, nursery: 1, bulwark: 0.5, mito: 1 };
+
+/** Halbe Dicke einer Zellwand plus halbe Tentakelbreite (Weltkoordinaten). */
+export const WALL_PAD = 22;
 
 // ---------------------------------------------------------------------------
 // Aufbau & Abfragen
@@ -77,6 +80,7 @@ export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, 
     goal: level.goal ?? { type: 'conquer' },
     holdTime: 0,
     lost: 0,
+    walls: (level.walls ?? []).map((w) => ({ ...w })),
   };
 }
 
@@ -179,8 +183,22 @@ export function canConnect(state: GameState, fromId: number, toId: number): Conn
   const existing = findTentacle(state, fromId, toId, from.owner);
   // Ein gerade einziehender Tentakel darf wieder ausgefahren werden.
   if (existing && existing.state !== 'retracting') return 'exists';
+  if (from.kind === 'mito' && to.owner !== from.owner) return 'supply-only';
+  if (wallBetween(state, fromId, toId)) return 'blocked';
   if (!existing && freeSlots(state, from) <= 0) return 'no-capacity';
   return null;
+}
+
+const wallCurve: Curve = { x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0 };
+
+/** Liegt eine Zellwand auf dem Weg einer Verbindung zwischen den beiden Zellen? */
+export function wallBetween(state: GameState, fromId: number, toId: number): boolean {
+  if (state.walls.length === 0) return false;
+  const a = state.cells[fromId];
+  const b = state.cells[toId];
+  if (!a || !b) return false;
+  const c = tentacleCurve(fromId, a.x, a.y, toId, b.x, b.y, RULES.tentacleBend, wallCurve);
+  return state.walls.some((w) => curveNearSegment(c, w.x1, w.y1, w.x2, w.y2, WALL_PAD));
 }
 
 /** Startet einen Tentakel. Der Besitzer ist der aktuelle Besitzer der Startzelle. */
@@ -346,10 +364,23 @@ export function step(state: GameState, dt: number): void {
   moveBursts(state, dt);
   retractTentacles(state, dt);
   enforceCapacity(state);
+  enforceSupplyOnly(state);
   clampEnergy(state);
   removeDeadTentacles(state);
   checkGameOver(state);
   if (state.status === 'playing') checkGoal(state, dt);
+}
+
+/**
+ * Mitochondrien versorgen nur: Gehört das Ziel nicht mehr dem Besitzer (erobert), zieht sich
+ * die Verbindung zurück, statt zum Angriff zu werden.
+ */
+function enforceSupplyOnly(state: GameState): void {
+  for (const t of state.tentacles) {
+    if (t.state === 'retracting') continue;
+    const from = state.cells[t.from];
+    if (from?.kind === 'mito' && state.cells[t.to]?.owner !== t.owner) retract(state, t.id, 'captured');
+  }
 }
 
 /**

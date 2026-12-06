@@ -224,6 +224,7 @@ export class Renderer {
     ctx.lineJoin = 'round';
 
     // Einziehende zuerst (blass), dann aktive Tentakel, darüber Bursts und Zellen.
+    this.drawWalls(ctx, state);
     for (const t of state.tentacles) if (t.state === 'retracting') this.drawTentacle(ctx, state, t, time);
     for (const t of state.tentacles) if (t.state !== 'retracting') this.drawTentacle(ctx, state, t, time);
     this.drawClashFronts(ctx, state, time);
@@ -448,8 +449,62 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** Zellwände: dicker, abgerundeter Balken mit Faser-Strichen (Zellulose). */
+  private drawWalls(ctx: CanvasRenderingContext2D, state: GameState): void {
+    if (state.walls.length === 0) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const w of state.walls) {
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 30;
+      ctx.beginPath();
+      ctx.moveTo(w.x1, w.y1);
+      ctx.lineTo(w.x2, w.y2);
+      ctx.stroke();
+      ctx.strokeStyle = '#cbd5e1';
+      ctx.lineWidth = 20;
+      ctx.stroke();
+      // Fasern: kurze schräge Striche entlang der Wand.
+      const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+      const ux = (w.x2 - w.x1) / len;
+      const uy = (w.y2 - w.y1) / len;
+      ctx.strokeStyle = '#94a3b8';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let d = 14; d < len - 8; d += 22) {
+        const x = w.x1 + ux * d;
+        const y = w.y1 + uy * d;
+        ctx.moveTo(x - ux * 5 - uy * 7, y - uy * 5 + ux * 7);
+        ctx.lineTo(x + ux * 5 + uy * 7, y + uy * 5 - ux * 7);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawKind(ctx: CanvasRenderingContext2D, c: Cell, r: number, time: number): void {
-    if (c.kind === 'nursery') {
+    if (c.kind === 'mito') {
+      // Mitochondrium: ovale Innenhülle mit gefalteter Innenlinie (Cristae).
+      ctx.save();
+      ctx.strokeStyle = '#ffffff';
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = Math.max(3, r * 0.08);
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, r * 0.8, r * 0.52, 0, 0, TWO_PI);
+      ctx.stroke();
+      ctx.beginPath();
+      const folds = 5;
+      for (let i = 0; i <= folds * 8; i++) {
+        const k = i / (folds * 8);
+        const x = c.x - r * 0.64 + k * r * 1.28;
+        const y = c.y + Math.sin(k * folds * TWO_PI + time * 1.5) * r * 0.3 * Math.sin(k * Math.PI);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    } else if (c.kind === 'nursery') {
       ctx.fillStyle = '#ffffff';
       ctx.globalAlpha = 0.8;
       for (let i = 0; i < 6; i++) {

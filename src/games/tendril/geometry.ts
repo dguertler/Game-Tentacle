@@ -117,3 +117,44 @@ export function intersectCurve(
   }
   return -1;
 }
+
+/** Kürzester Abstand zwischen den Strecken p1→p2 und p3→p4. */
+export function segmentDistance(
+  p1x: number,
+  p1y: number,
+  p2x: number,
+  p2y: number,
+  p3x: number,
+  p3y: number,
+  p4x: number,
+  p4y: number,
+): number {
+  if (segmentIntersection(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y) >= 0) return 0;
+  return Math.min(
+    pointSegmentDistance(p1x, p1y, p3x, p3y, p4x, p4y),
+    pointSegmentDistance(p2x, p2y, p3x, p3y, p4x, p4y),
+    pointSegmentDistance(p3x, p3y, p1x, p1y, p2x, p2y),
+    pointSegmentDistance(p4x, p4y, p1x, p1y, p2x, p2y),
+  );
+}
+
+/** Abstand des Punkts p zur Strecke a→b. */
+export function pointSegmentDistance(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 > 0 ? Math.min(1, Math.max(0, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+}
+
+/** Kommt die Kurve der Strecke a→b näher als `pad`? (Polylinien-Näherung wie beim Schneiden.) */
+export function curveNearSegment(c: Curve, ax: number, ay: number, bx: number, by: number, pad: number): boolean {
+  curvePoint(c, 0, tmpA);
+  for (let i = 1; i <= CUT_SAMPLES; i++) {
+    curvePoint(c, i / CUT_SAMPLES, tmpB);
+    if (segmentDistance(tmpA.x, tmpA.y, tmpB.x, tmpB.y, ax, ay, bx, by) < pad) return true;
+    tmpA.x = tmpB.x;
+    tmpA.y = tmpB.y;
+  }
+  return false;
+}

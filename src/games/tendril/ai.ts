@@ -381,7 +381,7 @@ function toughness(cell: Cell): number {
 
 /** Besondere Zellen sind wertvollere Ziele. */
 function kindValue(state: GameState, cell: Cell): number {
-  const kind = cell.kind === 'nursery' ? 1.35 : cell.kind === 'bulwark' ? 1.1 : 1;
+  const kind = cell.kind === 'nursery' ? 1.35 : cell.kind === 'mito' ? 1.4 : cell.kind === 'bulwark' ? 1.1 : 1;
   // Halten-Ziel: Die markierten Zellen sind für beide Seiten besonders wertvoll.
   const goal = state.goal.type === 'hold' && state.goal.cells.includes(cell.id) ? 1.8 : 1;
   return kind * goal;

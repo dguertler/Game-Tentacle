@@ -5,7 +5,13 @@
  * Gleicher Seed → gleiche Karte.
  */
 import { createRng, randInt, type Rng } from '../../core-framework/util/random';
-import type { CellDef, CellKind, Difficulty, LevelDef } from './types';
+import { pointSegmentDistance, segmentDistance } from './geometry';
+import type { CellDef, CellKind, Difficulty, LevelDef, Wall } from './types';
+
+/** Kampagnen-Elemente, die schon eingeführt sind und deshalb auf Run-Karten erscheinen dürfen. */
+export interface RunFeatures {
+  walls?: boolean;
+}
 
 export type StageKind = 'normal' | 'boss' | 'power';
 
@@ -60,20 +66,53 @@ const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
  * Karte für Stufe `stage` (0-basiert) eines Runs mit `seed`. `kinds`: freigeschaltete
  * besondere Zelltypen; je Typ wird ein neutrales Paar (Zelle + Spiegelbild) umgewandelt.
  */
-export function generateRunLevel(seed: number, stage: number, kinds: readonly Exclude<CellKind, 'normal'>[] = []): LevelDef {
+export function generateRunLevel(
+  seed: number,
+  stage: number,
+  kinds: readonly Exclude<CellKind, 'normal'>[] = [],
+  features: RunFeatures = {},
+): LevelDef {
   const profile = STAGE_PROFILES[Math.min(stage, STAGE_PROFILES.length - 1)]!;
   const rng = createRng((seed ^ Math.imul(stage + 1, 0x9e3779b1)) >>> 0);
   // Selten findet der Zufall keine zusammenhängende Karte: dann neu würfeln.
   let cells = layout(rng, profile);
   for (let attempt = 0; attempt < 60 && !connected(cells); attempt++) cells = layout(rng, profile);
   if (kinds.length > 0) assignKinds(cells, kinds, createRng((seed ^ Math.imul(stage + 1, 0x85ebca6b) ^ 0xc311) >>> 0));
+  const walls = features.walls ? placeWalls(cells, createRng((seed ^ Math.imul(stage + 1, 0x27d4eb2f) ^ 0x5a11) >>> 0)) : [];
   return {
     id: 100 + stage,
     name: `Stufe ${stage + 1} · ${STAGE_LABEL[profile.kind]}`,
     hint: '',
     difficulty: profile.difficulty,
     cells,
+    ...(walls.length > 0 ? { walls } : {}),
   };
+}
+
+/** Abstand einer Wand zu jeder Zelle (Mittelpunkt) – Platz für die Zelle selbst und ihren Rand. */
+const WALL_CLEARANCE = 110;
+/** Wie nah eine Verbindung einer Wand kommen darf (wie in der Engine). */
+const WALL_PAD = 22;
+
+/**
+ * Ein gespiegeltes Wandpaar, das keine Zelle berührt und die Karte zusammenhängend lässt.
+ * Findet der Zufall keins, bleibt die Karte ohne Wände (gleicher Seed → gleiches Ergebnis).
+ */
+function placeWalls(cells: readonly CellDef[], rng: Rng): Wall[] {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const len = randInt(rng, 200, 320);
+    const angle = (randInt(rng, -35, 35) * Math.PI) / 180;
+    const cx = randInt(rng, 160, W - 160);
+    const cy = randInt(rng, 900, 1150);
+    const dx = (Math.cos(angle) * len) / 2;
+    const dy = (Math.sin(angle) * len) / 2;
+    const wall: Wall = { x1: Math.round(cx - dx), y1: Math.round(cy - dy), x2: Math.round(cx + dx), y2: Math.round(cy + dy) };
+    const twin: Wall = { x1: W - wall.x1, y1: H - wall.y1, x2: W - wall.x2, y2: H - wall.y2 };
+    const walls = [wall, twin];
+    const clear = cells.every((c) => walls.every((w) => pointSegmentDistance(c.x, c.y, w.x1, w.y1, w.x2, w.y2) >= WALL_CLEARANCE));
+    if (clear && connected(cells, walls)) return walls;
+  }
+  return [];
 }
 
 function layout(rng: Rng, profile: StageProfile): CellDef[] {
@@ -165,15 +204,17 @@ function assignKinds(cells: CellDef[], kinds: readonly Exclude<CellKind, 'normal
   }
 }
 
-/** Sind alle Zellen über Strecken bis MAX_LINK miteinander verbunden? */
-function connected(cells: readonly CellDef[]): boolean {
+/** Sind alle Zellen über Strecken bis MAX_LINK miteinander verbunden (ohne durch Wände zu gehen)? */
+function connected(cells: readonly CellDef[], walls: readonly Wall[] = []): boolean {
+  const open = (a: CellDef, b: CellDef): boolean =>
+    dist(a, b) <= MAX_LINK && walls.every((w) => segmentDistance(a.x, a.y, b.x, b.y, w.x1, w.y1, w.x2, w.y2) >= WALL_PAD);
   if (cells.length === 0) return false;
   const seen = new Set([0]);
   const queue = [0];
   while (queue.length > 0) {
     const a = cells[queue.pop()!]!;
     cells.forEach((c, j) => {
-      if (!seen.has(j) && dist(a, c) <= MAX_LINK) {
+      if (!seen.has(j) && open(a, c)) {
         seen.add(j);
         queue.push(j);
       }

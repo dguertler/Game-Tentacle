@@ -22,8 +22,14 @@ const e = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'en
 /** Zweiter Gegner (eigene Farbe und KI, bekämpft auch den ersten). */
 const e2 = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'enemy2', energy });
 const n = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'neutral', energy });
+/** Mitochondrien: neutral, des Spielers bzw. des Gegners. */
+const m = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'neutral', energy, kind: 'mito' });
+const pm = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'player', energy, kind: 'mito' });
+const em = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'enemy', energy, kind: 'mito' });
+/** Zellwand von (x1, y1) nach (x2, y2). */
+const wall = (x1: number, y1: number, x2: number, y2: number) => ({ x1, y1, x2, y2 });
 
-export const LEVELS: readonly LevelDef[] = [
+const CHAPTER_1: readonly LevelDef[] = [
   {
     id: 1,
     name: 'Erster Kontakt',
@@ -188,12 +194,193 @@ export const LEVELS: readonly LevelDef[] = [
   },
 ];
 
+/*
+ * Kapitel 2: Zellwände & Mitochondrien. Erst jedes Element gefahrlos einführen (9, 10),
+ * dann vertiefen (11, 12), mit Bekanntem kombinieren (13–15) und im Boss (16) alles zusammen.
+ */
+const CHAPTER_2: readonly LevelDef[] = [
+  {
+    id: 9,
+    name: 'Die Wand',
+    hint: 'Neu: Zellwände. Keine Verbindung kommt hindurch – geh außen herum.',
+    difficulty: 'easy',
+    stars: { time: 110, maxLost: 0 },
+    walls: [wall(300, 800, 700, 800)],
+    cells: [
+      p(500, 1350, 45),
+      e(500, 250, 25),
+      n(500, 1080, 10),
+      n(220, 1000, 12),
+      n(780, 1000, 12),
+      n(150, 760, 14),
+      n(850, 760, 14),
+      n(220, 540, 10),
+      n(780, 540, 10),
+      n(500, 560, 16),
+    ],
+  },
+  {
+    id: 10,
+    name: 'Kraftwerk',
+    hint: 'Neu: Mitochondrien. Erobere eins – es lädt sich rasend schnell auf und versorgt deine Zellen.',
+    difficulty: 'easy',
+    stars: { time: 110, maxLost: 0 },
+    cells: [
+      p(500, 1350, 40),
+      e(500, 250, 30),
+      m(500, 1050, 12),
+      m(500, 550, 12),
+      n(250, 1150, 10),
+      n(750, 1150, 10),
+      n(220, 800, 14),
+      n(780, 800, 14),
+      n(250, 450, 10),
+      n(750, 450, 10),
+    ],
+  },
+  {
+    id: 11,
+    name: 'Labyrinth',
+    hint: 'Zwei Wände, ein Zickzack-Weg. Wer die Mitte zuerst erreicht, hat den kürzeren Weg.',
+    difficulty: 'medium',
+    stars: { time: 150, maxLost: 1 },
+    walls: [wall(80, 1020, 620, 1020), wall(380, 580, 920, 580)],
+    cells: [
+      p(820, 1360, 50),
+      e(180, 240, 40),
+      n(400, 1250, 12),
+      n(860, 1120, 14),
+      n(820, 820, 16),
+      n(500, 800, 22),
+      n(180, 800, 16),
+      n(150, 450, 14),
+      n(600, 400, 12),
+    ],
+  },
+  {
+    id: 12,
+    name: 'Zwei Kammern',
+    hint: 'Eine Wand teilt das Feld. Jedes Mitochondrium versorgt nur seine Kammer.',
+    difficulty: 'medium',
+    stars: { time: 160, maxLost: 1 },
+    walls: [wall(500, 450, 500, 1150)],
+    cells: [
+      p(250, 1380, 50),
+      e(750, 220, 33),
+      m(220, 900, 12),
+      m(780, 700, 18),
+      n(500, 1350, 14),
+      n(500, 260, 14),
+      n(250, 620, 14),
+      n(750, 1000, 14),
+      n(800, 1350, 12),
+      n(200, 250, 12),
+    ],
+  },
+  {
+    id: 13,
+    name: 'Festung',
+    hint: 'Der Gegner verschanzt sich hinter Mauern. Hol dir die Mitochondrien an den Flanken, dann stürme das Tor.',
+    difficulty: 'medium',
+    stars: { time: 170, maxLost: 1 },
+    walls: [wall(300, 180, 300, 520), wall(700, 180, 700, 520), wall(300, 520, 390, 520), wall(610, 520, 700, 520)],
+    cells: [
+      p(500, 1380, 55),
+      e(500, 400, 35),
+      e(500, 200, 15),
+      n(500, 1100, 16),
+      n(250, 1000, 14),
+      n(750, 1000, 14),
+      n(500, 780, 24),
+      m(150, 650, 14),
+      m(850, 650, 14),
+      n(150, 300, 12),
+      n(850, 300, 12),
+    ],
+  },
+  {
+    id: 14,
+    name: 'Brückenwache',
+    hint: 'Halte die beiden Zellen vor den Lücken in der Wand – der Gegner drängt hindurch.',
+    difficulty: 'medium',
+    goal: { type: 'hold', cells: [1, 2], seconds: 40 },
+    stars: { time: 120, maxLost: 1 },
+    walls: [wall(80, 800, 300, 800), wall(420, 800, 580, 800), wall(700, 800, 920, 800)],
+    cells: [
+      p(500, 1380, 57),
+      n(360, 1020, 20),
+      n(640, 1020, 20),
+      n(500, 1170, 14),
+      n(200, 1150, 12),
+      n(800, 1150, 12),
+      e(500, 420, 74),
+      n(360, 580, 16),
+      n(640, 580, 16),
+      n(200, 400, 12),
+      n(800, 400, 12),
+    ],
+  },
+  {
+    id: 15,
+    name: 'Engpass',
+    hint: 'Zwei Gegner, ein Trichter. Überlebe – dein Mitochondrium liefert den Nachschub.',
+    difficulty: 'hard',
+    goal: { type: 'survive', seconds: 100 },
+    stars: { endCells: 3, maxLost: 1 },
+    walls: [wall(100, 900, 400, 820), wall(600, 820, 900, 900)],
+    cells: [
+      p(500, 1350, 25),
+      pm(280, 1260, 5),
+      n(720, 1220, 14),
+      n(500, 1060, 18),
+      n(220, 1080, 12),
+      n(820, 1040, 12),
+      e(250, 450, 100),
+      e2(750, 450, 100),
+      n(500, 600, 20),
+      n(200, 650, 14),
+      n(800, 650, 14),
+    ],
+  },
+  {
+    id: 16,
+    name: 'Kraftwerk-Kern',
+    hint: 'Boss: Zwei Mitochondrien speisen die Mutterzelle hinter ihrer Wand. Kappe zuerst den Nachschub.',
+    difficulty: 'hard',
+    boss: true,
+    stars: { time: 220, maxLost: 2 },
+    walls: [wall(330, 560, 670, 560)],
+    cells: [
+      p(500, 1400, 80),
+      p(280, 1300, 55),
+      p(720, 1300, 55),
+      e(500, 250, 60),
+      em(250, 330, 15),
+      em(750, 330, 15),
+      m(500, 1120, 14),
+      n(250, 1000, 14),
+      n(750, 1000, 14),
+      n(500, 850, 24),
+      n(150, 650, 14),
+      n(850, 650, 14),
+    ],
+  },
+];
+
+export const LEVELS: readonly LevelDef[] = [...CHAPTER_1, ...CHAPTER_2];
+
 export const CHAPTERS: readonly Chapter[] = [
   {
     id: 1,
     name: 'Grundlagen',
     theme: 'Verbinden, erobern, schneiden – und die ersten Sonderziele.',
-    levels: LEVELS,
+    levels: CHAPTER_1,
+  },
+  {
+    id: 2,
+    name: 'Zellwände & Mitochondrien',
+    theme: 'Wände erzwingen Umwege, Mitochondrien liefern schnellen Nachschub.',
+    levels: CHAPTER_2,
   },
 ];
 

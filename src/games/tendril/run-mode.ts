@@ -14,6 +14,7 @@ import { createRunSnapshot, isFinalStage, type RunSnapshot } from '../../core-fr
 import { createRng, randomSeed } from '../../core-framework/util/random';
 import { gainXp, levelInfo, type XpGain } from '../../core-framework/progression/progression';
 import { abilityPool, accountInfo, cellKinds, RUN_CURVE } from './unlocks';
+import { runFeatures } from './campaign';
 import { ABILITIES, resolveModifiers, startBonus, type AbilityTag, type TendrilAbility } from './abilities';
 import { GAME_ID, type TendrilBus } from './events';
 import type { ProgressStore } from './progress';
@@ -87,7 +88,8 @@ export class RunMode {
     const run = this.snapshot;
     if (!run) return null;
     const inv = this.inventory(run);
-    const level = generateRunLevel(run.seed, run.stage, cellKinds(this.accountLevel));
+    const campaign = runFeatures(this.progress);
+    const level = generateRunLevel(run.seed, run.stage, [...cellKinds(this.accountLevel), ...campaign.kinds], { walls: campaign.walls });
     const bonus = startBonus(inv);
     if (bonus > 0) {
       level.cells = level.cells.map((c) => (c.owner === 'player' ? { ...c, energy: Math.min(100, c.energy + bonus) } : c));
