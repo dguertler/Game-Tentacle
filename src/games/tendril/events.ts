@@ -17,6 +17,8 @@ export interface TendrilEvents extends CoreEvents {
   tentacle_attached: { owner: Faction };
   /** Ein Stoß nach einem Cut hat sein Ziel getroffen. */
   burst_hit: { owner: Faction; cellId: number; amount: number };
+  /** Sterne eines gewonnenen Kampagnen-Levels; `newStars` = mehr als bisher. */
+  stars_earned: { levelId: string; stars: number; newStars: number };
 }
 
 export type TendrilBus = EventBus<TendrilEvents>;

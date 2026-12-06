@@ -1,0 +1,73 @@
+/**
+ * Level-Ziele und Sterne der Kampagne: Texte für Menü und HUD, Sterne-Auswertung am Matchende.
+ */
+import type { GameState, LevelDef, LevelGoal } from './types';
+
+const time = (s: number): string => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+/** Ziel als Satz für die Levelauswahl. */
+export function goalText(goal: LevelGoal | undefined): string {
+  if (!goal || goal.type === 'conquer') return 'Erobere alle roten Zellen.';
+  if (goal.type === 'hold') {
+    const n = goal.cells.length;
+    return `Halte ${n === 1 ? 'die markierte Zelle' : `alle ${n} markierten Zellen`} ${goal.seconds} s am Stück.`;
+  }
+  return `Überlebe ${time(goal.seconds)} – behalte mindestens eine Zelle.`;
+}
+
+/** Kurzes Symbol für das Ziel (Menü). */
+export function goalIcon(goal: LevelGoal | undefined): string {
+  if (!goal || goal.type === 'conquer') return '⚔';
+  return goal.type === 'hold' ? '◎' : '⏳';
+}
+
+/** Laufender Stand des Ziels für das HUD, null bei „erobern“. */
+export function goalStatus(state: GameState): { text: string; done: boolean } | null {
+  const g = state.goal;
+  if (g.type === 'hold') {
+    const held = g.cells.filter((id) => state.cells[id]?.owner === 'player').length;
+    return held < g.cells.length
+      ? { text: `◎ Halten: ${held}/${g.cells.length} Zellen`, done: false }
+      : { text: `◎ Halten: ${Math.floor(state.holdTime)}/${g.seconds} s`, done: true };
+  }
+  if (g.type === 'survive') return { text: `⏳ Überleben: noch ${time(Math.max(0, g.seconds - state.time))}`, done: false };
+  return null;
+}
+
+export interface StarCriterion {
+  label: string;
+  met: boolean;
+}
+
+export interface StarResult {
+  /** 0 (verloren) bis 3. */
+  count: number;
+  criteria: StarCriterion[];
+}
+
+/** Sterne eines beendeten Matches. Ohne Regeln (z. B. Run): nur der erste Stern. */
+export function starsFor(def: LevelDef, state: GameState): StarResult {
+  const won = state.status === 'won';
+  const rule = def.stars;
+  const criteria: StarCriterion[] = [{ label: 'Ziel erreicht', met: won }];
+  if (!rule) return { count: won ? 1 : 0, criteria };
+  const playerCells = state.cells.filter((c) => c.owner === 'player').length;
+  if (rule.time !== undefined) criteria.push({ label: `Schneller als ${time(rule.time)}`, met: won && state.time <= rule.time });
+  else criteria.push({ label: `Mindestens ${rule.endCells ?? 1} eigene Zellen am Ende`, met: won && playerCells >= (rule.endCells ?? 1) });
+  criteria.push({
+    label: rule.maxLost === 0 ? 'Keine Zelle verloren' : `Höchstens ${rule.maxLost} ${rule.maxLost === 1 ? 'Zelle' : 'Zellen'} verloren`,
+    met: won && state.lost <= rule.maxLost,
+  });
+  // Sterne bauen aufeinander auf: der dritte nur zusammen mit dem zweiten.
+  let count = 0;
+  for (const c of criteria) {
+    if (!c.met) break;
+    count++;
+  }
+  return { count, criteria };
+}
+
+/** Sterne als Text, z. B. „★★☆“. */
+export function starText(n: number, max = 3): string {
+  return '★'.repeat(n) + '☆'.repeat(Math.max(0, max - n));
+}

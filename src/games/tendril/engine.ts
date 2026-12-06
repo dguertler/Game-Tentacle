@@ -73,6 +73,9 @@ export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, 
     status: 'playing',
     nextId: 1,
     mods: { player: mods.player ?? defaultModifiers(), enemy: mods.enemy ?? defaultModifiers() },
+    goal: level.goal ?? { type: 'conquer' },
+    holdTime: 0,
+    lost: 0,
   };
 }
 
@@ -334,6 +337,7 @@ export function step(state: GameState, dt: number): void {
   clampEnergy(state);
   removeDeadTentacles(state);
   checkGameOver(state);
+  if (state.status === 'playing') checkGoal(state, dt);
 }
 
 /**
@@ -590,6 +594,7 @@ function capture(state: GameState, cell: Cell, owner: ActiveFaction, energy: num
     if (t.from === cell.id && t.state !== 'retracting') retract(state, t.id, 'captured');
   }
   state.events.push({ type: 'capture', cellId: cell.id, from: previous, to: owner });
+  if (previous === 'player') state.lost++;
 
   // Kettenblitz: springt zur nächsten fremden Zelle (höchstens zwei Sprünge hintereinander).
   const bolt = state.mods[owner].chainLightning;
@@ -695,6 +700,23 @@ function removeDeadTentacles(state: GameState): void {
     list[w++] = t;
   }
   list.length = w;
+}
+
+/** Halten und Überleben: Sieg auch ohne vollständige Eroberung. */
+function checkGoal(state: GameState, dt: number): void {
+  const g = state.goal;
+  let reached = false;
+  if (g.type === 'hold') {
+    const held = g.cells.every((id) => state.cells[id]?.owner === 'player');
+    state.holdTime = held ? state.holdTime + dt : 0;
+    reached = state.holdTime >= g.seconds;
+  } else if (g.type === 'survive') {
+    reached = state.time >= g.seconds;
+  }
+  if (reached) {
+    state.status = 'won';
+    state.events.push({ type: 'game-over', status: 'won' });
+  }
 }
 
 function checkGameOver(state: GameState): void {

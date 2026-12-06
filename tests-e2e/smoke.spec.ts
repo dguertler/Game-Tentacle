@@ -35,11 +35,14 @@ test.afterEach(() => {
   expect(errors, 'Konsolenfehler').toEqual([]);
 });
 
-test('Startbildschirm: drei Levels, nur das erste ist offen', async ({ page }) => {
+test('Startbildschirm: Kapitel 1 mit 8 Leveln, nur das erste ist offen', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Tendril' })).toBeVisible();
+  await expect(page.locator('.chapter-head').first()).toContainText('Grundlagen');
+  await expect(page.locator('.chapter-stars').first()).toHaveText('★ 0/24');
+  await expect(page.locator('.level-card')).toHaveCount(8);
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt/ })).toBeEnabled();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeDisabled();
-  await expect(page.getByRole('button', { name: /Level 3: Netzwerk/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Level 8: Mutterzelle, Boss/ })).toBeDisabled();
 });
 
 test('Mobile-Schutz: kein Scrollen, Canvas ohne Browser-Gesten', async ({ page }) => {
@@ -79,16 +82,21 @@ test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({
   });
   await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
   await expect(page.getByText('Neue Bestzeit!')).toBeVisible();
+  // Schneller Sieg ohne Verluste: 3 Sterne, als neue Sterne mit XP.
+  await expect(page.locator('.star-row')).toHaveAttribute('aria-label', '3 von 3 Sternen');
+  await expect(page.locator('.xp-line', { hasText: 'Neue Sterne ×3' })).toBeVisible();
   // XP-Auswertung: Sieg und Erstabschluss, Konto-Balken hervorgehoben.
   await expect(page.locator('.xp-line').first()).toHaveText(/^Sieg\s*\+40 XP$/);
   await expect(page.locator('.xp-line', { hasText: 'Erstes Mal geschafft' })).toBeVisible();
   await expect(page.locator('.xp-bar.focus[data-track="account"]')).toContainText(/Nur noch \d+ XP bis Level/);
   await page.getByRole('button', { name: 'Levelauswahl' }).last().click();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
-  await expect(page.locator('.account')).toContainText('Konto-Level 1');
+  // 40 Sieg + 15 schnell + 25 Erstabschluss + 30 Sterne = 110 XP → Konto-Level 2
+  await expect(page.locator('.account')).toContainText('Konto-Level 2');
 
   await page.reload();
-  await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt.*geschafft/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt.*geschafft, 3 von 3 Sternen/ })).toBeVisible();
+  await expect(page.locator('.chapter-stars').first()).toHaveText('★ 3/24');
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
   await expect(page.getByText(/Bestzeit/)).toBeVisible();
 
@@ -322,9 +330,10 @@ test('Tutorial: Überspringen beendet es dauerhaft, die Abbruch-Messung zählt m
       .map((r) => `${r.p.step}:${r.p.result}`),
   );
   expect(steps).toEqual(['connect:started', 'connect:skipped']);
-  // Neustart: kein Tutorial mehr
+  // Neustart: kein Tutorial mehr (ein einmaliger Tipp darf erscheinen, aber kein Tutorial-Schritt)
   await page.getByRole('button', { name: 'Neustart' }).click();
-  await expect(hint).toBeHidden();
+  await expect(hint.getByRole('button', { name: 'Überspringen' })).toBeHidden();
+  await expect(hint).not.toContainText('Ziehe');
 });
 
 test('Nach 2 Niederlagen in Folge zeigt der Ergebnisbildschirm einen Strategie-Tipp', async ({ page }) => {
@@ -341,4 +350,22 @@ test('Nach 2 Niederlagen in Folge zeigt der Ergebnisbildschirm einen Strategie-T
   await expect(page.locator('.loss-tip')).toHaveCount(0);
   await lose();
   await expect(page.locator('.loss-tip')).toContainText('Tipp');
+});
+
+test('Halten-Ziel: Markierung, Anzeige im HUD und Sieg nach der Haltezeit', async ({ page }) => {
+  type T = { tendril: { state: { cells: { owner: string }[]; holdTime: number; goal: { cells: number[] } }; startLevel(i: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(3));
+  const goal = page.locator('#hud-goal');
+  await expect(goal).toHaveText('◎ Halten: 0/1 Zellen');
+  await page.evaluate(() => {
+    const s = (window as unknown as T).tendril.state;
+    s.cells[s.goal.cells[0]!]!.owner = 'player';
+  });
+  await expect(goal).toContainText(/Halten: \d+\/20 s/);
+  // Haltezeit vorspulen statt 20 s zu warten.
+  await page.evaluate(() => {
+    (window as unknown as T).tendril.state.holdTime = 19.9;
+  });
+  await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
+  await expect(goal).toBeHidden();
 });

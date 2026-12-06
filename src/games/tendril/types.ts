@@ -133,6 +133,32 @@ export interface GameState {
   nextId: number;
   /** Regel-Veränderungen je Fraktion (Standard: keine). */
   mods: Record<ActiveFaction, Modifiers>;
+  /** Ziel des Levels. */
+  goal: LevelGoal;
+  /** Halten-Ziel: Sekunden, die alle markierten Zellen ununterbrochen dem Spieler gehören. */
+  holdTime: number;
+  /** Vom Gegner eroberte eigene Zellen (für die Sterne). */
+  lost: number;
+}
+
+/**
+ * Ziel eines Levels. Erobern gilt immer: Hat der Gegner keine Zelle mehr, ist das Level gewonnen.
+ *  - hold: alle markierten Zellen `seconds` Sekunden am Stück halten
+ *  - survive: `seconds` Sekunden lang mindestens eine Zelle behalten
+ */
+export type LevelGoal =
+  | { type: 'conquer' }
+  | { type: 'hold'; cells: number[]; seconds: number }
+  | { type: 'survive'; seconds: number };
+
+/**
+ * Sterne: ★ Ziel erreicht · ★★ Zielzeit (`time`) bzw. bei Überleben mindestens `endCells` eigene
+ * Zellen am Ende · ★★★ zusätzlich höchstens `maxLost` eigene Zellen verloren.
+ */
+export interface StarRule {
+  time?: number;
+  endCells?: number;
+  maxLost: number;
 }
 
 export interface CellDef {
@@ -153,6 +179,12 @@ export interface LevelDef {
   hint: string;
   difficulty: Difficulty;
   cells: CellDef[];
+  /** Ziel (Standard: alle Gegner erobern). */
+  goal?: LevelGoal;
+  /** Regeln für den 2. und 3. Stern (nur Kampagne). */
+  stars?: StarRule;
+  /** Boss-Level am Ende eines Kapitels. */
+  boss?: boolean;
 }
 
 export type ConnectError =

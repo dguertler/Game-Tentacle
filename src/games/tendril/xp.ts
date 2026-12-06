@@ -15,6 +15,8 @@ export const XP_RULES = {
   fastSeconds: 90,
   /** Erster Sieg in einem Kampagnen-Level. */
   firstClear: 25,
+  /** Je neu verdientem Stern (Kampagne). */
+  star: 10,
 } as const;
 
 export interface MatchSummary {
@@ -23,6 +25,8 @@ export interface MatchSummary {
   captures: number;
   seconds: number;
   firstClear: boolean;
+  /** Neu verdiente Sterne (über das bisherige Bestergebnis hinaus). */
+  newStars?: number;
 }
 
 export interface XpLine {
@@ -37,6 +41,7 @@ export function matchXp(m: MatchSummary): XpLine[] {
   if (captures > 0) lines.push({ label: `Übernahmen ×${captures}`, amount: captures * XP_RULES.capture });
   if (m.won && m.seconds < XP_RULES.fastSeconds) lines.push({ label: 'Schneller Sieg', amount: XP_RULES.fastWin });
   if (m.won && m.firstClear) lines.push({ label: 'Erstes Mal geschafft', amount: XP_RULES.firstClear });
+  if (m.newStars) lines.push({ label: `Neue Sterne ×${m.newStars}`, amount: m.newStars * XP_RULES.star });
   return lines;
 }
 

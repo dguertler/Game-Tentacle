@@ -1,0 +1,57 @@
+/**
+ * Kampagne: Freischaltung (vorheriges Level geschafft; Boss zusätzlich genug Sterne im Kapitel)
+ * und die Einträge der Levelauswahl.
+ */
+import { BOSS_STARS, CHAPTERS, LEVELS, chapterOf } from './levels';
+import { goalIcon, goalText } from './objectives';
+import type { ProgressStore } from './progress';
+import type { LevelDef } from './types';
+import type { ChapterEntry, LevelEntry } from './ui/screens';
+
+/** Sterne der Nicht-Boss-Level eines Kapitels. */
+export function chapterStars(progress: ProgressStore, chapterId: number, includeBoss = false): number {
+  const chapter = CHAPTERS.find((c) => c.id === chapterId);
+  if (!chapter) return 0;
+  return chapter.levels.filter((l) => includeBoss || !l.boss).reduce((s, l) => s + progress.starsOf(l.id), 0);
+}
+
+export function levelLock(progress: ProgressStore, def: LevelDef): { unlocked: boolean; reason?: string } {
+  const i = LEVELS.indexOf(def);
+  const previous = LEVELS[i - 1];
+  if (previous && !progress.isCompleted(previous.id)) return { unlocked: false, reason: 'Schaffe zuerst das vorherige Level.' };
+  if (def.boss) {
+    const chapter = chapterOf(def.id);
+    const have = chapter ? chapterStars(progress, chapter.id) : 0;
+    if (have < BOSS_STARS) return { unlocked: false, reason: `Boss: ★ ${BOSS_STARS} im Kapitel nötig (du hast ${have}). Hol dir Sterne in früheren Leveln.` };
+  }
+  return { unlocked: true };
+}
+
+export function isLevelUnlocked(progress: ProgressStore, def: LevelDef): boolean {
+  return levelLock(progress, def).unlocked;
+}
+
+export function levelEntry(progress: ProgressStore, def: LevelDef): LevelEntry {
+  const lock = levelLock(progress, def);
+  return {
+    level: def,
+    unlocked: lock.unlocked,
+    lockReason: lock.reason,
+    completed: progress.isCompleted(def.id),
+    bestTime: progress.bestTime(def.id),
+    stars: progress.starsOf(def.id),
+    goal: goalText(def.goal),
+    goalIcon: goalIcon(def.goal),
+  };
+}
+
+export function chapterEntries(progress: ProgressStore): ChapterEntry[] {
+  return CHAPTERS.map((c) => ({
+    id: c.id,
+    name: c.name,
+    theme: c.theme,
+    stars: chapterStars(progress, c.id, true),
+    maxStars: c.levels.length * 3,
+    levels: c.levels.map((l) => levelEntry(progress, l)),
+  }));
+}

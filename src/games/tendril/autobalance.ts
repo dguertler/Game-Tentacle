@@ -46,8 +46,8 @@ export function levelTargets(): BalanceTarget[] {
   return [
     ...LEVELS.map((l) => ({
       key: String(l.id),
-      label: `Level ${l.id} „${l.name}“ (${DIFF_LABEL[l.difficulty]})`,
-      target: TARGET_RATES[l.difficulty],
+      label: `Level ${l.id} „${l.name}“ (${l.boss ? 'Boss' : DIFF_LABEL[l.difficulty]})`,
+      target: l.boss ? TARGET_RATES.boss : TARGET_RATES[l.difficulty],
     })),
     ...STAGE_PROFILES.slice(0, RUN_STAGES).map((p, i) => ({
       key: `run-${i + 1}`,

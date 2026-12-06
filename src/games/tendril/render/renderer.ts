@@ -405,6 +405,33 @@ export class Renderer {
    * Zelltyp-Kennzeichen: Brutzelle = kreisende Keime im Inneren, Bollwerk = doppelte,
    * eckige Panzerung um die Zelle.
    */
+  /** Halten-Ziel: kreisender gestrichelter Ring; voller Halte-Fortschritt als Bogen. */
+  private drawGoalMarker(ctx: CanvasRenderingContext2D, state: GameState, c: Cell, r: number, time: number): void {
+    if (state.goal.type !== 'hold') return;
+    const R = r + 16;
+    ctx.save();
+    ctx.strokeStyle = COLORS.ink;
+    ctx.globalAlpha = 0.45;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 9]);
+    ctx.lineDashOffset = -time * 18;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, R, 0, TWO_PI);
+    ctx.stroke();
+    const k = Math.min(1, state.holdTime / state.goal.seconds);
+    if (k > 0) {
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = COLORS.player;
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, R, -Math.PI / 2, -Math.PI / 2 + k * TWO_PI);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawKind(ctx: CanvasRenderingContext2D, c: Cell, r: number, time: number): void {
     if (c.kind === 'nursery') {
       ctx.fillStyle = '#ffffff';
@@ -475,6 +502,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
 
     if (c.kind !== 'normal') this.drawKind(ctx, c, r, time);
+    if (state.goal.type === 'hold' && state.goal.cells.includes(c.id)) this.drawGoalMarker(ctx, state, c, r, time);
 
     // Energie-Anzeige
     ctx.fillStyle = '#ffffff';

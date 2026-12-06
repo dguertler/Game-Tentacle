@@ -70,6 +70,34 @@ body {
   opacity: 0.75;
 }
 
+.hud-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hud-goal {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hud-goal[hidden] {
+  display: none;
+}
+
+.hud-goal.is-done {
+  color: var(--player);
+}
+
 .hud-actions {
   display: flex;
   gap: 8px;
@@ -290,6 +318,132 @@ body {
 
 .level-badge.hard {
   color: var(--enemy);
+}
+
+.level-badge.boss {
+  color: #fff;
+  background: var(--enemy);
+}
+
+.level-card.boss:not(:disabled) {
+  border-color: rgba(225, 29, 72, 0.35);
+}
+
+.level-goal {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  opacity: 0.7;
+}
+
+.level-meta {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  margin-top: 2px;
+}
+
+.level-stars {
+  color: #f59e0b;
+  font-size: 14px;
+  letter-spacing: 1px;
+}
+
+.level-meta .level-best {
+  margin-top: 0;
+}
+
+.chapter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 14px 2px 0;
+}
+
+.chapter-name {
+  font-weight: 800;
+  font-size: 17px;
+  color: var(--ink);
+}
+
+.chapter-num {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.55;
+}
+
+.chapter-stars {
+  font-weight: 800;
+  color: #f59e0b;
+  font-variant-numeric: tabular-nums;
+}
+
+.chapter-theme {
+  margin: 2px 2px 8px;
+  font-size: 13px;
+  opacity: 0.65;
+  text-align: left;
+}
+
+.result-stars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.star-row {
+  display: flex;
+  gap: 8px;
+  font-size: 44px;
+  line-height: 1;
+}
+
+.star-row .star {
+  color: rgba(15, 23, 42, 0.14);
+}
+
+.star-row .star.on {
+  color: #f59e0b;
+  animation: star-pop 420ms cubic-bezier(0.3, 1.6, 0.5, 1) both;
+}
+
+@keyframes star-pop {
+  from {
+    transform: scale(0.2);
+    opacity: 0;
+  }
+}
+
+.star-criteria {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  text-align: left;
+  opacity: 0.6;
+}
+
+.star-criteria li.met {
+  opacity: 1;
+  color: var(--player);
+  font-weight: 600;
+}
+
+.star-new {
+  margin: 0;
+  font-weight: 800;
+  color: #f59e0b;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .star-row .star.on {
+    animation: none;
+  }
 }
 
 .btn {

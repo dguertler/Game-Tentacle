@@ -61,6 +61,8 @@ import {
 import type { BonusOffer } from './ui/screens';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
 import { HintBar } from './ui/hint-bar';
+import { chapterEntries, isLevelUnlocked } from './campaign';
+import { goalStatus, starsFor } from './objectives';
 import { lossTip, TIPS, tipsAtStart, tipsFor, type TipId } from './tips';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -77,6 +79,7 @@ const restartBtn = byId<HTMLButtonElement>('btn-restart');
 const menuBtn = byId<HTMLButtonElement>('btn-menu');
 const screens = new Screens(byId('overlay'), hud);
 const tutorialHint = byId<HTMLElement>('tutorial');
+const hudGoal = byId<HTMLElement>('hud-goal');
 /** Hinweisleiste unten: Tutorial-Schritte und einmalige Tipps. */
 const hintBar = new HintBar(tutorialHint);
 
@@ -313,6 +316,20 @@ function offerTip(ids: readonly TipId[]): void {
   bus.emit('tip_shown', { id });
 }
 
+/** Zielanzeige im HUD (Halten, Überleben); nur bei Änderung ins DOM schreiben. */
+let goalShown = '';
+function updateGoal(): void {
+  const g = matchOpen ? goalStatus(state) : null;
+  const key = g ? `${g.text}|${g.done}` : '';
+  if (key === goalShown) return;
+  goalShown = key;
+  hudGoal.hidden = !g;
+  if (g) {
+    hudGoal.textContent = g.text;
+    hudGoal.classList.toggle('is-done', g.done);
+  }
+}
+
 /** Level-ID für die Telemetrie: Kampagnen-Nummer bzw. Run-Stufe. */
 function matchLevelId(): string {
   return balanceKey(level, mode);
@@ -368,12 +385,7 @@ function showMenu(): void {
   ai = null;
   hintBar.hide();
   screens.showMenu(
-    LEVELS.map((l, i) => ({
-      level: l,
-      unlocked: progress.isUnlocked(LEVELS[i - 1]?.id),
-      completed: progress.isCompleted(l.id),
-      bestTime: progress.bestTime(l.id),
-    })),
+    chapterEntries(progress),
     {
       sound: progress.data.sound,
       haptics: progress.data.haptics,
@@ -542,8 +554,8 @@ function creditAccount(amount: number, source: string): { gain: XpGain; news: st
  * Schreibt die XP des gerade beendeten Matches gut (Konto und ggf. Run) und meldet
  * Aufstiege und Freischaltungen. `showRunBar`: Run-Balken anzeigen (nur solange der Run weitergeht).
  */
-function awardXp(won: boolean, firstClear: boolean, showRunBar: boolean): XpSummaryInfo {
-  const lines = matchXp({ won, captures: matchCaptures, seconds: state.time, firstClear });
+function awardXp(won: boolean, firstClear: boolean, showRunBar: boolean, newStars = 0): XpSummaryInfo {
+  const lines = matchXp({ won, captures: matchCaptures, seconds: state.time, firstClear, newStars });
   const amount = total(lines);
   const news: string[] = [];
   const bars: (XpBarInfo & { after: LevelInfo })[] = [];
@@ -682,7 +694,10 @@ function showResult(): void {
   const won = state.status === 'won';
   const firstClear = won && !progress.isCompleted(level.id);
   const newBest = won ? progress.recordWin(level.id, state.time) : false;
-  const xp = awardXp(won, firstClear, false);
+  const stars = starsFor(level, state);
+  const newStars = won ? progress.recordStars(level.id, stars.count) : 0;
+  if (won) bus.emit('stars_earned', { levelId: String(level.id), stars: stars.count, newStars });
+  const xp = awardXp(won, firstClear, false, newStars);
   hintBar.hide();
   const index = LEVELS.indexOf(level);
   const next = LEVELS[index + 1];
@@ -694,8 +709,9 @@ function showResult(): void {
       seconds: state.time,
       cellsOwned: state.cells.filter((c) => c.owner === 'player').length,
       cellsTotal: state.cells.length,
-      hasNext: !!next,
+      hasNext: !!next && isLevelUnlocked(progress, next),
       newBest,
+      stars: { ...stars, newStars },
       tip: won ? null : lossTip(progress.data.dda.lossStreak),
     },
     {
@@ -779,6 +795,7 @@ const loop = new GameLoop({
     surface.applyWorldTransform();
     renderer.draw(ctx, state, input, state.time, now);
     if (tutorial?.active && !screens.isOpen) tutorial.draw(ctx, state, now);
+    updateGoal();
     if (pulse.active) {
       const vp = surface.viewport;
       ctx.setTransform(vp.dpr, 0, 0, vp.dpr, 0, 0);

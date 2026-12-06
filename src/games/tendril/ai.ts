@@ -229,7 +229,7 @@ export class AiController {
     // Zeit bis zur Eroberung ≈ Wachstum + Energie / Fluss (inkl. bereits laufender eigener Angriffe).
     const flow = share + attackFlow(state, target.id, this.faction);
     const time = cost / 4 + toughness(target) / Math.max(flow, 0.1);
-    let score = (14 / (time + 4)) * (1.2 - this.config.aggression * 0.5) * kindValue(target);
+    let score = (14 / (time + 4)) * (1.2 - this.config.aggression * 0.5) * kindValue(state, target);
     // Schon angegriffen: Bündeln lohnt, aber nicht unbegrenzt.
     if (attackFlow(state, target.id, this.faction) > 0) score *= this.config.focus ? 1.1 : 0.5;
     return score;
@@ -257,7 +257,7 @@ export class AiController {
     }
     if (net <= 0.1) return 0; // aussichtslos
     const time = cost / 4 + toughness(target) / net;
-    let score = (16 / (time + 4)) * cfg.aggression * kindValue(target);
+    let score = (16 / (time + 4)) * cfg.aggression * kindValue(state, target);
     if (bundled) score *= 0.7; // erster Schritt eines gemeinsamen Angriffs
     if (cfg.focus && existing > 0) score *= 1.6;
     // Gegnerische Zellen, die gerade selbst angreifen, sind weich.
@@ -375,6 +375,9 @@ function toughness(cell: Cell): number {
 }
 
 /** Besondere Zellen sind wertvollere Ziele. */
-function kindValue(cell: Cell): number {
-  return cell.kind === 'nursery' ? 1.35 : cell.kind === 'bulwark' ? 1.1 : 1;
+function kindValue(state: GameState, cell: Cell): number {
+  const kind = cell.kind === 'nursery' ? 1.35 : cell.kind === 'bulwark' ? 1.1 : 1;
+  // Halten-Ziel: Die markierten Zellen sind für beide Seiten besonders wertvoll.
+  const goal = state.goal.type === 'hold' && state.goal.cells.includes(cell.id) ? 1.8 : 1;
+  return kind * goal;
 }

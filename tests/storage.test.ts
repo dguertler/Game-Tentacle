@@ -67,9 +67,11 @@ describe('Speicherstand-Migration', () => {
     expect(p.isCompleted(2)).toBe(true);
     expect(p.bestTime(1)).toBe(80);
     expect(p.data.sound).toBe(false);
-    expect(JSON.parse(store.data['tendril:save']!).schemaVersion).toBe(7);
+    expect(JSON.parse(store.data['tendril:save']!).schemaVersion).toBe(8);
     // Konto-XP rückwirkend: 2 geschaffte Level × 65.
     expect(p.data.accountXp).toBe(130);
+    // Sterne rückwirkend: Level 1 mit Bestzeit 80 s (Ziel 90 s) → 2, Level 2 ohne Zeit → 1.
+    expect(p.data.stars).toEqual({ '1': 2, '2': 1 });
   });
 
   it('rechnet bei v3-Ständen Konto-XP aus Leveln und geschafften Runs an', () => {

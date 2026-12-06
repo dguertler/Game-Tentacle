@@ -7,6 +7,7 @@ import { SaveStore, type SaveSchema } from '../../core-framework/storage/save-st
 import { sanitizeRun, type RunSnapshot } from '../../core-framework/run/run';
 import { gainXp, type XpGain } from '../../core-framework/progression/progression';
 import { ACCOUNT_CURVE } from './unlocks';
+import { LEVELS } from './levels';
 import { defaultDda, sanitizeDda, type DdaState } from '../../core-framework/difficulty/difficulty';
 import { defaultWallet, sanitizeWallet, type WalletState } from '../../core-framework/monetization/monetization';
 
@@ -37,6 +38,8 @@ export interface Progress {
   trail: string;
   /** Bereits gezeigte Tipps (jeder erscheint nur einmal). */
   tipsSeen: string[];
+  /** Beste Sterne (1–3) je Kampagnen-Level-ID. */
+  stars: Record<string, number>;
 }
 
 export interface RunStats {
@@ -63,6 +66,7 @@ export function defaultProgress(): Progress {
     wallet: defaultWallet(),
     trail: 'plain',
     tipsSeen: [],
+    stars: {},
   };
 }
 
@@ -96,6 +100,11 @@ export function sanitize(raw: unknown): Progress {
   p.dda = sanitizeDda(r.dda);
   p.wallet = sanitizeWallet(r.wallet);
   if (r.trail === 'glow' || r.trail === 'flow') p.trail = r.trail;
+  if (r.stars && typeof r.stars === 'object') {
+    for (const [k, v] of Object.entries(r.stars as Record<string, unknown>)) {
+      if (/^\d+$/.test(k) && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 3) p.stars[k] = v as number;
+    }
+  }
   if (Array.isArray(r.tipsSeen)) p.tipsSeen = [...new Set(r.tipsSeen.filter((x): x is string => typeof x === 'string'))];
   return p;
 }
@@ -113,15 +122,34 @@ function addAccountXp(data: unknown): unknown {
   return { ...d, accountXp: completed * 65 + runsWon * 100 };
 }
 
+/**
+ * v7 → v8: Sterne eingeführt. Jedes geschaffte Level bekommt 1 Stern, mit Bestzeit unter der
+ * Zielzeit 2. Den dritten (wenige Verluste) kann ein alter Stand nicht belegen.
+ */
+function addStars(data: unknown): unknown {
+  if (!data || typeof data !== 'object') return data;
+  const d = data as Record<string, unknown>;
+  const completed = Array.isArray(d.completed) ? d.completed.filter((x): x is number => Number.isInteger(x)) : [];
+  const times = (d.bestTimes && typeof d.bestTimes === 'object' ? d.bestTimes : {}) as Record<string, unknown>;
+  const stars: Record<string, number> = {};
+  for (const id of completed) {
+    const rule = LEVELS.find((l) => l.id === id)?.stars;
+    const best = times[String(id)];
+    stars[String(id)] = rule?.time !== undefined && typeof best === 'number' && best <= rule.time ? 2 : 1;
+  }
+  return { ...d, stars };
+}
+
 export const PROGRESS_SCHEMA: SaveSchema<Progress> = {
   key: 'tendril:save',
-  version: 7,
+  version: 8,
   defaults: defaultProgress,
   sanitize,
   // Version 1 hatte dasselbe Datenformat, nur ohne Umschlag.
-  // v4 → v5: DDA-Schätzung, v5 → v6: Geldbörse und Muster, v6 → v7: gezeigte Tipps (ergänzt sanitize).
+  // v4 → v5: DDA-Schätzung, v5 → v6: Geldbörse und Muster, v6 → v7: gezeigte Tipps (ergänzt sanitize),
+  // v7 → v8: Sterne (geschaffte Level bekommen rückwirkend Sterne nach Bestzeit).
   // v2 → v3: Run-Modus (fehlende Felder ergänzt sanitize mit Standardwerten).
-  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data, 5: (data) => data, 6: (data) => data },
+  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data, 5: (data) => data, 6: (data) => data, 7: addStars },
   legacy: [{ key: 'tendril:v1', version: 1 }],
 };
 
@@ -162,6 +190,19 @@ export class ProgressStore {
   set<K extends 'tutorialDone' | 'sound' | 'haptics' | 'run' | 'pity' | 'skin' | 'dda' | 'trail'>(key: K, value: Progress[K]): void {
     this.data[key] = value;
     this.save.save();
+  }
+
+  starsOf(levelId: number): number {
+    return this.data.stars[String(levelId)] ?? 0;
+  }
+
+  /** Trägt Sterne ein, wenn es mehr als bisher sind. Gibt die Zahl neuer Sterne zurück. */
+  recordStars(levelId: number, count: number): number {
+    const before = this.starsOf(levelId);
+    if (count <= before) return 0;
+    this.data.stars[String(levelId)] = count;
+    this.save.save();
+    return count - before;
   }
 
   /** Merkt einen Tipp als gezeigt. Gibt true zurück, wenn er neu war. */

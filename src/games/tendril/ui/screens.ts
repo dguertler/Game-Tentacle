@@ -13,6 +13,23 @@ export interface LevelEntry {
   unlocked: boolean;
   completed: boolean;
   bestTime?: number | undefined;
+  /** Beste Sterne 0–3. */
+  stars: number;
+  /** Warum gesperrt (Text), falls gesperrt. */
+  lockReason?: string | undefined;
+  /** Ziel als Satz und Symbol. */
+  goal: string;
+  goalIcon: string;
+}
+
+/** Kapitel mit seinen Leveln für die Levelauswahl. */
+export interface ChapterEntry {
+  id: number;
+  name: string;
+  theme: string;
+  stars: number;
+  maxStars: number;
+  levels: LevelEntry[];
 }
 
 export interface SettingsInfo {
@@ -30,6 +47,8 @@ export interface ResultInfo {
   cellsTotal: number;
   hasNext: boolean;
   newBest: boolean;
+  /** Sterne dieses Matches mit den Bedingungen (nur Kampagne). */
+  stars?: { count: number; criteria: { label: string; met: boolean }[]; newStars: number };
   /** Strategie-Tipp (nach mehreren Niederlagen in Folge). */
   tip?: string | null;
 }
@@ -198,7 +217,7 @@ export class Screens {
   }
 
   showMenu(
-    entries: readonly LevelEntry[],
+    chapters: readonly ChapterEntry[],
     settings: SettingsInfo,
     onSelect: (level: LevelDef) => void,
     run?: RunMenuInfo,
@@ -211,28 +230,17 @@ export class Screens {
     if (account?.shop) panel.append(walletBar(account.shop));
     if (account) panel.append(accountCard(account));
 
-    const list = el('div', 'level-list');
-    for (const entry of entries) {
-      const { level } = entry;
-      const card = el('button', `level-card${entry.completed ? ' done' : ''}`) as HTMLButtonElement;
-      card.type = 'button';
-      card.disabled = !entry.unlocked;
-      const info = el('div');
-      info.append(el('div', 'level-name', level.name), el('div', 'level-hint', entry.unlocked ? level.hint : 'Schaffe zuerst das vorherige Level.'));
-      if (entry.bestTime !== undefined) info.append(el('div', 'level-best', `Bestzeit ${formatTime(entry.bestTime)}`));
-      card.append(
-        el('span', 'level-num', entry.completed ? '✓' : entry.unlocked ? String(level.id) : '🔒'),
-        info,
-        el('span', `level-badge ${level.difficulty}`, DIFFICULTY_LABEL[level.difficulty]),
-      );
-      card.setAttribute(
-        'aria-label',
-        `Level ${level.id}: ${level.name}, ${DIFFICULTY_LABEL[level.difficulty]}${entry.completed ? ', geschafft' : ''}${entry.unlocked ? '' : ', gesperrt'}`,
-      );
-      card.addEventListener('click', () => onSelect(level));
-      list.append(card);
+    for (const chapter of chapters) {
+      const head = el('div', 'chapter-head');
+      const name = el('div', 'chapter-name');
+      name.append(el('span', 'chapter-num', `Kapitel ${chapter.id}`), chapter.name);
+      head.append(name, el('span', 'chapter-stars', `★ ${chapter.stars}/${chapter.maxStars}`));
+      head.setAttribute('aria-label', `Kapitel ${chapter.id}: ${chapter.name}, ${chapter.stars} von ${chapter.maxStars} Sternen`);
+      panel.append(head, el('p', 'chapter-theme', chapter.theme));
+      const list = el('div', 'level-list');
+      for (const entry of chapter.levels) list.append(levelCard(entry, onSelect));
+      panel.append(list);
     }
-    panel.append(list);
     if (run) panel.append(runCard(run));
 
     const row = el('div', 'settings');
@@ -275,6 +283,7 @@ export class Screens {
     };
     stats.append(stat(formatTime(info.seconds), 'Zeit'), stat(`${info.cellsOwned}/${info.cellsTotal}`, 'Zellen'));
     panel.append(stats);
+    if (info.stars) panel.append(starsBlock(info.stars));
     if (info.won && info.newBest) panel.append(el('p', 'new-best', 'Neue Bestzeit!'));
     if (xp) panel.append(xpSummary(xp));
     if (info.tip) panel.append(lossTipEl(info.tip));
@@ -621,4 +630,55 @@ function lossTipEl(tip: string): HTMLElement {
   const p = el('p', 'loss-tip');
   p.append(el('strong', undefined, 'Tipp: '), tip);
   return p;
+}
+
+function levelCard(entry: LevelEntry, onSelect: (level: LevelDef) => void): HTMLElement {
+  const { level } = entry;
+  const card = el('button', `level-card${entry.completed ? ' done' : ''}${level.boss ? ' boss' : ''}`) as HTMLButtonElement;
+  card.type = 'button';
+  card.disabled = !entry.unlocked;
+  const info = el('div');
+  info.append(el('div', 'level-name', level.name));
+  if (entry.unlocked) {
+    info.append(el('div', 'level-hint', level.hint), el('div', 'level-goal', `${entry.goalIcon} ${entry.goal}`));
+  } else {
+    info.append(el('div', 'level-hint', entry.lockReason ?? 'Schaffe zuerst das vorherige Level.'));
+  }
+  const meta = el('div', 'level-meta');
+  if (entry.completed) meta.append(el('span', 'level-stars', starString(entry.stars)));
+  if (entry.bestTime !== undefined) meta.append(el('span', 'level-best', `Bestzeit ${formatTime(entry.bestTime)}`));
+  if (meta.childElementCount > 0) info.append(meta);
+  card.append(
+    el('span', 'level-num', entry.completed ? '✓' : entry.unlocked ? String(level.id) : '🔒'),
+    info,
+    el('span', `level-badge ${level.boss ? 'boss' : level.difficulty}`, level.boss ? 'Boss' : DIFFICULTY_LABEL[level.difficulty]),
+  );
+  card.setAttribute(
+    'aria-label',
+    `Level ${level.id}: ${level.name}, ${level.boss ? 'Boss' : DIFFICULTY_LABEL[level.difficulty]}${entry.completed ? `, geschafft, ${entry.stars} von 3 Sternen` : ''}${entry.unlocked ? '' : ', gesperrt'}`,
+  );
+  card.addEventListener('click', () => onSelect(level));
+  return card;
+}
+
+function starString(n: number): string {
+  return '★'.repeat(n) + '☆'.repeat(Math.max(0, 3 - n));
+}
+
+/** Sterne auf dem Ergebnisbildschirm: drei Sterne, darunter die Bedingungen mit Haken. */
+function starsBlock(stars: { count: number; criteria: { label: string; met: boolean }[]; newStars: number }): HTMLElement {
+  const box = el('div', 'result-stars');
+  const row = el('div', 'star-row');
+  row.setAttribute('aria-label', `${stars.count} von 3 Sternen`);
+  for (let i = 0; i < 3; i++) {
+    const s = el('span', `star${i < stars.count ? ' on' : ''}`, '★');
+    s.style.animationDelay = `${0.15 + i * 0.25}s`;
+    row.append(s);
+  }
+  box.append(row);
+  const list = el('ul', 'star-criteria');
+  for (const c of stars.criteria) list.append(el('li', c.met ? 'met' : '', `${c.met ? '✓' : '○'} ${c.label}`));
+  box.append(list);
+  if (stars.newStars > 0) box.append(el('p', 'star-new', `+${stars.newStars} ${stars.newStars === 1 ? 'neuer Stern' : 'neue Sterne'}`));
+  return box;
 }
