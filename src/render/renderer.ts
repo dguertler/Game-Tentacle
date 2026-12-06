@@ -180,6 +180,21 @@ export class Renderer {
     ctx.stroke();
     ctx.globalAlpha = 1;
 
+    // Gespeicherte Energie: Der Aufbau kostet die Startzelle 1 Energie pro Abschnitt
+    // (1 / costPerUnit Welteinheiten). Jeder Abschnitt trägt eine Perle; so ist sichtbar,
+    // wie viel Energie in der Verbindung steckt und beim Kappen ins Ziel schießt.
+    const spacing = 1 / RULES.costPerUnit;
+    ctx.fillStyle = '#ffffff';
+    ctx.globalAlpha = retracting ? 0.4 : 0.85;
+    ctx.beginPath();
+    for (let pos = spacing / 2; pos < extent; pos += spacing) {
+      const pt = curvePoint(c, pos / t.length, this.q);
+      ctx.moveTo(pt.x + 3.2, pt.y);
+      ctx.arc(pt.x, pt.y, 3.2, 0, TWO_PI);
+    }
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
     // Spitze eines wachsenden Tentakels
     if (t.state === 'growing') {
       ctx.fillStyle = color;
@@ -240,7 +255,7 @@ export class Renderer {
       if (!a || !z) continue;
       const c = tentacleCurve(b.from, a.x, a.y, b.to, z.x, z.y, RULES.tentacleBend, this.curve);
       const k = Math.min(b.position / b.length, 1);
-      const r = 9 + Math.min(b.amount, 40) * 0.55;
+      const r = 16 + Math.min(b.amount, 40) * 0.45;
       const color = FACTION_COLOR[b.owner];
       // kurzer Schweif
       for (let i = 3; i >= 0; i--) {
@@ -252,12 +267,17 @@ export class Renderer {
         ctx.fill();
       }
       const head = curvePoint(c, k, this.p);
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(head.x, head.y, r * 0.42, 0, TWO_PI);
-      ctx.fill();
       ctx.globalAlpha = 1;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, r, 0, TWO_PI);
+      ctx.fill();
+      // Wie viel Energie der Stoß ins Ziel trägt
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${Math.round(Math.max(16, r * 1.05))}px system-ui, -apple-system, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(Math.round(b.amount)), head.x, head.y + 1);
     }
   }
 

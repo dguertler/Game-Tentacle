@@ -19,7 +19,7 @@ export const RULES = {
   /** Energie pro Welteinheit Tentakel-Länge (400 Einheiten ≈ 16 Energie). */
   costPerUnit: 1 / 25,
   /** Fluggeschwindigkeit eines Bursts nach einem Cut. */
-  burstSpeed: 1800,
+  burstSpeed: 1000,
   /** Ab welcher Energie eine Zelle 1, 2 bzw. 3 Tentakel halten darf. */
   tierThresholds: [10, 40, 80] as const,
   cellRadiusMin: 28,
