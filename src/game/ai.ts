@@ -4,7 +4,6 @@ import {
   connect,
   connectionCost,
   cutTentacle,
-  effectiveEnergy,
   freeSlots,
   retract,
 } from './engine';
@@ -171,7 +170,7 @@ export class AiController {
       const srcThreat = threat[src.id] ?? 0;
 
       if (slots > 0) {
-        const newShare = regenFor(effectiveEnergy(state, src)) / (outputs(state, src.id) + 1);
+        const newShare = regenFor(src.energy);
         for (const target of state.cells) {
           if (target.id === src.id) continue;
           if (canConnect(state, src.id, target.id) !== null) continue;
@@ -227,8 +226,8 @@ export class AiController {
 
       // Aussichtsloser Kampf: Der Gegner schickt deutlich mehr Punkte, und die eigene Zelle wird knapp.
       if (t.state === 'clashing' && target.owner !== me && src.energy < 15) {
-        const mine = shareOf(state, src);
-        const theirs = shareOf(state, target);
+        const mine = shareOf(src);
+        const theirs = shareOf(target);
         if (theirs > mine * 1.3) actions.push({ kind: 'retract', tentacle: t.id, score: 0.8 });
       }
     }
@@ -254,7 +253,7 @@ export class AiController {
     // Abwehr: Gegen-Tentakel gegen einen laufenden Angriff erzeugt einen Clash.
     if (blocking) {
       if (!cfg.defend) return 0;
-      const theirShare = shareOf(state, target);
+      const theirShare = shareOf(target);
       return share >= theirShare * 0.9 ? 2.2 : 0.4;
     }
 
@@ -300,7 +299,7 @@ export class AiController {
       if (freeSlots(state, c) <= 0 || canConnect(state, c.id, targetId) !== null) continue;
       if (hasOwnLink(state, targetId, c.id, this.faction)) continue;
       if (c.energy < connectionCost(state, c.id, targetId) + this.config.reserve) continue;
-      f += regenFor(effectiveEnergy(state, c)) / (outputs(state, c.id) + 1);
+      f += regenFor(c.energy);
     }
     return f;
   }
@@ -313,7 +312,7 @@ export class AiController {
       const target = state.cells[t.to];
       if (!target || target.owner !== this.faction) continue;
       const src = state.cells[t.from];
-      if (src) threat[t.to] = (threat[t.to] ?? 0) + shareOf(state, src);
+      if (src) threat[t.to] = (threat[t.to] ?? 0) + shareOf(src);
     }
     return threat;
   }
@@ -342,8 +341,8 @@ function outputs(state: GameState, cellId: number): number {
 }
 
 /** Fluss pro angehängtem Tentakel einer Zelle. */
-function shareOf(state: GameState, cell: Cell): number {
-  return regenFor(effectiveEnergy(state, cell)) / Math.max(1, outputs(state, cell.id));
+function shareOf(cell: Cell): number {
+  return regenFor(cell.energy);
 }
 
 /** Summe des Angriffsflusses einer Fraktion auf eine Zelle. */
@@ -352,7 +351,7 @@ function attackFlow(state: GameState, targetId: number, faction: ActiveFaction):
   for (const t of state.tentacles) {
     if (t.to !== targetId || t.owner !== faction || t.state !== 'attached') continue;
     const src = state.cells[t.from];
-    if (src) f += shareOf(state, src);
+    if (src) f += shareOf(src);
   }
   return f;
 }
@@ -360,11 +359,11 @@ function attackFlow(state: GameState, targetId: number, faction: ActiveFaction):
 /** Wie stark sich eine Zelle pro Sekunde selbst verteidigt (Regeneration + Unterstützung). */
 function defenseOf(state: GameState, cell: Cell): number {
   if (cell.owner === 'neutral') return 0;
-  let d = outputs(state, cell.id) === 0 ? regenFor(effectiveEnergy(state, cell)) : 0;
+  let d = outputs(state, cell.id) === 0 ? regenFor(cell.energy) : 0;
   for (const t of state.tentacles) {
     if (t.to !== cell.id || t.owner !== cell.owner || t.state !== 'attached') continue;
     const src = state.cells[t.from];
-    if (src) d += shareOf(state, src);
+    if (src) d += shareOf(src);
   }
   return d;
 }

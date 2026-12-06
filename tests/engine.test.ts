@@ -35,7 +35,9 @@ describe('Regeneration', () => {
   it('eigene Zellen regenerieren, neutrale nicht, Deckel bei 100', () => {
     const s = game([cell(100, 100, 'player', 20), cell(500, 100, 'neutral', 20), cell(900, 100, 'enemy', 99)]);
     run(s, 5);
-    expect(s.cells[0]!.energy).toBeCloseTo(20 + 5 * regenFor(20), 1); // Stufe 1: 2/s
+    // Rate steigt mit der Energie: zwischen Start- und Endrate.
+    expect(s.cells[0]!.energy).toBeGreaterThan(20 + 5 * regenFor(20));
+    expect(s.cells[0]!.energy).toBeLessThan(20 + 5 * regenFor(30));
     expect(s.cells[1]!.energy).toBe(20);
     expect(s.cells[2]!.energy).toBe(100);
   });
@@ -125,10 +127,37 @@ describe('Fluss, Angriff und Übernahme', () => {
     const dst = s.cells[1]!.energy;
     run(s, 5);
     expect(s.cells[0]!.energy).toBeCloseTo(src, 5);
-    // Ziel: eigene Regeneration (Stufe 1→2) + die der Quelle (Stufe 2); ein Teil ist noch unterwegs.
+    // Ziel: eigene Regeneration + der Fluss der Quelle; ein Teil ist noch unterwegs.
     const gain = s.cells[1]!.energy - dst + t.packets.length + t.pending;
-    expect(gain).toBeGreaterThanOrEqual(5 * (regenFor(20) + regenFor(50)) - 0.1);
-    expect(gain).toBeLessThanOrEqual(5 * (regenFor(50) + regenFor(50)) + 0.1);
+    expect(gain).toBeGreaterThanOrEqual(5 * (regenFor(dst) + regenFor(src)) - 0.1);
+    expect(gain).toBeLessThanOrEqual(5 * (regenFor(dst + 30) + regenFor(src)) + 0.1);
+  });
+
+  it('jede weitere Verbindung sendet mit voller Rate: zwei Verbindungen = doppelt so viele Punkte', () => {
+    const s = game([
+      cell(500, 0, 'player', 100),
+      cell(100, 400, 'player', 10),
+      cell(900, 400, 'player', 10),
+      cell(900, 1500, 'enemy', 10),
+    ]);
+    const a = connected(s, 0, 1);
+    const b = connected(s, 0, 2);
+    runUntil(s, () => a.state === 'attached' && b.state === 'attached');
+    // Gesendete Punkte = neu gestartete (unterwegs + angekommen) + Zuwachs an Angespartem.
+    const measure = (t: typeof a) => {
+      s.cells[0]!.energy = 60;
+      s.events.length = 0;
+      const pending = t.pending;
+      const onWay = t.packets.length;
+      run(s, 1);
+      const arrived = s.events.filter((e) => e.type === 'packet-hit' && e.tentacleId === t.id).length;
+      return t.packets.length - onWay + arrived + t.pending - pending;
+    };
+    const outA = measure(a);
+    const outB = measure(b);
+    // Jede der beiden Verbindungen sendet die volle Rate der Zelle (Energie konstant 60, kein Wachstum).
+    expect(outA).toBeCloseTo(regenFor(60), 1);
+    expect(outB).toBeCloseTo(regenFor(60), 1);
   });
 
   it('erobert eine neutrale Zelle und übernimmt den Überschuss', () => {
@@ -183,9 +212,9 @@ describe('Überlauf', () => {
     s.cells[1]!.energy = 100;
     s.cells[2]!.energy = 10; // Platz bis zur Obergrenze lassen
     run(s, 8);
-    // Zelle 2: eigene Regen (2–3) + Regen von 1 (3) + durchgereichte Punkte von 0 (3)
+    // Zelle 2: eigene Regen (1,2–3) + Fluss von 1 (3) + durchgereichte Punkte von 0 (3)
     const gain = s.cells[2]!.energy - 10;
-    expect(gain).toBeGreaterThanOrEqual(8 * (2 + 3 + 3) - 3);
+    expect(gain).toBeGreaterThanOrEqual(8 * (regenFor(10) + 3 + 3) - 3);
     expect(gain).toBeLessThanOrEqual(8 * (3 + 3 + 3) + 3);
     expect(s.cells[1]!.energy).toBe(100);
     expect(s.events.some((e) => e.type === 'relay' && e.cellId === 1)).toBe(true);

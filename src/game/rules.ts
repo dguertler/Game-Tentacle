@@ -5,11 +5,13 @@
 export const RULES = {
   maxEnergy: 100,
   /**
-   * Regeneration eigener Zellen pro Sekunde, nach Stufe (0–3 Tentakel). Größere Zellen
-   * regenerieren schneller, damit Wachstum sich lohnt und 1-gegen-1-Angriffe kein Patt sind.
-   * Neutrale Zellen regenerieren nicht.
+   * Energiepunkte pro Sekunde – je Verbindung bzw. als Regeneration einer Zelle ohne Verbindung.
+   * Wächst linear mit der Energie der Zelle: 0 → flowMin, 100 → flowMax. Jede weitere Verbindung
+   * sendet mit derselben Rate, zwei Verbindungen schicken also doppelt so viele Punkte.
+   * Neutrale Zellen erzeugen nichts.
    */
-  regenByTier: [1.5, 2, 2.5, 3] as const,
+  flowMin: 1,
+  flowMax: 3,
   /** Wachstumsgeschwindigkeit eines Tentakels. */
   growSpeed: 280,
   /** Rückzugsgeschwindigkeit eines Tentakels. */
@@ -42,9 +44,10 @@ export function tierFor(energy: number): number {
   return maxTentaclesFor(energy);
 }
 
-/** Regeneration pro Sekunde für eine Zelle mit dieser (effektiven) Energie. */
+/** Energiepunkte pro Sekunde und Verbindung (bzw. Regeneration) bei dieser Zell-Energie. */
 export function regenFor(energy: number): number {
-  return RULES.regenByTier[tierFor(energy)] ?? 0;
+  const k = Math.min(Math.max(energy / RULES.maxEnergy, 0), 1);
+  return RULES.flowMin + (RULES.flowMax - RULES.flowMin) * k;
 }
 
 /** Radius einer Zelle in Welteinheiten, wächst mit der Energie. */

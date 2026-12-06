@@ -306,17 +306,38 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.fillText(String(Math.floor(c.energy)), c.x, c.y + 1);
 
-    // Stufen-Punkte: wie viele Tentakel die Zelle halten darf
+    // Verbindungs-Anzeige unter der Zelle: belegt (gefüllt), noch frei (Ring), gesperrt (blass)
     if (c.owner !== 'neutral') {
       const slots = maxTentaclesFor(effectiveEnergy(state, c));
+      let used = 0;
+      for (const t of state.tentacles) if (t.from === c.id && t.state !== 'retracting') used++;
+      const free = Math.max(0, slots - used);
+      const y = c.y + r + 26;
+      const pulse = 0.5 + 0.5 * Math.sin(time * 4);
+      // Heller Untergrund, damit die Punkte auch über Tentakeln und dem Raster lesbar bleiben
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.beginPath();
+      ctx.roundRect(c.x - 50, y - 16, 100, 32, 16);
+      ctx.fill();
       for (let i = 0; i < 3; i++) {
-        const a = Math.PI / 2 + (i - 1) * 0.32;
-        const x = c.x + Math.cos(a) * (r + 15);
-        const y = c.y + Math.sin(a) * (r + 15);
-        ctx.fillStyle = i < slots ? color : 'rgba(15, 23, 42, 0.14)';
+        const x = c.x + (i - 1) * 32;
         ctx.beginPath();
-        ctx.arc(x, y, 5, 0, TWO_PI);
-        ctx.fill();
+        if (i < used) {
+          ctx.fillStyle = color;
+          ctx.arc(x, y, 11, 0, TWO_PI);
+          ctx.fill();
+        } else if (i < used + free) {
+          ctx.arc(x, y, 9 + pulse * 1.5, 0, TWO_PI);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 4.5;
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+          ctx.arc(x, y, 6, 0, TWO_PI);
+          ctx.fill();
+        }
       }
     }
 

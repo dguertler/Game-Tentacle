@@ -342,8 +342,8 @@ function releaseOpponent(state: GameState, t: Tentacle): void {
 }
 
 /**
- * 2. Energiefluss: Die Regeneration (plus Überlauf) einer Zelle wird gleichmäßig auf ihre
- * angehängten und kämpfenden Tentakel verteilt. Sobald sich auf einem Tentakel 1 Energie
+ * 2. Energiefluss: Jeder angehängte oder kämpfende Tentakel sendet mit der Rate seiner Startzelle
+ * (steigt mit deren Energie); Überlauf wird aufgeteilt. Sobald sich auf einem Tentakel 1 Energie
  * angesammelt hat, startet ein Energiepunkt. Ohne solche Tentakel wächst die Zelle selbst.
  */
 function distributeFlow(state: GameState, dt: number): void {
@@ -354,13 +354,14 @@ function distributeFlow(state: GameState, dt: number): void {
   }
 
   for (const cell of cells) {
-    const regen = cell.owner === 'neutral' ? 0 : regenFor(effectiveEnergy(state, cell)) * dt;
+    const rate = cell.owner === 'neutral' ? 0 : regenFor(cell.energy) * dt;
     const outputs = outputsByCell[cell.id] ?? 0;
     if (outputs === 0) {
-      cell.energy += regen;
+      cell.energy += rate;
       shareByCell[cell.id] = 0;
     } else {
-      shareByCell[cell.id] = (regen + cell.overflow) / outputs;
+      // Jede Verbindung sendet mit voller Rate; nur weitergeleitete Punkte werden aufgeteilt.
+      shareByCell[cell.id] = rate + cell.overflow / outputs;
     }
     cell.overflow = 0;
   }

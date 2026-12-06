@@ -23,10 +23,11 @@ describe('Regeln', () => {
     expect(tentacleEnergy(800)).toBeCloseTo(2 * tentacleEnergy(400));
   });
 
-  it('Regeneration steigt mit der Stufe', () => {
-    expect(regenFor(5)).toBe(1.5);
-    expect(regenFor(20)).toBe(2);
-    expect(regenFor(50)).toBe(2.5);
-    expect(regenFor(90)).toBe(3);
+  it('Punkte pro Sekunde steigen mit der Energie der Zelle', () => {
+    expect(regenFor(0)).toBe(1);
+    expect(regenFor(50)).toBe(2);
+    expect(regenFor(100)).toBe(3);
+    expect(regenFor(150)).toBe(3);
+    expect(regenFor(80)).toBeGreaterThan(regenFor(40));
   });
 });
