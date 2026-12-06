@@ -272,6 +272,16 @@ export class AiController {
         }
       }
 
+      // Versorgung einer vollen Zelle, die nichts weitergibt, verpufft: Quelle wieder freimachen.
+      // (Typisch nach dem Erobern eines Mitochondriums: Der Eroberungs-Tentakel speist es weiter,
+      // die Quelle kommt nie wieder auf Angriffsenergie.) Mitochondrien selbst dürfen weiter speisen.
+      if (
+        target.owner === me && src.kind !== 'mito' && t.state === 'attached' &&
+        target.energy >= 95 && activeOutgoing(state, target.id) === 0 && (threat[target.id] ?? 0) === 0
+      ) {
+        actions.push({ kind: 'retract', tentacle: t.id, score: 0.9 });
+      }
+
       // Bedrohte Quelle mit wenig Energie: Unterstützung für Dritte abbrechen.
       if (this.f.defendOn && target.owner === me && (threat[src.id] ?? 0) > 0 && src.energy < 12) {
         actions.push({ kind: 'retract', tentacle: t.id, score: 1.2 });
@@ -333,6 +343,17 @@ export class AiController {
       // Je knapper die bedrohte Zelle, desto dringender.
       const urgency = t / Math.max(target.energy, 3);
       return Math.min(2.5, 0.6 + urgency * 4) * (20 / (cost + 20)) * this.f.defend;
+    }
+    // Mitochondrium kann nur eigene Zellen versorgen: seine starke Regeneration an die Front geben,
+    // bevorzugt an Zellen, die gerade angreifen oder nah am Gegner liegen.
+    if (src.kind === 'mito') {
+      if (src.energy < 40 || target.kind === 'mito') return 0;
+      const self = this.frontDistance(state, src);
+      const front = this.frontDistance(state, target);
+      let score = 0.5 * (20 / (cost + 20)) * (front <= self ? 1.4 : 0.8);
+      if (outputs(state, target.id) > 0) score *= 1.4;
+      if (target.energy >= 90 && outputs(state, target.id) === 0) score *= 0.5;
+      return score;
     }
     // Volle Zelle ohne Ausgänge verschwendet Regeneration → zur Front weiterleiten.
     if (src.energy >= 95 && outputs(state, src.id) === 0 && activeOutgoing(state, src.id) === 0) {
