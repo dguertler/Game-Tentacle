@@ -13,8 +13,6 @@ const FACTION_COLOR: Record<Faction, string> = {
 };
 
 const TENTACLE_WIDTH = 11;
-const PULSE_SPACING = 56;
-const PULSE_SPEED = 140;
 const MEMBRANE_POINTS = 28;
 const TWO_PI = Math.PI * 2;
 
@@ -31,10 +29,16 @@ export class Renderer {
   private readonly radii: number[] = [];
   /** Kurzes Aufleuchten nach Übernahme / Treffer. */
   private readonly flash: number[] = [];
+  /** Kurzes Zucken einer Zelle, wenn ein Energiepunkt ankommt. */
+  private readonly bump: number[] = [];
+  /** Geglättete Ausdehnung (die Clash-Front springt in der Logik punktweise). */
+  private readonly shownExtent = new Map<number, number>();
 
   reset(): void {
     this.radii.length = 0;
     this.flash.length = 0;
+    this.bump.length = 0;
+    this.shownExtent.clear();
     this.particles.clear();
   }
 
@@ -68,6 +72,9 @@ export class Renderer {
           this.particles.burst(this.p.x, this.p.y, COLORS.ink, 4, 200, 3);
           break;
         }
+        case 'packet-hit':
+          this.bump[e.cellId] = 1;
+          break;
         case 'attach': {
           const t = getTentacle(state, e.tentacleId);
           const c = t && state.cells[t.to];
@@ -97,7 +104,24 @@ export class Renderer {
       this.radii[c.id] = r === undefined ? target : r + (target - r) * k;
       const f = this.flash[c.id];
       if (f) this.flash[c.id] = Math.max(0, f - dt * 2.5);
+      const b = this.bump[c.id];
+      if (b) this.bump[c.id] = Math.max(0, b - dt * 7);
     }
+    const ke = 1 - Math.exp(-12 * dt);
+    for (const t of state.tentacles) {
+      const target = Math.min(Math.max(t.extent, 0), t.length);
+      const shown = this.shownExtent.get(t.id);
+      this.shownExtent.set(t.id, shown === undefined || t.state !== 'clashing' ? target : shown + (target - shown) * ke);
+    }
+    if (this.shownExtent.size > state.tentacles.length * 2 + 16) {
+      for (const id of [...this.shownExtent.keys()]) {
+        if (!state.tentacles.some((t) => t.id === id)) this.shownExtent.delete(id);
+      }
+    }
+  }
+
+  private extentOf(t: Tentacle): number {
+    return this.shownExtent.get(t.id) ?? Math.min(Math.max(t.extent, 0), t.length);
   }
 
   /**
@@ -132,20 +156,17 @@ export class Renderer {
   }
 
   private drawTentacle(ctx: CanvasRenderingContext2D, state: GameState, t: Tentacle, time: number): void {
-    if (t.extent <= 0 || t.length <= 0) return;
+    const extent = this.extentOf(t);
+    if (extent <= 0 || t.length <= 0) return;
     const c = this.setCurve(state, t);
-    const tEnd = Math.min(t.extent / t.length, 1);
+    const tEnd = Math.min(extent / t.length, 1);
     const color = FACTION_COLOR[t.owner];
     const retracting = t.state === 'retracting';
-
-    // Teilkurve 0..tEnd (de Casteljau): Kontrollpunkt = lerp(P0, C, tEnd).
-    const qx = c.x0 + (c.cx - c.x0) * tEnd;
-    const qy = c.y0 + (c.cy - c.y0) * tEnd;
     const tip = curvePoint(c, tEnd, this.p);
 
     ctx.beginPath();
     ctx.moveTo(c.x0, c.y0);
-    ctx.quadraticCurveTo(qx, qy, tip.x, tip.y);
+    ctx.lineTo(tip.x, tip.y);
     ctx.strokeStyle = color;
     ctx.globalAlpha = retracting ? 0.12 : 0.18;
     ctx.lineWidth = TENTACLE_WIDTH * 2;
@@ -163,21 +184,23 @@ export class Renderer {
       ctx.fill();
     }
 
-    // Energie-Impulse fließen Richtung Ziel bzw. Front.
-    if (t.state === 'attached' || t.state === 'clashing') {
-      const reach = t.extent;
-      const offset = (time * PULSE_SPEED) % PULSE_SPACING;
-      ctx.fillStyle = '#ffffff';
-      for (let d = offset; d < reach; d += PULSE_SPACING) {
-        const pt = curvePoint(c, d / t.length, this.q);
-        // Impulse werden zur Mitte hin größer, an den Enden kleiner.
-        const s = Math.sin((d / reach) * Math.PI);
-        ctx.globalAlpha = 0.55 + 0.4 * s;
+    // Energiepunkte: jeder Punkt = 1 Energie. Der Tentakel wölbt sich pulsierend um jeden Punkt.
+    if (t.packets.length > 0) {
+      for (let i = 0; i < t.packets.length; i++) {
+        const pos = Math.min(t.packets[i] as number, extent);
+        const pt = curvePoint(c, pos / t.length, this.q);
+        const pulse = 0.5 + 0.5 * Math.sin(time * 11 - pos * 0.045);
+        ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 2 + 2.2 * s, 0, TWO_PI);
+        ctx.arc(pt.x, pt.y, TENTACLE_WIDTH * (0.85 + 0.35 * pulse), 0, TWO_PI);
         ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.75 + 0.25 * pulse;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 3.2 + 2.2 * pulse, 0, TWO_PI);
+        ctx.fill();
+        ctx.globalAlpha = 1;
       }
-      ctx.globalAlpha = 1;
     }
   }
 
@@ -185,7 +208,7 @@ export class Renderer {
     for (const t of state.tentacles) {
       if (t.state !== 'clashing' || t.opponent < 0 || t.id > t.opponent) continue;
       const c = this.setCurve(state, t);
-      const pt = curvePoint(c, t.extent / t.length, this.p);
+      const pt = curvePoint(c, this.extentOf(t) / t.length, this.p);
       const wobble = 1 + Math.sin(time * 18 + t.id) * 0.18;
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = COLORS.ink;
@@ -232,7 +255,9 @@ export class Renderer {
     const color = FACTION_COLOR[c.owner];
     const base = this.radiusOf(c);
     const breathe = 1 + Math.sin(time * 2.3 + c.id * 1.7) * 0.03;
-    const r = base * breathe;
+    const bump = this.bump[c.id] ?? 0;
+    // Ankommender Punkt: kurzes Aufblähen (Sinus-Puls über die Abklingzeit).
+    const r = base * breathe * (1 + 0.07 * Math.sin(bump * Math.PI));
     const flash = this.flash[c.id] ?? 0;
 
     // Hof

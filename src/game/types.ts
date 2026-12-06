@@ -11,6 +11,8 @@ export interface Cell {
   energy: number;
   /** Überlauf aus dem letzten Tick, der über ausgehende Tentakel weitergeleitet wird. */
   overflow: number;
+  /** Reihum-Zähler: auf welchen ausgehenden Tentakel der nächste durchgereichte Punkt geht. */
+  relay: number;
 }
 
 /**
@@ -33,6 +35,13 @@ export interface Tentacle {
   state: TentacleState;
   /** Gegnerischer Tentakel im Clash, sonst -1. */
   opponent: number;
+  /**
+   * Energiepunkte unterwegs: Position jedes Punkts ab der Startzelle (älteste zuerst).
+   * Jeder Punkt ist genau 1 Energie.
+   */
+  packets: number[];
+  /** Angesammelte Bruchteile des Flusses, bis ein ganzer Punkt losgeschickt wird. */
+  pending: number;
 }
 
 /** Energie-Schub nach einem Cut, fliegt schnell ins Ziel. */
@@ -57,10 +66,12 @@ export type GameEvent =
   | { type: 'retract'; tentacleId: number; reason: RetractReason }
   | { type: 'cut'; tentacleId: number; fraction: number; burst: number }
   | { type: 'burst-hit'; cellId: number; owner: ActiveFaction; amount: number }
+  | { type: 'packet-hit'; cellId: number; owner: ActiveFaction; tentacleId: number }
+  | { type: 'relay'; cellId: number; tentacleId: number }
   | { type: 'capture'; cellId: number; from: Faction; to: ActiveFaction }
   | { type: 'game-over'; status: Exclude<GameStatus, 'playing'> };
 
-export type RetractReason = 'manual' | 'cut' | 'no-energy' | 'capacity' | 'captured' | 'clash-lost';
+export type RetractReason = 'manual' | 'cut' | 'no-energy' | 'capacity' | 'captured' | 'clash-lost' | 'reversed';
 
 export interface GameState {
   cells: Cell[];
@@ -97,7 +108,6 @@ export type ConnectError =
   | 'same-cell'
   | 'not-owner'
   | 'no-capacity'
-  | 'exists'
-  | 'reverse-own';
+  | 'exists';
 
 export type ConnectResult = { ok: true; tentacleId: number } | { ok: false; reason: ConnectError };

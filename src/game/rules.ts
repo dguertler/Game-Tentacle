@@ -22,8 +22,12 @@ export const RULES = {
   tierThresholds: [10, 40, 80] as const,
   cellRadiusMin: 28,
   cellRadiusMax: 66,
-  /** Krümmung der Tentakel (Anteil der Länge, seitlicher Versatz des Kontrollpunkts). */
-  tentacleBend: 0.12,
+  /** Krümmung der Tentakel (0 = gerade Verbindungen). */
+  tentacleBend: 0,
+  /** Geschwindigkeit der Energiepunkte entlang eines Tentakels. */
+  packetSpeed: 260,
+  /** Ein Clash gilt erst als verloren, wenn die Front so viele Punkte hinter der eigenen Zelle liegt. */
+  clashSlackPackets: 1.5,
 } as const;
 
 /** Wie viele ausgehende Tentakel eine Zelle mit dieser Energie halten darf. */

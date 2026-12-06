@@ -32,6 +32,7 @@ export function createGame(level: LevelDef): GameState {
     owner: def.owner,
     energy: Math.min(Math.max(def.energy, 0), RULES.maxEnergy),
     overflow: 0,
+    relay: 0,
   }));
   return { cells, tentacles: [], bursts: [], events: [], time: 0, status: 'playing', nextId: 1 };
 }
@@ -109,8 +110,6 @@ export function canConnect(state: GameState, fromId: number, toId: number): Conn
   const existing = findTentacle(state, fromId, toId, from.owner);
   // Ein gerade einziehender Tentakel darf wieder ausgefahren werden.
   if (existing && existing.state !== 'retracting') return 'exists';
-  const reverse = findTentacle(state, toId, fromId, from.owner);
-  if (reverse && reverse.state !== 'retracting') return 'reverse-own';
   if (!existing && freeSlots(state, from) <= 0) return 'no-capacity';
   return null;
 }
@@ -122,6 +121,11 @@ export function connect(state: GameState, fromId: number, toId: number): Connect
   const from = state.cells[fromId] as Cell;
   const to = state.cells[toId] as Cell;
   const owner = from.owner as ActiveFaction;
+
+  // Richtungswechsel: Besteht schon eine eigene Verbindung to → from, zieht sie sich zurück
+  // und die neue Verbindung from → to baut sich auf.
+  const reverse = findTentacle(state, toId, fromId, owner);
+  if (reverse && reverse.state !== 'retracting') retract(state, reverse.id, 'reversed');
 
   const existing = findTentacle(state, fromId, toId, owner);
   if (existing) {
@@ -139,6 +143,8 @@ export function connect(state: GameState, fromId: number, toId: number): Connect
     extent: 0,
     state: 'growing',
     opponent: -1,
+    packets: [],
+    pending: 0,
   };
   state.tentacles.push(t);
   state.events.push({ type: 'connect', tentacleId: t.id, owner });
@@ -150,6 +156,7 @@ export function retract(state: GameState, tentacleId: number, reason: RetractRea
   const t = getTentacle(state, tentacleId);
   if (!t || t.state === 'retracting') return false;
   releaseOpponent(state, t);
+  refundPackets(state, t, 0);
   t.state = 'retracting';
   state.events.push({ type: 'retract', tentacleId, reason });
   return true;
@@ -168,7 +175,9 @@ export function cutTentacle(state: GameState, tentacleId: number, fraction: numb
 
   let burstAmount = 0;
   if (t.state === 'attached') {
-    burstAmount = tentacleEnergy(t.length - cutPos);
+    // Äußerer Teil: Tentakel-Energie plus alle Punkte jenseits der Schnittstelle.
+    burstAmount = tentacleEnergy(t.length - cutPos) + countPacketsBeyond(t, cutPos);
+    dropPacketsBeyond(t, cutPos);
     if (burstAmount > EPS) {
       state.bursts.push({
         id: state.nextId++,
@@ -181,10 +190,33 @@ export function cutTentacle(state: GameState, tentacleId: number, fraction: numb
       });
     }
   }
+  if (t.state !== 'attached') dropPacketsBeyond(t, cutPos); // verpuffen mit dem äußeren Teil
   t.extent = cutPos;
   state.events.push({ type: 'cut', tentacleId, fraction: t.length > 0 ? cutPos / t.length : 0, burst: burstAmount });
   retract(state, tentacleId, 'cut');
   return true;
+}
+
+function countPacketsBeyond(t: Tentacle, pos: number): number {
+  let n = 0;
+  for (const p of t.packets) if (p > pos) n++;
+  return n;
+}
+
+function dropPacketsBeyond(t: Tentacle, pos: number): void {
+  let w = 0;
+  for (const p of t.packets) if (p <= pos) t.packets[w++] = p;
+  t.packets.length = w;
+}
+
+/** Punkte bis `fromPos` (und angesammelte Bruchteile) gehen an die Startzelle zurück. */
+function refundPackets(state: GameState, t: Tentacle, fromPos: number): void {
+  const src = state.cells[t.from];
+  let n = 0;
+  for (const p of t.packets) if (p >= fromPos) n++;
+  if (src) src.energy += n + t.pending;
+  t.packets.length = 0;
+  t.pending = 0;
 }
 
 export interface CutHit {
@@ -228,18 +260,6 @@ export function clearEvents(state: GameState): void {
 // Wiederverwendete Puffer: keine Allokationen pro Tick.
 const shareByCell: number[] = [];
 const outputsByCell: number[] = [];
-const inputByTentacle = new Map<number, number>();
-const delivTo: number[] = [];
-const delivOwner: ActiveFaction[] = [];
-const delivAmount: number[] = [];
-let delivCount = 0;
-
-function queueDelivery(to: number, owner: ActiveFaction, amount: number): void {
-  delivTo[delivCount] = to;
-  delivOwner[delivCount] = owner;
-  delivAmount[delivCount] = amount;
-  delivCount++;
-}
 
 export function step(state: GameState, dt: number): void {
   if (state.status !== 'playing') return;
@@ -247,8 +267,7 @@ export function step(state: GameState, dt: number): void {
 
   growTentacles(state, dt);
   distributeFlow(state, dt);
-  resolveClashes(state);
-  applyDeliveries(state);
+  movePackets(state, dt);
   moveBursts(state, dt);
   retractTentacles(state, dt);
   enforceCapacity(state);
@@ -263,7 +282,7 @@ function growTentacles(state: GameState, dt: number): void {
     if (t.state !== 'growing') continue;
     const src = state.cells[t.from] as Cell;
     const opp = findOpponent(state, t);
-    const limit = opp ? t.length - opp.extent : t.length;
+    const limit = opp ? t.length - Math.max(opp.extent, 0) : t.length;
     const advance = Math.min(RULES.growSpeed * dt, Math.max(0, limit - t.extent));
     const cost = tentacleEnergy(advance);
 
@@ -274,7 +293,7 @@ function growTentacles(state: GameState, dt: number): void {
     src.energy = Math.max(0, src.energy - cost);
     t.extent += advance;
 
-    if (opp && t.extent + opp.extent >= t.length - EPS) {
+    if (opp && t.extent + Math.max(opp.extent, 0) >= t.length - EPS) {
       startClash(state, t, opp);
     } else if (!opp && t.extent >= t.length - EPS) {
       t.extent = t.length;
@@ -285,7 +304,7 @@ function growTentacles(state: GameState, dt: number): void {
 }
 
 function startClash(state: GameState, t: Tentacle, opp: Tentacle): void {
-  const excess = t.extent + opp.extent - t.length;
+  const excess = t.extent + Math.max(opp.extent, 0) - t.length;
   if (excess > 0) {
     t.extent -= excess;
     const src = state.cells[t.from] as Cell;
@@ -304,21 +323,21 @@ function releaseOpponent(state: GameState, t: Tentacle): void {
   if (opp && opp.opponent === t.id && opp.state === 'clashing') {
     opp.opponent = -1;
     opp.state = 'growing';
+    if (opp.extent < 0) opp.extent = 0;
   }
   t.opponent = -1;
 }
 
 /**
  * 2. Energiefluss: Die Regeneration (plus Überlauf) einer Zelle wird gleichmäßig auf ihre
- * angehängten und kämpfenden Tentakel verteilt. Ohne solche Tentakel wächst die Zelle selbst.
+ * angehängten und kämpfenden Tentakel verteilt. Sobald sich auf einem Tentakel 1 Energie
+ * angesammelt hat, startet ein Energiepunkt. Ohne solche Tentakel wächst die Zelle selbst.
  */
 function distributeFlow(state: GameState, dt: number): void {
   const cells = state.cells;
   for (let i = 0; i < cells.length; i++) outputsByCell[i] = 0;
   for (const t of state.tentacles) {
-    if (t.state === 'attached' || t.state === 'clashing') {
-      outputsByCell[t.from] = (outputsByCell[t.from] ?? 0) + 1;
-    }
+    if (isFlowing(t)) outputsByCell[t.from] = (outputsByCell[t.from] ?? 0) + 1;
   }
 
   for (const cell of cells) {
@@ -333,46 +352,67 @@ function distributeFlow(state: GameState, dt: number): void {
     cell.overflow = 0;
   }
 
-  delivCount = 0;
-  inputByTentacle.clear();
   for (const t of state.tentacles) {
-    const share = shareByCell[t.from] ?? 0;
-    if (t.state === 'attached') {
-      if (share > 0) queueDelivery(t.to, t.owner, share);
-    } else if (t.state === 'clashing') {
-      inputByTentacle.set(t.id, share);
+    if (!isFlowing(t)) continue;
+    t.pending += shareByCell[t.from] ?? 0;
+    while (t.pending >= 1) {
+      t.pending -= 1;
+      t.packets.push(0);
     }
   }
 }
 
-/** 3. Clash: Die Front verschiebt sich zur Seite mit weniger Zufuhr. */
-function resolveClashes(state: GameState): void {
+function isFlowing(t: Tentacle): boolean {
+  return t.state === 'attached' || t.state === 'clashing';
+}
+
+/**
+ * 3. Energiepunkte wandern. Am Ziel wirkt jeder Punkt als 1 Energie (Unterstützung oder Angriff);
+ * an der Clash-Front schiebt jeder Punkt die Front um eine Punkt-Länge zum Gegner.
+ */
+function movePackets(state: GameState, dt: number): void {
+  const move = RULES.packetSpeed * dt;
+  const push = 1 / RULES.costPerUnit; // Tentakel-Länge, die 1 Energie entspricht
   for (const t of state.tentacles) {
-    if (t.state !== 'clashing' || t.opponent < 0) continue;
-    const opp = getTentacle(state, t.opponent);
-    if (!opp || opp.state !== 'clashing') {
-      t.opponent = -1;
-      t.state = 'growing';
-      continue;
+    if (t.packets.length === 0) continue;
+    const packets = t.packets;
+    for (let i = 0; i < packets.length; i++) packets[i] = (packets[i] as number) + move;
+
+    if (t.state === 'attached') {
+      while (packets.length > 0 && (packets[0] as number) >= t.length) {
+        packets.shift();
+        const target = state.cells[t.to];
+        if (target) deliverPacket(state, target, t);
+        if (state.status !== 'playing' || t.state !== 'attached') break;
+      }
+    } else if (t.state === 'clashing') {
+      const opp = getTentacle(state, t.opponent);
+      while (packets.length > 0 && (packets[0] as number) >= Math.max(t.extent, 0) && opp) {
+        packets.shift();
+        t.extent += push;
+        opp.extent -= push;
+        const slack = RULES.clashSlackPackets * push;
+        if (opp.extent <= -slack) {
+          winClash(state, t, opp);
+          break;
+        }
+      }
+    } else if (t.state === 'growing') {
+      // Front ist weggefallen, Tentakel wächst wieder: Punkte an der Spitze gehen zurück.
+      while (packets.length > 0 && (packets[0] as number) >= t.extent) {
+        packets.shift();
+        const src = state.cells[t.from];
+        if (src) src.energy += 1;
+      }
     }
-    if (t.id > opp.id) continue; // jedes Paar nur einmal
-
-    const net = (inputByTentacle.get(t.id) ?? 0) - (inputByTentacle.get(opp.id) ?? 0);
-    const shift = net / RULES.costPerUnit;
-    if (shift === 0) continue;
-    t.extent += shift;
-    opp.extent -= shift;
-
-    // Verloren hat nur, wer aktiv bis zur eigenen Zelle zurückgedrängt wird. Ein frischer
-    // Gegen-Tentakel mit Ausdehnung 0 hält bei Gleichstand stand und blockiert den Angriff.
-    if (shift > 0 && opp.extent <= EPS) winClash(state, t, opp);
-    else if (shift < 0 && t.extent <= EPS) winClash(state, opp, t);
   }
 }
 
 function winClash(state: GameState, winner: Tentacle, loser: Tentacle): void {
   loser.extent = 0;
   loser.opponent = -1;
+  loser.packets.length = 0; // im Kampf verbraucht
+  loser.pending = 0;
   loser.state = 'retracting'; // Ausdehnung 0: wird im selben Tick entfernt
   winner.opponent = -1;
   winner.extent = Math.min(winner.extent, winner.length);
@@ -386,13 +426,37 @@ function winClash(state: GameState, winner: Tentacle, loser: Tentacle): void {
   state.events.push({ type: 'clash-won', winner: winner.id, loser: loser.id });
 }
 
-/** 4. Lieferungen anwenden: Unterstützung eigener Zellen oder Angriff auf fremde. */
-function applyDeliveries(state: GameState): void {
-  for (let i = 0; i < delivCount; i++) {
-    const cell = state.cells[delivTo[i] as number];
-    if (cell) deliver(state, cell, delivOwner[i] as ActiveFaction, delivAmount[i] as number);
+/**
+ * Ein Punkt erreicht seine Zielzelle. Ist sie eine eigene, volle Zelle, wandert er auf eine
+ * ihrer ausgehenden Verbindungen weiter (reihum); ohne solche verfällt er.
+ */
+function deliverPacket(state: GameState, cell: Cell, t: Tentacle): void {
+  state.events.push({ type: 'packet-hit', cellId: cell.id, owner: t.owner, tentacleId: t.id });
+  if (cell.owner === t.owner && cell.energy + 1 > RULES.maxEnergy) {
+    const out = pickRelay(state, cell);
+    if (out) {
+      out.packets.push(0);
+      state.events.push({ type: 'relay', cellId: cell.id, tentacleId: out.id });
+    }
+    cell.energy = RULES.maxEnergy;
+    return;
   }
-  delivCount = 0;
+  deliver(state, cell, t.owner, 1);
+}
+
+function pickRelay(state: GameState, cell: Cell): Tentacle | undefined {
+  let count = 0;
+  for (const t of state.tentacles) if (t.from === cell.id && isFlowing(t)) count++;
+  if (count === 0) return undefined;
+  const k = cell.relay++ % count;
+  let i = 0;
+  for (const t of state.tentacles) {
+    if (t.from === cell.id && isFlowing(t)) {
+      if (i === k) return t;
+      i++;
+    }
+  }
+  return undefined;
 }
 
 function deliver(state: GameState, cell: Cell, owner: ActiveFaction, amount: number): void {
@@ -409,6 +473,7 @@ function capture(state: GameState, cell: Cell, owner: ActiveFaction, energy: num
   cell.owner = owner;
   cell.energy = Math.min(energy, RULES.maxEnergy);
   cell.overflow = 0;
+  cell.relay = 0;
   for (const t of state.tentacles) {
     if (t.from === cell.id && t.state !== 'retracting') retract(state, t.id, 'captured');
   }

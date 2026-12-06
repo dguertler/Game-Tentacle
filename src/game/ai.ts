@@ -175,6 +175,8 @@ export class AiController {
         for (const target of state.cells) {
           if (target.id === src.id) continue;
           if (canConnect(state, src.id, target.id) !== null) continue;
+          // Eigene Verbindung target → src nicht ständig umdrehen.
+          if (hasOwnLink(state, target.id, src.id, me)) continue;
           const cost = connectionCost(state, src.id, target.id);
           if (src.energy < cost + cfg.reserve) continue;
 
@@ -294,6 +296,7 @@ export class AiController {
     for (const c of state.cells) {
       if (c.owner !== this.faction || c.id === exclude) continue;
       if (freeSlots(state, c) <= 0 || canConnect(state, c.id, targetId) !== null) continue;
+      if (hasOwnLink(state, targetId, c.id, this.faction)) continue;
       if (c.energy < connectionCost(state, c.id, targetId) + this.config.reserve) continue;
       f += regenFor(effectiveEnergy(state, c)) / (outputs(state, c.id) + 1);
     }
@@ -367,4 +370,9 @@ function defenseOf(state: GameState, cell: Cell): number {
 /** Greift `from` gerade `to` mit einem angehängten Tentakel an? */
 function attacks(state: GameState, from: number, to: number): boolean {
   return state.tentacles.some((t: Tentacle) => t.from === from && t.to === to && t.state !== 'retracting');
+}
+
+/** Besteht eine aktive eigene Verbindung from → to? */
+function hasOwnLink(state: GameState, from: number, to: number, owner: ActiveFaction): boolean {
+  return state.tentacles.some((t) => t.from === from && t.to === to && t.owner === owner && t.state !== 'retracting');
 }

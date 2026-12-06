@@ -10,9 +10,10 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 | Energie | 0–100 pro Zelle. Eigene Zellen regenerieren je nach Stufe 1,5 / 2 / 2,5 / 3 pro Sekunde, neutrale nicht. |
 | Stufen | < 10: 0 Tentakel · 10–39: 1 · 40–79: 2 · ab 80: 3. Radius wächst mit der Energie. |
 | Ausfahren | Kostet Energie proportional zur Länge (Energie steckt im Tentakel). Reicht sie nicht, zieht er sich zurück. Beim Ziehen zeigt eine Reichweiten-Vorschau das vorher an. |
-| Fluss | Die Regeneration der Startzelle wird auf ihre Tentakel verteilt. Eigene Zelle = Unterstützung, fremde Zelle = Angriff. |
-| Überlauf | Volle Zellen (100) leiten den Überschuss über ausgehende Tentakel weiter (Versorgungsketten). |
-| Kollision | Gegenseitige Angriffe: Die Front verschiebt sich zur Seite mit weniger Zufuhr pro Sekunde. Erreicht sie eine Zelle, wird diese angegriffen. |
+| Fluss | Die Regeneration der Startzelle wird auf ihre Tentakel verteilt und wandert als Energiepunkte zum Ziel. Jeder Punkt = 1 Energie: +1 bei eigener Zelle, −1 bei fremder. |
+| Überlauf | Kommt ein Punkt an einer vollen eigenen Zelle (100) an, wandert er reihum auf deren ausgehende Verbindungen weiter; ohne solche verfällt er. |
+| Richtungswechsel | Besteht eine eigene Verbindung b → a und man zieht a → b, zieht sich b → a zurück und a → b baut sich auf. |
+| Kollision | Gegenseitige Angriffe: Jeder ankommende Punkt schiebt die Front ein Stück zum Gegner. Erreicht sie dessen Zelle, wird diese angegriffen. |
 | Cut | Energie zwischen Schnittstelle und Ziel schießt als Burst ins Ziel, der Rest zieht sich zur Startzelle zurück. |
 | Übernahme | Alle ausgehenden Tentakel der Zelle ziehen sich zurück, ihre Energie geht an den neuen Besitzer. |
 | Sieg / Niederlage | Sieg: Gegner hat keine Zelle mehr. Niederlage: Spieler hat keine Zelle mehr. |
@@ -37,7 +38,7 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 
 - Hintergrund `#fcfbfc` mit dezentem Punkt-Raster
 - Spieler `#0d9488`, Gegner `#e11d48`, Neutral `#64748b`
-- Pulsierende Zellen, gebogene Bezier-Tentakel mit fließenden Energie-Impulsen, Partikel bei Übernahmen und Cuts
+- Pulsierende Zellen, gerade Tentakel mit pulsierenden Energiepunkten (Zielzelle zuckt bei Ankunft), Partikel bei Übernahmen und Cuts
 - HUD oben: Level, Neustart, Pause; animierte Tutorial-Hand in Level 1
 
 ## Etappen

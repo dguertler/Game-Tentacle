@@ -32,9 +32,9 @@ export const LEVELS: readonly LevelDef[] = [
     hint: 'Zwei Gegner greifen von beiden Seiten an. Sichere die Mitte.',
     difficulty: 'medium',
     cells: [
-      p(500, 1340, 60),
-      e(230, 260, 30),
-      e(770, 260, 30),
+      p(500, 1340, 65),
+      e(230, 260, 28),
+      e(770, 260, 28),
       n(500, 1060, 16),
       n(190, 1160, 10),
       n(810, 1160, 10),

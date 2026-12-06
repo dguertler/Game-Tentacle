@@ -26,7 +26,7 @@ function connected(state: GameState, from: number, to: number): Tentacle {
 function totalEnergy(s: GameState): number {
   let e = 0;
   for (const c of s.cells) e += c.energy + c.overflow;
-  for (const t of s.tentacles) e += tentacleEnergy(t.extent);
+  for (const t of s.tentacles) e += tentacleEnergy(Math.max(t.extent, 0)) + t.packets.length + t.pending;
   for (const b of s.bursts) e += b.amount;
   return e;
 }
@@ -59,13 +59,23 @@ describe('Verbinden', () => {
     expect(canConnect(s, 0, 1)).toBeNull();
   });
 
-  it('verbietet Doppel- und Gegen-Tentakel derselben Fraktion', () => {
+  it('verbietet doppelte Tentakel', () => {
     const s = base();
     connected(s, 0, 1);
     expect(canConnect(s, 0, 1)).toBe('exists');
-    s.cells[2]!.energy = 30;
-    connected(s, 2, 0);
-    expect(canConnect(s, 0, 2)).toBe('reverse-own');
+  });
+
+  it('Richtungswechsel: a → b ersetzt eine bestehende eigene Verbindung b → a', () => {
+    const s = game([cell(0, 0, 'player', 60), cell(400, 0, 'player', 60), cell(900, 900, 'enemy', 10)]);
+    const ba = connected(s, 1, 0);
+    runUntil(s, () => ba.state === 'attached');
+    expect(canConnect(s, 0, 1)).toBeNull();
+    const ab = connected(s, 0, 1);
+    expect(ba.state).toBe('retracting');
+    expect(s.events.some((e) => e.type === 'retract' && e.reason === 'reversed')).toBe(true);
+    runUntil(s, () => ab.state === 'attached', 5);
+    expect(ab.state).toBe('attached');
+    expect(s.tentacles.includes(ba)).toBe(false);
   });
 
   it('eine Zelle mit 50 Energie hält genau 2 Tentakel', () => {
@@ -115,8 +125,8 @@ describe('Fluss, Angriff und Übernahme', () => {
     const dst = s.cells[1]!.energy;
     run(s, 5);
     expect(s.cells[0]!.energy).toBeCloseTo(src, 5);
-    // Ziel: eigene Regeneration (Stufe 1→2) + die der Quelle (Stufe 2)
-    const gain = s.cells[1]!.energy - dst;
+    // Ziel: eigene Regeneration (Stufe 1→2) + die der Quelle (Stufe 2); ein Teil ist noch unterwegs.
+    const gain = s.cells[1]!.energy - dst + t.packets.length + t.pending;
     expect(gain).toBeGreaterThanOrEqual(5 * (regenFor(20) + regenFor(50)) - 0.1);
     expect(gain).toBeLessThanOrEqual(5 * (regenFor(50) + regenFor(50)) + 0.1);
   });
@@ -169,12 +179,16 @@ describe('Überlauf', () => {
     const b = connected(s, 1, 2);
     runUntil(s, () => a.state === 'attached' && b.state === 'attached');
     s.cells[1]!.energy = 100;
-    const before = s.cells[2]!.energy;
-    run(s, 5);
-    // Zelle 2: eigene Regen (2→2,5) + Regen von 1 (3) + Überlauf von 0 über 1 (3)
-    const gain = s.cells[2]!.energy - before;
-    expect(gain).toBeGreaterThanOrEqual(5 * (2 + 3 + 3) - 0.1);
-    expect(gain).toBeLessThanOrEqual(5 * (2.5 + 3 + 3) + 0.1);
+    run(s, 4); // Punkte sind jetzt auf beiden Strecken unterwegs
+    s.cells[1]!.energy = 100;
+    s.cells[2]!.energy = 10; // Platz bis zur Obergrenze lassen
+    run(s, 8);
+    // Zelle 2: eigene Regen (2–3) + Regen von 1 (3) + durchgereichte Punkte von 0 (3)
+    const gain = s.cells[2]!.energy - 10;
+    expect(gain).toBeGreaterThanOrEqual(8 * (2 + 3 + 3) - 3);
+    expect(gain).toBeLessThanOrEqual(8 * (3 + 3 + 3) + 3);
+    expect(s.cells[1]!.energy).toBe(100);
+    expect(s.events.some((e) => e.type === 'relay' && e.cellId === 1)).toBe(true);
   });
 
   it('ohne ausgehende Tentakel verfällt der Überschuss', () => {
@@ -182,6 +196,56 @@ describe('Überlauf', () => {
     run(s, 3);
     expect(s.cells[0]!.energy).toBe(100);
     expect(s.cells[0]!.overflow).toBeLessThan(0.1);
+  });
+});
+
+describe('Energiepunkte', () => {
+  it('Energie fließt in ganzen Punkten: jede Ankunft zieht beim Gegner genau 1 ab', () => {
+    const s = game([cell(0, 0, 'player', 60), cell(400, 0, 'neutral', 50), cell(900, 900, 'enemy', 10)]);
+    const t = connected(s, 0, 1);
+    runUntil(s, () => t.state === 'attached');
+    const seen = new Set<number>();
+    for (let i = 0; i < 600; i++) {
+      step(s, 1 / 60);
+      seen.add(s.cells[1]!.energy);
+      for (const p of t.packets) expect(p).toBeLessThanOrEqual(t.length + RULES.packetSpeed / 60);
+    }
+    // Neutrale Zelle regeneriert nicht: ihre Energie ändert sich nur in ganzen Schritten.
+    for (const e of seen) expect(Number.isInteger(e)).toBe(true);
+    expect(s.cells[1]!.energy).toBeLessThan(50);
+    expect(s.events.some((e) => e.type === 'packet-hit' && e.cellId === 1)).toBe(true);
+  });
+
+  it('Punkte brauchen Zeit: Ankunft erst nach length / packetSpeed', () => {
+    const s = game([cell(0, 0, 'player', 100), cell(520, 0, 'neutral', 50), cell(900, 900, 'enemy', 10)]);
+    const t = connected(s, 0, 1);
+    runUntil(s, () => t.state === 'attached');
+    s.events.length = 0;
+    const firstPacket = runUntil(s, () => t.packets.length > 0, 5);
+    const arrival = runUntil(s, () => s.events.some((e) => e.type === 'packet-hit'), 5);
+    expect(firstPacket).toBeLessThan(1);
+    expect(arrival).toBeCloseTo(520 / RULES.packetSpeed, 1);
+  });
+
+  it('eine volle Zelle ohne ausgehende Verbindung lässt ankommende Punkte verfallen', () => {
+    const s = game([cell(0, 0, 'player', 100), cell(400, 0, 'player', 100), cell(900, 900, 'enemy', 10)]);
+    const t = connected(s, 0, 1);
+    runUntil(s, () => t.state === 'attached');
+    run(s, 5);
+    expect(s.cells[1]!.energy).toBe(100);
+    expect(s.events.some((e) => e.type === 'relay')).toBe(false);
+  });
+
+  it('beim Einziehen gehen Punkte unterwegs an die Startzelle zurück', () => {
+    const s = game([cell(0, 0, 'player', 100), cell(600, 0, 'neutral', 90), cell(900, 900, 'enemy', 10)]);
+    const t = connected(s, 0, 1);
+    runUntil(s, () => t.state === 'attached');
+    run(s, 1.5);
+    const total = totalEnergy(s);
+    expect(t.packets.length).toBeGreaterThan(0);
+    retract(s, t.id);
+    expect(t.packets).toHaveLength(0);
+    expect(totalEnergy(s)).toBeCloseTo(total, 5);
   });
 });
 
@@ -194,9 +258,9 @@ describe('Clash', () => {
     expect(p.state).toBe('clashing');
     expect(e.state).toBe('clashing');
     expect(Math.abs(p.extent - 200)).toBeLessThan(5);
-    const front = p.extent;
     run(s, 5);
-    expect(p.extent).toBeCloseTo(front, 5);
+    // Die Front pendelt punktweise um die Mitte.
+    expect(Math.abs(p.extent - 200)).toBeLessThanOrEqual(2 / RULES.costPerUnit + 1);
     expect(p.extent + e.extent).toBeCloseTo(400, 5);
   });
 
