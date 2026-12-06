@@ -6,10 +6,17 @@ import { forEachTrailPoint, TRAIL_LIFETIME, type CutGesture, type InputControlle
 import { COLORS } from './background';
 import { ParticleSystem } from '../../../core-framework/render/particles';
 
+/** Liest die Farben jedes Mal frisch, damit ein Skin-Wechsel sofort wirkt. */
 const FACTION_COLOR: Record<Faction, string> = {
-  player: COLORS.player,
-  enemy: COLORS.enemy,
-  neutral: COLORS.neutral,
+  get player() {
+    return COLORS.player;
+  },
+  get enemy() {
+    return COLORS.enemy;
+  },
+  get neutral() {
+    return COLORS.neutral;
+  },
 };
 
 const TENTACLE_WIDTH = 11;
@@ -373,6 +380,41 @@ export class Renderer {
     }
   }
 
+  /**
+   * Zelltyp-Kennzeichen: Brutzelle = kreisende Keime im Inneren, Bollwerk = doppelte,
+   * eckige Panzerung um die Zelle.
+   */
+  private drawKind(ctx: CanvasRenderingContext2D, c: Cell, r: number, time: number): void {
+    if (c.kind === 'nursery') {
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.8;
+      for (let i = 0; i < 6; i++) {
+        const a = time * 0.9 + (i / 6) * TWO_PI;
+        ctx.beginPath();
+        ctx.arc(c.x + Math.cos(a) * r * 0.76, c.y + Math.sin(a) * r * 0.76, Math.max(4, r * 0.1), 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else if (c.kind === 'bulwark') {
+      ctx.strokeStyle = COLORS.ink;
+      ctx.globalAlpha = 0.5;
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      for (const k of [1.16, 1.3]) {
+        ctx.beginPath();
+        for (let i = 0; i <= 6; i++) {
+          const a = (i / 6) * TWO_PI + Math.PI / 6;
+          const x = c.x + Math.cos(a) * r * k;
+          const y = c.y + Math.sin(a) * r * k;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   private drawCell(ctx: CanvasRenderingContext2D, state: GameState, c: Cell, time: number, input: InputController): void {
     const color = FACTION_COLOR[c.owner];
     const base = this.radiusOf(c);
@@ -410,6 +452,8 @@ export class Renderer {
     ctx.arc(c.x - r * 0.28, c.y - r * 0.3, r * 0.42, 0, TWO_PI);
     ctx.fill();
     ctx.globalAlpha = 1;
+
+    if (c.kind !== 'normal') this.drawKind(ctx, c, r, time);
 
     // Energie-Anzeige
     ctx.fillStyle = '#ffffff';

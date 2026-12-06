@@ -228,8 +228,8 @@ export class AiController {
   private scoreNeutral(state: GameState, target: Cell, cost: number, share: number): number {
     // Zeit bis zur Eroberung ≈ Wachstum + Energie / Fluss (inkl. bereits laufender eigener Angriffe).
     const flow = share + attackFlow(state, target.id, this.faction);
-    const time = cost / 4 + target.energy / Math.max(flow, 0.1);
-    let score = (14 / (time + 4)) * (1.2 - this.config.aggression * 0.5);
+    const time = cost / 4 + toughness(target) / Math.max(flow, 0.1);
+    let score = (14 / (time + 4)) * (1.2 - this.config.aggression * 0.5) * kindValue(target);
     // Schon angegriffen: Bündeln lohnt, aber nicht unbegrenzt.
     if (attackFlow(state, target.id, this.faction) > 0) score *= this.config.focus ? 1.1 : 0.5;
     return score;
@@ -256,8 +256,8 @@ export class AiController {
       bundled = true;
     }
     if (net <= 0.1) return 0; // aussichtslos
-    const time = cost / 4 + target.energy / net;
-    let score = (16 / (time + 4)) * cfg.aggression;
+    const time = cost / 4 + toughness(target) / net;
+    let score = (16 / (time + 4)) * cfg.aggression * kindValue(target);
     if (bundled) score *= 0.7; // erster Schritt eines gemeinsamen Angriffs
     if (cfg.focus && existing > 0) score *= 1.6;
     // Gegnerische Zellen, die gerade selbst angreifen, sind weich.
@@ -367,4 +367,14 @@ function attacks(state: GameState, from: number, to: number): boolean {
 /** Besteht eine aktive eigene Verbindung from → to? */
 function hasOwnLink(state: GameState, from: number, to: number, owner: ActiveFaction): boolean {
   return state.tentacles.some((t) => t.from === from && t.to === to && t.owner === owner && t.state !== 'retracting');
+}
+
+/** Wie viel Angriffsenergie die Zelle braucht (ein Bollwerk nimmt nur halben Schaden). */
+function toughness(cell: Cell): number {
+  return cell.kind === 'bulwark' ? cell.energy * 2 : cell.energy;
+}
+
+/** Besondere Zellen sind wertvollere Ziele. */
+function kindValue(cell: Cell): number {
+  return cell.kind === 'nursery' ? 1.35 : cell.kind === 'bulwark' ? 1.1 : 1;
 }

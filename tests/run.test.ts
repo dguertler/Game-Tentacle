@@ -130,7 +130,7 @@ describe('Run-Rekord', () => {
     mode.stageWon();
     mode.pick(mode.offer()[0]!.id);
     mode.stageLost();
-    expect(mode.lastEnd).toEqual({ result: 'lost', cleared: 1, newRecord: true });
+    expect(mode.lastEnd).toEqual({ result: 'lost', cleared: 1, newRecord: true, runLevel: 1 });
     mode.start(2);
     mode.stageWon();
     mode.pick(mode.offer()[0]!.id);

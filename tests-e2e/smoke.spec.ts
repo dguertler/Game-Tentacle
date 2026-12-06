@@ -77,8 +77,13 @@ test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({
   });
   await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
   await expect(page.getByText('Neue Bestzeit!')).toBeVisible();
+  // XP-Auswertung: Sieg und Erstabschluss, Konto-Balken hervorgehoben.
+  await expect(page.locator('.xp-line').first()).toHaveText(/^Sieg\s*\+40 XP$/);
+  await expect(page.locator('.xp-line', { hasText: 'Erstes Mal geschafft' })).toBeVisible();
+  await expect(page.locator('.xp-bar.focus[data-track="account"]')).toContainText(/Nur noch \d+ XP bis Level/);
   await page.getByRole('button', { name: 'Levelauswahl' }).last().click();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
+  await expect(page.locator('.account')).toContainText('Konto-Level 1');
 
   await page.reload();
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt.*geschafft/ })).toBeVisible();
@@ -113,9 +118,29 @@ test('Run: nach Level 1 freigeschaltet, Sieg führt zur Fähigkeiten-Auswahl, St
   await winNow();
   await expect(page.getByRole('heading', { name: 'Wähle eine Fähigkeit' })).toBeVisible({ timeout: 5000 });
   await expect(page.locator('.ability-card')).toHaveCount(3);
+  await expect(page.locator('.xp-bar[data-track="run"]')).toContainText('Run-Level 1');
   await page.locator('.ability-card').first().click();
   await expect(page.locator('#hud-level')).toHaveText(/Run · Stufe 2/);
 
   await page.reload();
   await expect(page.getByRole('button', { name: /Run fortsetzen · Stufe 2\/4/ })).toBeVisible();
+});
+
+test('Konto-Level schaltet Farben frei; die Wahl bleibt gespeichert', async ({ page }) => {
+  // Speicherstand mit Konto-Level 2 (100 XP) anlegen.
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'tendril:save',
+      JSON.stringify({ schemaVersion: 4, savedAt: 1, data: { completed: [1], accountXp: 100 } }),
+    );
+  });
+  await page.reload();
+  await expect(page.locator('.account')).toContainText('Konto-Level 2');
+  await expect(page.getByRole('button', { name: 'Moos, ab Konto-Level 6' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Indigo', exact: true }).click();
+  const color = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--player'));
+  expect(await color()).toBe('#4f46e5');
+  await page.reload();
+  expect(await color()).toBe('#4f46e5');
+  await expect(page.getByRole('button', { name: 'Indigo', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

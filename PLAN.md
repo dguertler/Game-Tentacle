@@ -53,7 +53,7 @@ Reihenfolge nach Priorität, je Punkt mit Stopp und Freigabe:
 1. ✅ **Fundament:** Framework/Spiel getrennt, Event-Bus, `game.config.json` (Feature-Flags, `configVersion`), versionierter Speicherstand mit Migration, Screen-Pulse und Kombo-Tonhöhe
 2. ✅ **Telemetrie-Logger** (nur lokal, Cloud-Schnittstelle vorbereitet; keine persönlichen Daten)
 3. ✅ **Runs + Fähigkeiten-Drafting:** Zusatzmodus neben der Kampagne (ab Level 1 frei), 4 Stufen auf erzeugten, punktsymmetrischen Karten (Normal → Normal → Mini-Boss → Machtprobe), nach jedem Sieg 1 aus 3 von 14 Fähigkeiten, 4 Seltenheiten (60/27/10/3 %), Pity-Timer nach 7 Auswahlen, Synergien ab 2 bzw. 3 gleichen Tags ([Speed], [Cut], [Abwehr], [Energie]); Run-Stand bleibt über Neustarts erhalten
-4. **Doppelte Progression** (Run-XP, Konto-Level, Endbildschirm)
+4. ✅ **Doppelte Progression:** XP für Sieg (40), Niederlage (10), Übernahmen (3, max. 15), schnellen Sieg (< 90 s: 15) und Erstabschluss (25). Run-Level im Run (jeder Aufstieg = 1 Reroll-Marke fürs Fähigkeiten-Angebot) und Konto-Level über alle Modi. Konto-Level schaltet frei: Farben (Indigo 2, Moos 6, Bernstein 9), Fähigkeiten (Sabotage 3, Energie-Vampir 5, Kettenblitz 7, Vierter Arm 10), Zelltypen auf Run-Karten (Brutzelle 4: doppelte Energie; Bollwerk 8: halber Schaden, immer als gespiegeltes Paar). Endbildschirme heben den Balken hervor, der am nächsten an 100 % ist. Alte Speicherstände bekommen rückwirkend Konto-XP
 5. **Debug-Dashboard** (3-Finger-Tipp)
 6. **Schwierigkeit** (Skill-Wert, Sägezahn, Near-Miss-Schutz)
 7. **Monetarisierung (simuliert)**

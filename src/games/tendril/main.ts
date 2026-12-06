@@ -7,7 +7,7 @@ import type { ActiveFaction, GameState, LevelDef, Modifiers } from './types';
 import { InputController } from './input/controller';
 import { bindPointer } from '../../core-framework/input/pointer';
 import { lockMobileGestures, measureSafeAreaBottom } from '../../core-framework/platform/mobile';
-import { Background, COLORS } from './render/background';
+import { Background, COLORS, setPlayerColor } from './render/background';
 import { CanvasSurface } from '../../core-framework/render/canvas';
 import { Renderer } from './render/renderer';
 import { ConfigStore } from '../../core-framework/config/config-store';
@@ -23,7 +23,16 @@ import { RunMode } from './run-mode';
 import { createSounds } from './sounds';
 import { Haptics } from '../../core-framework/feedback/haptics';
 import { ProgressStore } from './progress';
-import { Screens } from './ui/screens';
+import { Screens, type XpBarInfo, type XpSummaryInfo } from './ui/screens';
+import {
+  closestToNext,
+  nextUnlock,
+  unlocksBetween,
+  type LevelInfo,
+  type XpGain,
+} from '../../core-framework/progression/progression';
+import { accountInfo, DEFAULT_SKIN, SKINS, skinColor, skinUnlocked, UNLOCKS, unlockText } from './unlocks';
+import { matchXp, total } from './xp';
 import { Tutorial } from './ui/tutorial';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -80,6 +89,15 @@ const sfx = createSounds(progress.data.sound);
 const pulse = new ScreenPulse();
 const combo = new ComboCounter(2.5, 6);
 const haptics = new Haptics(progress.data.haptics);
+/** Vom Spieler übernommene Zellen im laufenden Match (für XP). */
+let matchCaptures = 0;
+
+/** Gewählte Farbe anwenden (nur wenn sie mit dem Konto-Level freigeschaltet ist). */
+function applySkin(): void {
+  const level = accountInfo(progress.data.accountXp).level;
+  setPlayerColor(skinColor(skinUnlocked(progress.data.skin, level) ? progress.data.skin : DEFAULT_SKIN));
+}
+applySkin();
 
 const renderer = new Renderer();
 const background = new Background();
@@ -164,6 +182,7 @@ function startMatch(
   }
   pulse.reset();
   combo.reset();
+  matchCaptures = 0;
   surface.resize();
   setPaused(false);
   matchOpen = true;
@@ -243,12 +262,83 @@ function showMenu(): void {
         startRunStage();
       },
     },
+    accountMenu(),
   );
   surface.resize();
 }
 
+function accountMenu(): Parameters<Screens['showMenu']>[4] {
+  const info = accountInfo(progress.data.accountXp);
+  const next = nextUnlock(UNLOCKS, info.level);
+  const current = skinUnlocked(progress.data.skin, info.level) ? progress.data.skin : DEFAULT_SKIN;
+  return {
+    level: info.level,
+    into: info.into,
+    needed: info.needed,
+    maxed: info.maxed,
+    next: next ? { level: next.level, label: next.label } : undefined,
+    skins: SKINS.map((skin) => {
+      const unlockLevel = UNLOCKS.find((u) => u.kind === 'skin' && u.id === skin.id)?.level ?? 1;
+      return { ...skin, unlocked: unlockLevel <= info.level, unlockLevel, selected: skin.id === current };
+    }),
+    onSkin: (id) => {
+      progress.set('skin', id);
+      applySkin();
+      sfx.play('click');
+    },
+  };
+}
+
+/**
+ * Schreibt die XP des gerade beendeten Matches gut (Konto und ggf. Run) und meldet
+ * Aufstiege und Freischaltungen. `showRunBar`: Run-Balken anzeigen (nur solange der Run weitergeht).
+ */
+function awardXp(won: boolean, firstClear: boolean, showRunBar: boolean): XpSummaryInfo {
+  const lines = matchXp({ won, captures: matchCaptures, seconds: state.time, firstClear });
+  const amount = total(lines);
+  const news: string[] = [];
+  const bars: (XpBarInfo & { after: LevelInfo })[] = [];
+
+  if (mode === 'run') {
+    const run = runMode.addXp(amount);
+    if (run) {
+      if (run.tokens > 0) news.push(`🎲 +${run.tokens} Reroll-${run.tokens === 1 ? 'Marke' : 'Marken'} (Run-Level ${run.gain.after.level})`);
+      if (showRunBar) bars.push(barOf('run', 'Run-Level', run.gain));
+    }
+  }
+
+  const account = progress.addAccountXp(amount);
+  bus.emit('xp_gained', { track: 'account', amount: account.amount, level: account.after.level, source: mode });
+  for (const level of account.levelsGained) {
+    bus.emit('level_up', { track: 'account', level });
+    news.push(`Konto-Level ${level} erreicht!`);
+  }
+  for (const u of unlocksBetween(UNLOCKS, account.before.level, account.after.level)) {
+    bus.emit('unlock_granted', { kind: u.kind, id: u.id, level: u.level });
+    news.push(`Neu: ${u.label} – ${unlockText(u)}`);
+  }
+  bars.push(barOf('account', 'Konto-Level', account));
+  const focus = closestToNext(bars.map((b) => ({ id: b.id, info: b.after })));
+  return { lines, bars, focus, news };
+}
+
+function barOf(id: 'run' | 'account', label: string, gain: XpGain): XpBarInfo & { after: LevelInfo } {
+  const levelUp = gain.levelsGained.length > 0;
+  return {
+    after: gain.after,
+    id,
+    label,
+    level: gain.after.level,
+    into: gain.after.into,
+    needed: gain.after.needed,
+    maxed: gain.after.maxed,
+    fromFraction: levelUp ? 0 : gain.before.fraction,
+    levelUp,
+  };
+}
+
 /** Fähigkeiten-Auswahl nach einem Stufen-Sieg. */
-function showDraft(): void {
+function showDraft(xp?: XpSummaryInfo): void {
   const run = runMode.snapshot;
   if (!run) return showMenu();
   setPaused(true);
@@ -260,6 +350,7 @@ function showDraft(): void {
       options: runMode.offer(),
       owned: inv.list,
       tagCounts: { speed: inv.tagCount('speed'), cut: inv.tagCount('cut'), defense: inv.tagCount('defense'), energy: inv.tagCount('energy') },
+      rerolls: run.rerolls,
     },
     (id) => {
       if (!runMode.pick(id)) return;
@@ -267,12 +358,32 @@ function showDraft(): void {
       haptics.pulse('tap');
       startRunStage();
     },
+    () => {
+      if (!runMode.reroll()) return;
+      sfx.play('click');
+      haptics.pulse('tap');
+      showDraft();
+    },
+    xp,
   );
 }
 
-function showRunEnd(won: boolean, cleared: number, total: number, owned: ReturnType<RunMode['inventory']>['list']): void {
+function showRunEnd(
+  won: boolean,
+  cleared: number,
+  stages: number,
+  owned: ReturnType<RunMode['inventory']>['list'],
+  xp: XpSummaryInfo,
+): void {
   screens.showRunEnd(
-    { won, cleared, total, owned, newRecord: runMode.lastEnd?.newRecord ?? false },
+    {
+      won,
+      cleared,
+      total: stages,
+      owned,
+      newRecord: runMode.lastEnd?.newRecord ?? false,
+      runLevel: runMode.lastEnd?.runLevel ?? 1,
+    },
     {
       again: () => {
         runMode.start();
@@ -280,6 +391,7 @@ function showRunEnd(won: boolean, cleared: number, total: number, owned: ReturnT
       },
       menu: showMenu,
     },
+    xp,
   );
 }
 
@@ -307,7 +419,9 @@ function restartMatch(): void {
 function showResult(): void {
   if (mode === 'run') return showRunResult();
   const won = state.status === 'won';
+  const firstClear = won && !progress.isCompleted(level.id);
   const newBest = won ? progress.recordWin(level.id, state.time) : false;
+  const xp = awardXp(won, firstClear, false);
   tutorialHint.hidden = true;
   const index = LEVELS.indexOf(level);
   const next = LEVELS[index + 1];
@@ -327,6 +441,7 @@ function showResult(): void {
       retry: () => startLevel(level),
       menu: showMenu,
     },
+    xp,
   );
 }
 
@@ -337,16 +452,20 @@ function showRunResult(): void {
   input.cancelAll();
   if (!run) return showMenu();
   const owned = runMode.inventory().list;
-  const total = run.totalStages;
-  if (state.status === 'won') {
+  const stages = run.totalStages;
+  const won = state.status === 'won';
+  // Run-Balken nur zeigen, wenn es danach weitergeht (Sieg, nicht letzte Stufe).
+  const continues = won && run.stage < stages - 1;
+  const xp = awardXp(won, false, continues);
+  if (won) {
     const cleared = run.stage + 1;
     const next = runMode.stageWon();
-    if (next === 'finished') showRunEnd(true, cleared, total, owned);
-    else showDraft();
+    if (next === 'finished') showRunEnd(true, cleared, stages, owned, xp);
+    else showDraft(xp);
   } else {
     const cleared = run.stage;
     runMode.stageLost();
-    showRunEnd(false, cleared, total, owned);
+    showRunEnd(false, cleared, stages, owned, xp);
   }
 }
 
@@ -409,6 +528,7 @@ const loop = new GameLoop({
 
 bus.on('node_captured', (e) => {
   if (e.to === 'player') {
+    matchCaptures++;
     // Schnell aufeinanderfolgende Übernahmen klingen jeweils zwei Halbtöne höher.
     const step = combo.hit(state.time);
     sfx.play('capture-good', feature('comboPitch') ? semitones(step * 2) : 1);

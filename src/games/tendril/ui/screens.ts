@@ -1,6 +1,7 @@
 import { RARITY_LABEL, type Rarity } from '../../../core-framework/inventory/inventory';
 import { SYNERGY_TEXT, TAG_LABEL, TAGS, type AbilityTag, type TendrilAbility } from '../abilities';
 import type { Difficulty, LevelDef } from '../types';
+import type { XpLine } from '../xp';
 
 /*
  * DOM-Overlays über dem Spielfeld: Levelauswahl, Pause und Ergebnis.
@@ -56,6 +57,8 @@ export interface DraftInfo {
   owned: OwnedAbility[];
   /** Synergie-Stufe je Tag vor der Auswahl. */
   tagCounts: Record<AbilityTag, number>;
+  /** Verfügbare Reroll-Marken. */
+  rerolls: number;
 }
 
 export interface RunEndInfo {
@@ -65,6 +68,52 @@ export interface RunEndInfo {
   total: number;
   owned: OwnedAbility[];
   newRecord: boolean;
+  /** Erreichtes Run-Level. */
+  runLevel: number;
+}
+
+/** Ein Fortschrittsbalken (Run-Level oder Konto-Level). */
+export interface XpBarInfo {
+  id: 'run' | 'account';
+  label: string;
+  level: number;
+  into: number;
+  needed: number;
+  maxed: boolean;
+  /** Füllstand vor dem Gewinn (für die Animation); 0 nach einem Aufstieg. */
+  fromFraction: number;
+  levelUp: boolean;
+}
+
+/** XP-Auswertung eines Matches. */
+export interface XpSummaryInfo {
+  lines: XpLine[];
+  bars: XpBarInfo[];
+  /** Hervorgehobener Balken: der am nächsten an 100 %. */
+  focus: 'run' | 'account' | null;
+  /** Neuigkeiten: Aufstiege, Freischaltungen, Reroll-Marken. */
+  news: string[];
+}
+
+export interface SkinOption {
+  id: string;
+  label: string;
+  color: string;
+  unlocked: boolean;
+  /** Konto-Level, ab dem die Farbe frei ist. */
+  unlockLevel: number;
+  selected: boolean;
+}
+
+/** Konto-Level und Farbwahl im Menü. */
+export interface AccountMenuInfo {
+  level: number;
+  into: number;
+  needed: number;
+  maxed: boolean;
+  next?: { level: number; label: string } | undefined;
+  skins: SkinOption[];
+  onSkin(id: string): void;
 }
 
 const DIFFICULTY_LABEL: Record<Difficulty, string> = {
@@ -105,11 +154,13 @@ export class Screens {
     settings: SettingsInfo,
     onSelect: (level: LevelDef) => void,
     run?: RunMenuInfo,
+    account?: AccountMenuInfo,
   ): void {
     const panel = el('div', 'panel');
     const title = el('h1', 'title');
     title.append('Tendr', span('accent', 'i'), 'l');
     panel.append(title, el('p', 'subtitle', 'Verbinde Zellen. Erobere das Feld.'));
+    if (account) panel.append(accountCard(account));
 
     const list = el('div', 'level-list');
     for (const entry of entries) {
@@ -148,6 +199,7 @@ export class Screens {
     };
     row.append(toggle('sound', 'Sound', settings.sound));
     if (settings.hapticsSupported) row.append(toggle('haptics', 'Vibration', settings.haptics));
+    if (account) panel.append(skinPicker(account));
     panel.append(row);
     this.open(panel, false);
   }
@@ -163,7 +215,7 @@ export class Screens {
     this.open(panel, true);
   }
 
-  showResult(info: ResultInfo, handlers: { next(): void; retry(): void; menu(): void }): void {
+  showResult(info: ResultInfo, handlers: { next(): void; retry(): void; menu(): void }, xp?: XpSummaryInfo): void {
     const panel = el('div', 'panel');
     panel.append(el('h2', `result-title ${info.won ? 'won' : 'lost'}`, info.won ? 'Gewonnen!' : 'Verloren'));
     const stats = el('div', 'stats');
@@ -175,6 +227,7 @@ export class Screens {
     stats.append(stat(formatTime(info.seconds), 'Zeit'), stat(`${info.cellsOwned}/${info.cellsTotal}`, 'Zellen'));
     panel.append(stats);
     if (info.won && info.newBest) panel.append(el('p', 'new-best', 'Neue Bestzeit!'));
+    if (xp) panel.append(xpSummary(xp));
     if (info.won && info.hasNext) panel.append(button('Nächstes Level', handlers.next, true));
     panel.append(button(info.won ? 'Nochmal' : 'Nochmal versuchen', handlers.retry, !info.won));
     panel.append(button('Levelauswahl', handlers.menu));
@@ -182,12 +235,13 @@ export class Screens {
   }
 
   /** Nach einem Stufen-Sieg: 1 aus 3 Fähigkeiten wählen. */
-  showDraft(info: DraftInfo, onPick: (id: string) => void): void {
+  showDraft(info: DraftInfo, onPick: (id: string) => void, onReroll: () => void, xp?: XpSummaryInfo): void {
     const panel = el('div', 'panel draft');
     panel.append(
       el('p', 'eyebrow', `Stufe ${info.cleared}/${info.total} geschafft`),
       el('h2', 'draft-title', 'Wähle eine Fähigkeit'),
     );
+    if (xp) panel.append(xpSummary(xp));
     const list = el('div', 'draft-list');
     for (const a of info.options) {
       const card = el('button', `ability-card rarity-${a.rarity}`) as HTMLButtonElement;
@@ -206,12 +260,19 @@ export class Screens {
       list.append(card);
     }
     panel.append(list);
+    if (info.rerolls > 0) {
+      const b = button(`🎲 Neu würfeln · ${info.rerolls} ${info.rerolls === 1 ? 'Marke' : 'Marken'}`, onReroll);
+      b.classList.add('reroll');
+      panel.append(b);
+    } else {
+      panel.append(el('p', 'run-text center', 'Reroll-Marken gibt es für jeden Run-Level-Aufstieg.'));
+    }
     if (info.owned.length > 0) panel.append(ownedList(info.owned, info.tagCounts));
     this.open(panel, false);
   }
 
   /** Ende eines Runs (geschafft oder verloren). */
-  showRunEnd(info: RunEndInfo, handlers: { again(): void; menu(): void }): void {
+  showRunEnd(info: RunEndInfo, handlers: { again(): void; menu(): void }, xp?: XpSummaryInfo): void {
     const panel = el('div', 'panel');
     panel.append(
       el('h2', `result-title ${info.won ? 'won' : 'lost'}`, info.won ? 'Run geschafft!' : 'Run vorbei'),
@@ -222,9 +283,14 @@ export class Screens {
       d.append(el('strong', undefined, value), label);
       return d;
     };
-    stats.append(stat(`${info.cleared}/${info.total}`, 'Stufen'), stat(String(info.owned.length), 'Fähigkeiten'));
+    stats.append(
+      stat(`${info.cleared}/${info.total}`, 'Stufen'),
+      stat(String(info.owned.length), 'Fähigkeiten'),
+      stat(String(info.runLevel), 'Run-Level'),
+    );
     panel.append(stats);
     if (info.newRecord && !info.won) panel.append(el('p', 'new-best', 'Neuer Rekord!'));
+    if (xp) panel.append(xpSummary(xp));
     if (info.owned.length > 0) panel.append(ownedList(info.owned));
     panel.append(button('Neuer Run', handlers.again, true), button('Levelauswahl', handlers.menu));
     this.open(panel, false);
@@ -264,6 +330,89 @@ function ownedList(owned: readonly OwnedAbility[], tagCounts?: Record<AbilityTag
     for (const t of active) box.append(el('div', 'owned-synergy', `[${TAG_LABEL[t]}] ${SYNERGY_TEXT[t][level(tagCounts[t]) - 1]}`));
   }
   return box;
+}
+
+/** XP-Zeilen, Balken (der nächste an 100 % hervorgehoben) und Neuigkeiten. */
+function xpSummary(info: XpSummaryInfo): HTMLElement {
+  const box = el('div', 'xp');
+  const lines = el('div', 'xp-lines');
+  for (const l of info.lines) {
+    const row = el('div', 'xp-line');
+    row.append(el('span', undefined, l.label), el('strong', undefined, `+${l.amount} XP`));
+    lines.append(row);
+  }
+  box.append(lines);
+  for (const bar of info.bars) box.append(xpBar(bar, bar.id === info.focus));
+  for (const n of info.news) box.append(el('div', 'xp-news', n));
+  return box;
+}
+
+function xpBar(bar: XpBarInfo, focus: boolean): HTMLElement {
+  const wrap = el('div', `xp-bar${focus ? ' focus' : ''}`);
+  wrap.dataset.track = bar.id;
+  const head = el('div', 'xp-bar-head');
+  head.append(el('span', 'xp-bar-label', `${bar.label} ${bar.level}`));
+  const rest = bar.needed - bar.into;
+  const caption = bar.maxed
+    ? 'Höchstes Level'
+    : focus
+      ? `Nur noch ${rest} XP bis Level ${bar.level + 1}!`
+      : `${bar.into}/${bar.needed} XP`;
+  head.append(el('span', 'xp-bar-caption', caption));
+  const track = el('div', 'xp-track');
+  const fill = el('div', 'xp-fill');
+  const target = bar.maxed ? 1 : bar.into / Math.max(1, bar.needed);
+  fill.style.width = `${Math.round(bar.fromFraction * 100)}%`;
+  // Nach dem Einblenden zum neuen Stand wachsen lassen.
+  requestAnimationFrame(() => requestAnimationFrame(() => (fill.style.width = `${Math.round(target * 100)}%`)));
+  track.append(fill);
+  track.setAttribute('role', 'progressbar');
+  track.setAttribute('aria-label', `${bar.label} ${bar.level}`);
+  track.setAttribute('aria-valuemin', '0');
+  track.setAttribute('aria-valuemax', String(bar.needed));
+  track.setAttribute('aria-valuenow', String(bar.into));
+  wrap.append(head, track);
+  return wrap;
+}
+
+function accountCard(a: AccountMenuInfo): HTMLElement {
+  const box = el('div', 'account');
+  const head = el('div', 'xp-bar-head');
+  head.append(
+    el('span', 'xp-bar-label', `Konto-Level ${a.level}`),
+    el('span', 'xp-bar-caption', a.maxed ? 'Höchstes Level' : `${a.into}/${a.needed} XP`),
+  );
+  const track = el('div', 'xp-track');
+  const fill = el('div', 'xp-fill');
+  fill.style.width = `${Math.round((a.maxed ? 1 : a.into / Math.max(1, a.needed)) * 100)}%`;
+  track.append(fill);
+  box.append(head, track);
+  if (a.next) box.append(el('div', 'account-next', `Level ${a.next.level}: ${a.next.label}`));
+  return box;
+}
+
+function skinPicker(a: AccountMenuInfo): HTMLElement {
+  const row = el('div', 'skins');
+  row.append(el('span', 'skins-label', 'Farbe'));
+  for (const skin of a.skins) {
+    const b = el('button', `skin${skin.selected ? ' selected' : ''}`) as HTMLButtonElement;
+    b.type = 'button';
+    b.style.setProperty('--skin', skin.color);
+    b.disabled = !skin.unlocked;
+    b.setAttribute('aria-pressed', String(skin.selected));
+    b.setAttribute('aria-label', skin.unlocked ? skin.label : `${skin.label}, ab Konto-Level ${skin.unlockLevel}`);
+    b.title = skin.unlocked ? skin.label : `Ab Level ${skin.unlockLevel}`;
+    if (!skin.unlocked) b.append(el('span', 'skin-lock', String(skin.unlockLevel)));
+    b.addEventListener('click', () => {
+      a.onSkin(skin.id);
+      row.querySelectorAll('.skin').forEach((x) => {
+        x.classList.toggle('selected', x === b);
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+    });
+    row.append(b);
+  }
+  return row;
 }
 
 function runCard(run: RunMenuInfo): HTMLElement {

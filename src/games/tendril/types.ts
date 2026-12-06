@@ -2,8 +2,15 @@ export type Faction = 'player' | 'enemy' | 'neutral';
 /** Fraktionen, die Tentakel ausfahren können. */
 export type ActiveFaction = Exclude<Faction, 'neutral'>;
 
+/**
+ * Zelltypen: normal; Brutzelle (erzeugt doppelt so viel Energie); Bollwerk (nimmt halben Schaden).
+ * Besondere Zelltypen werden mit dem Konto-Level freigeschaltet und erscheinen auf Run-Karten.
+ */
+export type CellKind = 'normal' | 'nursery' | 'bulwark';
+
 export interface Cell {
   readonly id: number;
+  readonly kind: CellKind;
   readonly x: number;
   readonly y: number;
   owner: Faction;
@@ -133,6 +140,8 @@ export interface CellDef {
   y: number;
   owner: Faction;
   energy: number;
+  /** Zelltyp (Standard: normal). */
+  kind?: CellKind;
 }
 
 export type Difficulty = 'easy' | 'medium' | 'hard';

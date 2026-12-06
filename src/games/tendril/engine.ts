@@ -3,6 +3,7 @@ import { RULES, maxTentaclesFor, regenFor, tentacleEnergy } from './rules';
 import type {
   ActiveFaction,
   Cell,
+  CellKind,
   ConnectError,
   ConnectResult,
   Faction,
@@ -21,6 +22,11 @@ import type {
  */
 
 const EPS = 1e-6;
+
+/** Fluss-Faktor je Zelltyp (Brutzelle: doppelt). */
+const KIND_FLOW: Record<CellKind, number> = { normal: 1, nursery: 2, bulwark: 1 };
+/** Schadens-Faktor je Zelltyp (Bollwerk: halb) – gilt auch für neutrale Zellen. */
+const KIND_DAMAGE: Record<CellKind, number> = { normal: 1, nursery: 1, bulwark: 0.5 };
 
 // ---------------------------------------------------------------------------
 // Aufbau & Abfragen
@@ -49,6 +55,7 @@ export function defaultModifiers(): Modifiers {
 export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, Modifiers>> = {}): GameState {
   const cells: Cell[] = level.cells.map((def, id) => ({
     id,
+    kind: def.kind ?? 'normal',
     x: def.x,
     y: def.y,
     owner: def.owner,
@@ -409,7 +416,8 @@ function distributeFlow(state: GameState, dt: number): void {
   for (const cell of cells) {
     const mods = modsOf(state, cell.owner);
     // Gelähmte Zellen (nach einem Cut-Stoß mit Lähmung) senden und regenerieren nicht.
-    const rate = !mods || cell.stunUntil > state.time ? 0 : regenFor(cell.energy) * mods.flow * dt;
+    const rate =
+      !mods || cell.stunUntil > state.time ? 0 : regenFor(cell.energy) * mods.flow * KIND_FLOW[cell.kind] * dt;
     const outputs = outputsByCell[cell.id] ?? 0;
     if (outputs === 0) {
       cell.energy += rate;
@@ -526,12 +534,13 @@ function deliver(state: GameState, cell: Cell, owner: ActiveFaction, amount: num
   if (cell.energy <= 0) capture(state, cell, owner, -cell.energy);
 }
 
-/** Schadens-Faktor einer angegriffenen Zelle (Schild, Membran, Festung). */
+/** Schadens-Faktor einer angegriffenen Zelle (Zelltyp, Schild, Membran, Festung). */
 function damageFactor(state: GameState, cell: Cell): number {
+  const kind = KIND_DAMAGE[cell.kind];
   const mods = modsOf(state, cell.owner);
-  if (!mods) return 1;
+  if (!mods) return kind;
   if (state.time < mods.shieldSeconds) return 0;
-  return mods.damageTaken * (cell.energy >= 80 ? mods.fortress : 1);
+  return kind * mods.damageTaken * (cell.energy >= 80 ? mods.fortress : 1);
 }
 
 /**

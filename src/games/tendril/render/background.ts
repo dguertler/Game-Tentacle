@@ -1,6 +1,15 @@
 import type { Viewport } from '../../../core-framework/render/viewport';
 
-export const COLORS = {
+export const COLORS: {
+  readonly background: string;
+  readonly dot: string;
+  /** Farbe des Spielers – per Skin änderbar (setPlayerColor). */
+  player: string;
+  readonly enemy: string;
+  readonly neutral: string;
+  readonly ink: string;
+  readonly shield: string;
+} = {
   background: '#fcfbfc',
   dot: 'rgba(15, 23, 42, 0.09)',
   player: '#0d9488',
@@ -9,7 +18,13 @@ export const COLORS = {
   ink: '#0f172a',
   /** Schild-Farbe (Abwehr-Fähigkeiten). */
   shield: '#0ea5e9',
-} as const;
+};
+
+/** Setzt die Spielerfarbe (Skin) für Spielfeld und Oberfläche. */
+export function setPlayerColor(color: string): void {
+  COLORS.player = color;
+  if (typeof document !== 'undefined') document.documentElement.style.setProperty('--player', color);
+}
 
 /**
  * Hintergrund mit Punkt-Raster. Das Raster wird einmal pro Größenänderung als Pattern

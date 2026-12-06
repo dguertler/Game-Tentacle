@@ -23,4 +23,12 @@ export interface CoreEvents {
   ability_picked: { id: string; rarity: string; options: string[]; stage: number };
   /** Ein Run endet. `stage` = erreichte Stufe (1-basiert). */
   run_ended: { result: MatchResult; stage: number; totalStages: number; picks: string[] };
+  /** XP gutgeschrieben. `track` z. B. 'account' oder 'run'; `level` = Level danach. */
+  xp_gained: { track: string; amount: number; level: number; source: string };
+  /** Ein Fortschrittsbalken hat ein neues Level erreicht. */
+  level_up: { track: string; level: number };
+  /** Etwas wurde dauerhaft freigeschaltet (z. B. Fähigkeit, Skin, Zelltyp). */
+  unlock_granted: { kind: string; id: string; level: number };
+  /** Ein Fähigkeiten-Angebot wurde mit einer Marke neu gewürfelt. */
+  reroll_used: { stage: number; left: number };
 }

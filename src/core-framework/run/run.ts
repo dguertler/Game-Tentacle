@@ -18,10 +18,16 @@ export interface RunSnapshot {
   awaitingPick: boolean;
   /** Das offene Angebot (gesichert, damit Neuladen kein neues Angebot würfelt). */
   offer: string[];
+  /** Im Run gesammelte XP (Run-Level). */
+  xp: number;
+  /** Marken zum Neu-Würfeln eines Angebots (je Run-Level-Aufstieg eine). */
+  rerolls: number;
+  /** Bereits eingesetzte Marken (macht jedes neue Würfeln anders). */
+  rerollsUsed: number;
 }
 
 export function createRunSnapshot(seed: number, totalStages: number): RunSnapshot {
-  return { seed, stage: 0, totalStages, inventory: [], picks: [], awaitingPick: false, offer: [] };
+  return { seed, stage: 0, totalStages, inventory: [], picks: [], awaitingPick: false, offer: [], xp: 0, rerolls: 0, rerollsUsed: 0 };
 }
 
 /** Prüft gespeicherte Daten; ungültige ergeben null. */
@@ -46,6 +52,9 @@ export function sanitizeRun(raw: unknown): RunSnapshot | null {
     picks,
     awaitingPick: r.awaitingPick === true,
     offer: Array.isArray(r.offer) ? r.offer.filter((o): o is string => typeof o === 'string') : [],
+    xp: int(r.xp, 0) ? r.xp : 0,
+    rerolls: int(r.rerolls, 0) ? r.rerolls : 0,
+    rerollsUsed: int(r.rerollsUsed, 0) ? r.rerollsUsed : 0,
   };
 }
 

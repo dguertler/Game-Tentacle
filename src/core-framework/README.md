@@ -16,9 +16,10 @@ stellt sicher, dass nichts aus `src/games/` importiert wird.
 | `loop/` | Fester 60-Hz-Simulationstakt, entkoppeltes Rendering |
 | `telemetry/` | `TelemetryLogger` (alle Bus-Events lokal mit Sitzung und `configVersion`, Ringpuffer 5000, Cloud-Schnittstelle ohne Upload), `computeMetrics` (Siegquote, Abbruchrate, Sofort-nochmal-Rate, APM, Retention-Schätzung, je Level und Config-Version) |
 | `inventory/` | Fähigkeiten mit 4 Seltenheiten und Tags, `Inventory` (Stapel, Tag-Zählung, Synergie-Stufen), `createOffer` (1 aus n nach Gewicht, Pity-Timer), `nextPity` |
-| `run/` | `RunSnapshot`: Stufen, Inventar, offenes Angebot – speicherbar und geprüft |
+| `run/` | `RunSnapshot`: Stufen, Inventar, offenes Angebot, Run-XP und Reroll-Marken – speicherbar und geprüft |
+| `progression/` | XP-Kurven (`levelInfo`, `gainXp`), `closestToNext` (welcher Balken hervorgehoben wird), Freischalt-Tabellen (`isUnlocked`, `unlocksBetween`, `nextUnlock`) |
 | `util/` | Deterministischer Zufall (`createRng`, `weighted`, `pick`) |
 | `platform/` | Mobile-Gesten sperren, Safe-Area messen |
 
-Geplant (siehe PLAN.md): `progression/`, `difficulty/`,
+Geplant (siehe PLAN.md): `difficulty/`,
 `monetization/`, `multiplayer/`.

@@ -67,6 +67,29 @@ describe('Speicherstand-Migration', () => {
     expect(p.isCompleted(2)).toBe(true);
     expect(p.bestTime(1)).toBe(80);
     expect(p.data.sound).toBe(false);
-    expect(JSON.parse(store.data['tendril:save']!).schemaVersion).toBe(3);
+    expect(JSON.parse(store.data['tendril:save']!).schemaVersion).toBe(4);
+    // Konto-XP rückwirkend: 2 geschaffte Level × 65.
+    expect(p.data.accountXp).toBe(130);
+  });
+
+  it('rechnet bei v3-Ständen Konto-XP aus Leveln und geschafften Runs an', () => {
+    const store = memoryStore({
+      'tendril:save': JSON.stringify({
+        schemaVersion: 3,
+        savedAt: 1,
+        data: { completed: [1, 2, 3], runStats: { started: 4, won: 2, bestStage: 4 }, skin: 'indigo' },
+      }),
+    });
+    const p = new ProgressStore(store);
+    expect(p.data.accountXp).toBe(3 * 65 + 2 * 100);
+    expect(p.data.skin).toBe('indigo');
+  });
+
+  it('schreibt Konto-XP gut und meldet Aufstiege', () => {
+    const p = new ProgressStore(memoryStore());
+    const gain = p.addAccountXp(250);
+    expect(gain.before.level).toBe(1);
+    expect(gain.levelsGained).toEqual([2, 3]);
+    expect(p.data.accountXp).toBe(250);
   });
 });

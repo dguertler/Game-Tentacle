@@ -5,6 +5,8 @@
 import { browserStore, type KeyValueStore } from '../../core-framework/storage/key-value';
 import { SaveStore, type SaveSchema } from '../../core-framework/storage/save-store';
 import { sanitizeRun, type RunSnapshot } from '../../core-framework/run/run';
+import { gainXp, type XpGain } from '../../core-framework/progression/progression';
+import { ACCOUNT_CURVE } from './unlocks';
 
 export type { KeyValueStore };
 
@@ -21,6 +23,10 @@ export interface Progress {
   /** Auswahlen seit dem letzten epischen/legendären Angebot (Pity-Timer, über Runs hinweg). */
   pity: number;
   runStats: RunStats;
+  /** Konto-XP über alle Modi (bestimmt das Konto-Level). */
+  accountXp: number;
+  /** Gewählte Farbe der eigenen Zellen. */
+  skin: string;
 }
 
 export interface RunStats {
@@ -41,6 +47,8 @@ export function defaultProgress(): Progress {
     run: null,
     pity: 0,
     runStats: { started: 0, won: 0, bestStage: 0 },
+    accountXp: 0,
+    skin: 'teal',
   };
 }
 
@@ -69,17 +77,32 @@ export function sanitize(raw: unknown): Progress {
       if (Number.isInteger(v) && (v as number) >= 0) p.runStats[k] = v as number;
     }
   }
+  if (Number.isInteger(r.accountXp) && (r.accountXp as number) >= 0) p.accountXp = r.accountXp as number;
+  if (typeof r.skin === 'string' && /^[a-z]{1,20}$/.test(r.skin)) p.skin = r.skin;
   return p;
+}
+
+/**
+ * v3 → v4: Konto-XP eingeführt. Bisheriger Fortschritt wird grob angerechnet, damit niemand
+ * bei null anfängt: je geschafftem Level 65 XP, je geschafftem Run 100 XP.
+ */
+function addAccountXp(data: unknown): unknown {
+  if (!data || typeof data !== 'object') return data;
+  const d = data as Record<string, unknown>;
+  const completed = Array.isArray(d.completed) ? d.completed.length : 0;
+  const stats = d.runStats as Record<string, unknown> | undefined;
+  const runsWon = Number.isInteger(stats?.won) ? (stats!.won as number) : 0;
+  return { ...d, accountXp: completed * 65 + runsWon * 100 };
 }
 
 export const PROGRESS_SCHEMA: SaveSchema<Progress> = {
   key: 'tendril:save',
-  version: 3,
+  version: 4,
   defaults: defaultProgress,
   sanitize,
   // Version 1 hatte dasselbe Datenformat, nur ohne Umschlag.
   // v2 → v3: Run-Modus (fehlende Felder ergänzt sanitize mit Standardwerten).
-  migrations: { 1: (data) => data, 2: (data) => data },
+  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp },
   legacy: [{ key: 'tendril:v1', version: 1 }],
 };
 
@@ -117,9 +140,17 @@ export class ProgressStore {
     return isBest;
   }
 
-  set<K extends 'tutorialDone' | 'sound' | 'haptics' | 'run' | 'pity'>(key: K, value: Progress[K]): void {
+  set<K extends 'tutorialDone' | 'sound' | 'haptics' | 'run' | 'pity' | 'skin'>(key: K, value: Progress[K]): void {
     this.data[key] = value;
     this.save.save();
+  }
+
+  /** Schreibt Konto-XP gut und gibt den Verlauf (Level vorher/nachher) zurück. */
+  addAccountXp(amount: number): XpGain {
+    const gain = gainXp(ACCOUNT_CURVE, this.data.accountXp, amount);
+    this.data.accountXp += gain.amount;
+    this.save.save();
+    return gain;
   }
 
   /** Speichert nach direkten Änderungen (z. B. an runStats). */

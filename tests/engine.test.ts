@@ -465,3 +465,29 @@ describe('Energieerhaltung', () => {
     expect(totalEnergy(s)).toBeCloseTo(start, 0);
   });
 });
+
+describe('Zelltypen', () => {
+  it('eine Brutzelle erzeugt doppelt so viel Energie', () => {
+    const s = game([
+      { ...cell(100, 100, 'player', 20), kind: 'nursery' },
+      cell(500, 100, 'player', 20),
+      cell(900, 900, 'enemy', 10),
+    ]);
+    run(s, 2);
+    const nursery = s.cells[0]!.energy - 20;
+    const normal = s.cells[1]!.energy - 20;
+    expect(nursery).toBeGreaterThan(normal * 1.9);
+  });
+
+  it('ein Bollwerk nimmt nur halben Schaden – auch als neutrale Zelle', () => {
+    const attack = (kind: 'normal' | 'bulwark') => {
+      const s = game([cell(0, 0, 'player', 100), { ...cell(300, 0, 'neutral', 30), kind }, cell(900, 900, 'enemy', 10)]);
+      const r = connect(s, 0, 1);
+      if (!r.ok) throw new Error(r.reason);
+      return runUntil(s, () => s.cells[1]!.owner === 'player', 120);
+    };
+    const normal = attack('normal');
+    const bulwark = attack('bulwark');
+    expect(bulwark).toBeGreaterThan(normal * 1.5);
+  });
+});

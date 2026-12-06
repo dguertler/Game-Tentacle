@@ -5,7 +5,7 @@
  * Gleicher Seed → gleiche Karte.
  */
 import { createRng, randInt, type Rng } from '../../core-framework/util/random';
-import type { CellDef, Difficulty, LevelDef } from './types';
+import type { CellDef, CellKind, Difficulty, LevelDef } from './types';
 
 export type StageKind = 'normal' | 'boss' | 'power';
 
@@ -56,13 +56,17 @@ interface Point {
 const mirror = (p: Point): Point => ({ x: W - p.x, y: H - p.y });
 const dist = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Karte für Stufe `stage` (0-basiert) eines Runs mit `seed`. */
-export function generateRunLevel(seed: number, stage: number): LevelDef {
+/**
+ * Karte für Stufe `stage` (0-basiert) eines Runs mit `seed`. `kinds`: freigeschaltete
+ * besondere Zelltypen; je Typ wird ein neutrales Paar (Zelle + Spiegelbild) umgewandelt.
+ */
+export function generateRunLevel(seed: number, stage: number, kinds: readonly Exclude<CellKind, 'normal'>[] = []): LevelDef {
   const profile = STAGE_PROFILES[Math.min(stage, STAGE_PROFILES.length - 1)]!;
   const rng = createRng((seed ^ Math.imul(stage + 1, 0x9e3779b1)) >>> 0);
   // Selten findet der Zufall keine zusammenhängende Karte: dann neu würfeln.
   let cells = layout(rng, profile);
   for (let attempt = 0; attempt < 60 && !connected(cells); attempt++) cells = layout(rng, profile);
+  if (kinds.length > 0) assignKinds(cells, kinds, createRng((seed ^ Math.imul(stage + 1, 0x85ebca6b) ^ 0xc311) >>> 0));
   return {
     id: 100 + stage,
     name: `Stufe ${stage + 1} · ${STAGE_LABEL[profile.kind]}`,
@@ -143,6 +147,22 @@ function layout(rng: Rng, profile: StageProfile): CellDef[] {
   }
   if (profile.center) cells.push({ ...center, owner: 'neutral', energy: randInt(rng, 15, 25) });
   return cells.map((c) => ({ ...c, x: Math.round(c.x), y: Math.round(c.y) }));
+}
+
+/** Wandelt je Zelltyp ein neutrales, gespiegeltes Paar um (eigener Zufall: die Karte bleibt gleich). */
+function assignKinds(cells: CellDef[], kinds: readonly Exclude<CellKind, 'normal'>[], rng: Rng): void {
+  const pairs: [CellDef, CellDef][] = [];
+  for (const c of cells) {
+    if (c.owner !== 'neutral' || c.y <= H / 2) continue;
+    const twin = cells.find((o) => o.owner === 'neutral' && o.x === W - c.x && o.y === H - c.y);
+    if (twin) pairs.push([c, twin]);
+  }
+  for (const kind of kinds) {
+    if (pairs.length === 0) return;
+    const [a, b] = pairs.splice(randInt(rng, 0, pairs.length - 1), 1)[0]!;
+    a.kind = kind;
+    b.kind = kind;
+  }
 }
 
 /** Sind alle Zellen über Strecken bis MAX_LINK miteinander verbunden? */

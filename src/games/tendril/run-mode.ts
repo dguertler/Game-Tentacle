@@ -12,6 +12,8 @@ import {
 } from '../../core-framework/inventory/inventory';
 import { createRunSnapshot, isFinalStage, type RunSnapshot } from '../../core-framework/run/run';
 import { createRng, randomSeed } from '../../core-framework/util/random';
+import { gainXp, levelInfo, type XpGain } from '../../core-framework/progression/progression';
+import { abilityPool, accountInfo, cellKinds, RUN_CURVE } from './unlocks';
 import { ABILITIES, resolveModifiers, startBonus, type AbilityTag, type TendrilAbility } from './abilities';
 import { GAME_ID, type TendrilBus } from './events';
 import type { ProgressStore } from './progress';
@@ -31,6 +33,15 @@ export interface RunEnd {
   cleared: number;
   /** Mehr Stufen geschafft als je zuvor? */
   newRecord: boolean;
+  /** Erreichtes Run-Level. */
+  runLevel: number;
+}
+
+/** XP-Gutschrift im Run. */
+export interface RunXpResult {
+  gain: XpGain;
+  /** Neu erhaltene Reroll-Marken (eine je Run-Level-Aufstieg). */
+  tokens: number;
 }
 
 export class RunMode {
@@ -76,7 +87,7 @@ export class RunMode {
     const run = this.snapshot;
     if (!run) return null;
     const inv = this.inventory(run);
-    const level = generateRunLevel(run.seed, run.stage);
+    const level = generateRunLevel(run.seed, run.stage, cellKinds(this.accountLevel));
     const bonus = startBonus(inv);
     if (bonus > 0) {
       level.cells = level.cells.map((c) => (c.owner === 'player' ? { ...c, energy: Math.min(100, c.energy + bonus) } : c));
@@ -112,8 +123,8 @@ export class RunMode {
   offer(run = this.snapshot, reroll = false): TendrilAbility[] {
     if (!run) return [];
     if (run.offer.length > 0 && !reroll) return this.defs(run.offer);
-    const rng = createRng((run.seed + run.stage * 7919 + run.picks.length * 104729 + (reroll ? 31337 : 0)) >>> 0);
-    const offer = createOffer(ABILITIES, this.inventory(run), this.progress.data.pity, rng, this.draft);
+    const rng = createRng((run.seed + run.stage * 7919 + run.picks.length * 104729 + run.rerollsUsed * 31337) >>> 0);
+    const offer = createOffer(abilityPool(this.accountLevel), this.inventory(run), this.progress.data.pity, rng, this.draft);
     this.progress.data.pity = nextPity(this.progress.data.pity, offer);
     run.offer = offer.options.map((a) => a.id);
     this.save(run);
@@ -124,6 +135,30 @@ export class RunMode {
       rerolled: reroll,
     });
     return offer.options;
+  }
+
+  /** Würfelt das offene Angebot mit einer Reroll-Marke neu. */
+  reroll(): TendrilAbility[] | null {
+    const run = this.snapshot;
+    if (!run || !run.awaitingPick || run.rerolls <= 0) return null;
+    run.rerolls--;
+    run.rerollsUsed++;
+    this.bus.emit('reroll_used', { stage: run.stage, left: run.rerolls });
+    return this.offer(run, true);
+  }
+
+  /** Schreibt Run-XP gut; jeder Run-Level-Aufstieg bringt eine Reroll-Marke. */
+  addXp(amount: number): RunXpResult | null {
+    const run = this.snapshot;
+    if (!run) return null;
+    const gain = gainXp(RUN_CURVE, run.xp, amount);
+    run.xp += gain.amount;
+    const tokens = gain.levelsGained.length;
+    run.rerolls += tokens;
+    this.save(run);
+    this.bus.emit('xp_gained', { track: 'run', amount: gain.amount, level: gain.after.level, source: 'match' });
+    for (const level of gain.levelsGained) this.bus.emit('level_up', { track: 'run', level });
+    return { gain, tokens };
   }
 
   /** Wählt eine Fähigkeit aus dem offenen Angebot. */
@@ -154,7 +189,7 @@ export class RunMode {
     const stats = this.progress.data.runStats;
     const newRecord = cleared > stats.bestStage;
     stats.bestStage = Math.max(stats.bestStage, cleared);
-    this.lastEnd = { result, cleared, newRecord };
+    this.lastEnd = { result, cleared, newRecord, runLevel: levelInfo(RUN_CURVE, run.xp).level };
     this.bus.emit('run_ended', {
       result,
       stage: result === 'won' ? run.totalStages : run.stage + 1,
@@ -162,6 +197,10 @@ export class RunMode {
       picks: run.picks,
     });
     this.save(null);
+  }
+
+  private get accountLevel(): number {
+    return accountInfo(this.progress.data.accountXp).level;
   }
 
   private defs(ids: readonly string[]): TendrilAbility[] {
