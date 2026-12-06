@@ -190,3 +190,25 @@ test('Ohne Testmodus öffnet der Drei-Finger-Tipp nichts', async ({ page }) => {
   });
   await expect(page.locator('.dbg')).toHaveCount(0);
 });
+
+test('Schwierigkeit: nach 2 Niederlagen startet das nächste Match mit langsamerem Gegner', async ({ page }) => {
+  type T = { tendril: { state: { cells: { owner: string }[] }; startLevel(i: number): void } };
+  const lose = async () => {
+    await page.evaluate(() => {
+      const t = (window as unknown as T).tendril;
+      t.startLevel(0);
+      for (const c of t.state.cells) if (c.owner === 'player') c.owner = 'enemy';
+    });
+    await expect(page.getByRole('heading', { name: 'Verloren' })).toBeVisible({ timeout: 5000 });
+  };
+  await lose();
+  await lose();
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(0));
+  const applied = await page.evaluate(() => {
+    const t = (window as unknown as { tendril: { telemetry: { all: { type: string; p: { slowdown?: number } }[] } } }).tendril;
+    return t.telemetry.all.filter((r) => r.type === 'difficulty_applied').map((r) => r.p.slowdown);
+  });
+  expect(applied).toEqual([0, 0, 0.12]);
+  // Für Spieler unsichtbar: kein Hinweis auf dem Bildschirm.
+  await expect(page.getByText(/schwächer|Schwierigkeit/)).toHaveCount(0);
+});

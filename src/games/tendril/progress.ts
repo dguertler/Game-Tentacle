@@ -7,6 +7,7 @@ import { SaveStore, type SaveSchema } from '../../core-framework/storage/save-st
 import { sanitizeRun, type RunSnapshot } from '../../core-framework/run/run';
 import { gainXp, type XpGain } from '../../core-framework/progression/progression';
 import { ACCOUNT_CURVE } from './unlocks';
+import { defaultDda, sanitizeDda, type DdaState } from '../../core-framework/difficulty/difficulty';
 
 export type { KeyValueStore };
 
@@ -27,6 +28,8 @@ export interface Progress {
   accountXp: number;
   /** Gewählte Farbe der eigenen Zellen. */
   skin: string;
+  /** Geschätzte Spielstärke für die anpassende Schwierigkeit. */
+  dda: DdaState;
 }
 
 export interface RunStats {
@@ -49,6 +52,7 @@ export function defaultProgress(): Progress {
     runStats: { started: 0, won: 0, bestStage: 0 },
     accountXp: 0,
     skin: 'teal',
+    dda: defaultDda(),
   };
 }
 
@@ -79,6 +83,7 @@ export function sanitize(raw: unknown): Progress {
   }
   if (Number.isInteger(r.accountXp) && (r.accountXp as number) >= 0) p.accountXp = r.accountXp as number;
   if (typeof r.skin === 'string' && /^[a-z]{1,20}$/.test(r.skin)) p.skin = r.skin;
+  p.dda = sanitizeDda(r.dda);
   return p;
 }
 
@@ -97,12 +102,13 @@ function addAccountXp(data: unknown): unknown {
 
 export const PROGRESS_SCHEMA: SaveSchema<Progress> = {
   key: 'tendril:save',
-  version: 4,
+  version: 5,
   defaults: defaultProgress,
   sanitize,
   // Version 1 hatte dasselbe Datenformat, nur ohne Umschlag.
+  // v4 → v5: DDA-Schätzung (ergänzt sanitize).
   // v2 → v3: Run-Modus (fehlende Felder ergänzt sanitize mit Standardwerten).
-  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp },
+  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data },
   legacy: [{ key: 'tendril:v1', version: 1 }],
 };
 
@@ -140,7 +146,7 @@ export class ProgressStore {
     return isBest;
   }
 
-  set<K extends 'tutorialDone' | 'sound' | 'haptics' | 'run' | 'pity' | 'skin'>(key: K, value: Progress[K]): void {
+  set<K extends 'tutorialDone' | 'sound' | 'haptics' | 'run' | 'pity' | 'skin' | 'dda'>(key: K, value: Progress[K]): void {
     this.data[key] = value;
     this.save.save();
   }

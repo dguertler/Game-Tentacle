@@ -1,8 +1,9 @@
 {
-  "configVersion": "tendril-2026.12.1",
+  "configVersion": "tendril-2026.12.2",
   "features": {
     "screenPulse": true,
-    "comboPitch": true
+    "comboPitch": true,
+    "dda": true
   },
   "game": {
     "rules": {

@@ -17,6 +17,7 @@ import {
   type DebugTab,
 } from '../../core-framework/debug/dashboard';
 import { levelInfo, xpForLevel } from '../../core-framework/progression/progression';
+import { adjustmentFor, defaultDda, type DdaAdjustment } from '../../core-framework/difficulty/difficulty';
 import { computeDraftStats, computeMetrics } from '../../core-framework/telemetry/metrics';
 import type { TelemetryLogger } from '../../core-framework/telemetry/telemetry';
 import { ABILITIES } from './abilities';
@@ -39,6 +40,8 @@ export interface DebugContext {
   onProgressChanged(): void;
   /** Startet die aktuelle Run-Stufe neu (nach Stufenwechsel). */
   restartRunStage(): void;
+  /** Schwierigkeits-Anpassung des laufenden Matches (null = keins oder DDA aus). */
+  matchDifficulty(): DdaAdjustment | null;
 }
 
 /** Regelwerte, die live verändert werden dürfen, mit sinnvollen Grenzen. */
@@ -55,6 +58,7 @@ const RULE_SLIDERS: { key: keyof Rules; label: string; min: number; max: number;
 const FEATURE_LABEL: Record<TendrilFeature, string> = {
   screenPulse: 'Bildschirm-Puls bei Übernahmen',
   comboPitch: 'Steigende Tonhöhe bei Kombos',
+  dda: 'Anpassende Schwierigkeit (DDA)',
 };
 
 /** Overrides aus dem Dashboard bekommen eine eigene configVersion, damit sie die Telemetrie nicht vermischen. */
@@ -215,6 +219,39 @@ function cheatsTab(root: HTMLElement, ctx: DebugContext, refresh: () => void): v
   } else {
     runBox.append(h('p', 'dbg-note', 'Kein Run aktiv.'));
   }
+
+  // Schwierigkeit (DDA)
+  const dda = p.data.dda;
+  const pct = (v: number): string => `${v > 0 ? '+' : ''}${Math.round(v * 100)} %`;
+  const phaseLabel = { normal: 'normal', peak: 'härteres Match', relief: 'leichteres Match' } as const;
+  const next = adjustmentFor(dda, true);
+  const current = ctx.matchDifficulty();
+  const ddaBox = section(root, 'Schwierigkeit (DDA, unsichtbar für Spieler)');
+  ddaBox.append(
+    stat('Geschätzte Spielstärke', `${dda.skill.toFixed(2)} (−1 … +1, ${dda.matches} Matches)`),
+    stat('Siege / Niederlagen in Folge', `${dda.winStreak} / ${dda.lossStreak}`),
+    stat('Laufendes Match', current ? `Gegner ${pct(current.strength)}, Reaktion ${pct(-current.slowdown)}, ${phaseLabel[current.phase]}` : '–'),
+    stat('Nächstes Kampagnen-Match', `Gegner ${pct(next.strength)}, Reaktion ${pct(-next.slowdown)}, ${phaseLabel[next.phase]}`),
+    slider({
+      label: 'Spielstärke setzen (wirkt ab dem nächsten Match)',
+      min: -1,
+      max: 1,
+      step: 0.05,
+      value: dda.skill,
+      format: (v) => v.toFixed(2),
+      onInput: (v) => p.set('dda', { ...p.data.dda, skill: v }),
+    }),
+    buttonRow(
+      button('2 Niederlagen simulieren', () => {
+        p.set('dda', { ...p.data.dda, lossStreak: 2, winStreak: 0 });
+        refresh();
+      }),
+      button('Schätzung zurücksetzen', () => {
+        p.set('dda', defaultDda());
+        refresh();
+      }, 'danger'),
+    ),
+  );
 
   // Regeln
   const cfg = ctx.config;

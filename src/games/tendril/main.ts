@@ -35,6 +35,8 @@ import { accountInfo, DEFAULT_SKIN, SKINS, skinColor, skinUnlocked, UNLOCKS, unl
 import { matchXp, total } from './xp';
 import { DebugDashboard, onThreeFingerTap } from '../../core-framework/debug/dashboard';
 import { createDebugTabs } from './debug-tabs';
+import { adjustmentFor, recordMatch, type DdaAdjustment } from '../../core-framework/difficulty/difficulty';
+import { EXPECTED_SECONDS, tuneAi } from './difficulty';
 import { Tutorial } from './ui/tutorial';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -97,6 +99,10 @@ const combo = new ComboCounter(2.5, 6);
 const haptics = new Haptics(progress.data.haptics);
 /** Vom Spieler übernommene Zellen im laufenden Match (für XP). */
 let matchCaptures = 0;
+/** Spieler-Aktionen im laufenden Match (für die Spielstärke-Schätzung). */
+let matchActions = 0;
+/** Schwierigkeits-Anpassung des laufenden Matches (null = keine). */
+let matchDifficulty: DdaAdjustment | null = null;
 
 /** Gewählte Farbe anwenden (nur wenn sie mit dem Konto-Level freigeschaltet ist). */
 function applySkin(): void {
@@ -177,7 +183,10 @@ function startMatch(
   level = def;
   mode = matchMode;
   state = createGame(def, mods);
-  ai = new AiController('enemy', AI_PRESETS[def.difficulty], (Math.random() * 2 ** 31) | 0);
+  // Anpassende Schwierigkeit: Wellen nur in der Kampagne (Runs haben ihren eigenen Sägezahn).
+  matchDifficulty = feature('dda') ? adjustmentFor(progress.data.dda, matchMode === 'campaign') : null;
+  const aiConfig = matchDifficulty ? tuneAi(AI_PRESETS[def.difficulty], matchDifficulty) : AI_PRESETS[def.difficulty];
+  ai = new AiController('enemy', aiConfig, (Math.random() * 2 ** 31) | 0);
   gameOverAt = -1;
   renderer.reset();
   input.cancelAll();
@@ -191,10 +200,19 @@ function startMatch(
   pulse.reset();
   combo.reset();
   matchCaptures = 0;
+  matchActions = 0;
   surface.resize();
   setPaused(false);
   matchOpen = true;
   bus.emit('match_started', { gameId: GAME_ID, levelId: matchLevelId(), mode });
+  if (matchDifficulty) {
+    bus.emit('difficulty_applied', {
+      skill: Math.round(progress.data.dda.skill * 1000) / 1000,
+      strength: Math.round(matchDifficulty.strength * 1000) / 1000,
+      slowdown: matchDifficulty.slowdown,
+      phase: matchDifficulty.phase,
+    });
+  }
 }
 
 /** Level-ID für die Telemetrie: Kampagnen-Nummer bzw. Run-Stufe. */
@@ -206,6 +224,22 @@ function matchLevelId(): string {
 function endMatch(result: 'won' | 'lost' | 'aborted'): void {
   if (!matchOpen) return;
   matchOpen = false;
+  // Spielstärke-Schätzung lernt aus jedem entschiedenen Match (auch wenn DDA gerade aus ist).
+  if (result !== 'aborted') {
+    progress.set(
+      'dda',
+      recordMatch(
+        progress.data.dda,
+        {
+          won: result === 'won',
+          durationSec: state.time,
+          expectedSec: EXPECTED_SECONDS[level.difficulty],
+          apm: matchActions / Math.max(state.time / 60, 0.25),
+        },
+        mode === 'campaign',
+      ),
+    );
+  }
   bus.emit('match_ended', {
     gameId: GAME_ID,
     levelId: matchLevelId(),
@@ -534,6 +568,7 @@ const loop = new GameLoop({
 
 // ---------------------------------------------------------------- Feedback (hört auf den Bus)
 
+bus.on('player_action', () => matchActions++);
 bus.on('node_captured', (e) => {
   if (e.to === 'player') {
     matchCaptures++;
@@ -605,6 +640,7 @@ if (testMode) {
       runMode,
       config,
       telemetry,
+      matchDifficulty: () => (matchOpen ? matchDifficulty : null),
       onProgressChanged: () => {
         applySkin();
         // Menü offen (dort läuft keine KI)? Dann mit neuem Stand neu zeichnen.

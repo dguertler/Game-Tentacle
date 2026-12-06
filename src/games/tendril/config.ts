@@ -12,7 +12,7 @@ export interface TendrilGameConfig {
 export type TendrilConfig = FrameworkConfig<TendrilGameConfig>;
 
 /** Feature-Flags von Tendril. */
-export type TendrilFeature = 'screenPulse' | 'comboPitch';
+export type TendrilFeature = 'screenPulse' | 'comboPitch' | 'dda';
 
 export const CONFIG_DEFAULTS: TendrilConfig = validate(raw);
 

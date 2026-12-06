@@ -2,22 +2,26 @@
  * Balancing-Simulation: Ein Ersatzspieler (dieselbe KI in verschiedenen Stärken) spielt jedes
  * Level gegen die Level-KI. Ausgabe: Siege/Niederlagen/Unentschieden und mittlere Dauer.
  *   npm run simulate
+ * Optionen (Umgebungsvariablen): ONLY=campaign|run, PROXIES=easy,medium, SEEDS=16,
+ *   DDA=-0.2 (Stärke-Anpassung der Level-KI wie im Spiel), SLOW=0.12 (Schutz nach Niederlagen).
  */
 import { AI_PRESETS, AiController } from '../src/games/tendril/ai';
 import { createGame, step, clearEvents } from '../src/games/tendril/engine';
 import { LEVELS } from '../src/games/tendril/levels';
 import { generateRunLevel, RUN_STAGES, STAGE_PROFILES } from '../src/games/tendril/run-levels';
 import type { LevelDef } from '../src/games/tendril/types';
+import { tuneAi } from '../src/games/tendril/difficulty';
 
 const DT = 1 / 60;
 const MAX_TIME = 360;
 const SEEDS = Number(process.env.SEEDS ?? 12);
+const DDA = { strength: Number(process.env.DDA ?? 0), slowdown: Number(process.env.SLOW ?? 0), phase: 'normal' as const };
 
 type Proxy = keyof typeof AI_PRESETS | 'passive';
 
 function play(level: LevelDef, proxy: Proxy, seed: number): { status: string; time: number } {
   const state = createGame(level);
-  const enemy = new AiController('enemy', AI_PRESETS[level.difficulty], seed);
+  const enemy = new AiController('enemy', tuneAi(AI_PRESETS[level.difficulty], DDA), seed);
   const player = proxy === 'passive' ? null : new AiController('player', AI_PRESETS[proxy], seed * 7919);
   while (state.status === 'playing' && state.time < MAX_TIME) {
     enemy.update(state, DT);

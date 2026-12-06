@@ -29,6 +29,8 @@ export interface CoreEvents {
   level_up: { track: string; level: number };
   /** Etwas wurde dauerhaft freigeschaltet (z. B. Fähigkeit, Skin, Zelltyp). */
   unlock_granted: { kind: string; id: string; level: number };
+  /** Schwierigkeit für ein Match festgelegt (DDA). `strength` positiv = Gegner stärker. */
+  difficulty_applied: { skill: number; strength: number; slowdown: number; phase: string };
   /** Ein Fähigkeiten-Angebot wurde mit einer Marke neu gewürfelt. */
   reroll_used: { stage: number; left: number };
 }
