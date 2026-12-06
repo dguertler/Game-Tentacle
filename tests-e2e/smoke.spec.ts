@@ -46,12 +46,35 @@ test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt 5 Kapitel mit 
   await expect(page.getByRole('button', { name: 'Run: schaffe zuerst Level 1' })).toBeDisabled();
   await openTab(page, 'Level');
   await expect(page.getByRole('heading', { name: 'Levelauswahl' })).toBeVisible();
-  await expect(page.locator('.chapter-head').first()).toContainText('Grundlagen');
-  await expect(page.locator('.chapter-stars').first()).toHaveText('★ 0/24');
-  await expect(page.locator('.level-card')).toHaveCount(40);
+  await expect(page.getByRole('heading', { name: 'Kapitel 1: Grundlagen, 0 von 24 Sternen' })).toBeVisible();
+  await expect(page.locator('.path-node')).toHaveCount(40);
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt/ })).toBeEnabled();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: /Level 8: Mutterzelle, Boss/ })).toBeDisabled();
+  // Aktuelles Level ist im Blatt unten gewählt; ein gesperrtes nennt seinen Grund.
+  await expect(page.locator('.path-sheet')).toContainText('Erster Kontakt');
+  // Gesperrte Knoten sind aria-disabled, aber antippbar (zeigen den Grund).
+  await page.getByRole('button', { name: /Level 2: Zange/ }).click({ force: true });
+  await expect(page.locator('.path-sheet')).toContainText('Schaffe zuerst das vorherige Level.');
+  await expect(page.getByRole('button', { name: 'Level 2 gesperrt' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Zum aktuellen Level' }).click();
+  await page.getByRole('button', { name: 'Level 1 spielen' }).click();
+  await expect(page.locator('#tutorial')).toBeVisible();
+});
+
+test('Zahnrad öffnet eigene Einstellungen, Profil zeigt keine', async ({ page }) => {
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await expect(page.getByRole('heading', { name: 'Einstellungen' })).toBeVisible();
+  const sound = page.getByRole('button', { name: 'Sound' });
+  await expect(sound).toHaveAttribute('aria-pressed', 'true');
+  await sound.click();
+  await expect(sound).toHaveAttribute('aria-pressed', 'false');
+  await openTab(page, 'Profil');
+  await expect(page.getByRole('heading', { name: 'Profil' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sound' })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Einstellungen' }).click();
+  await expect(page.getByRole('button', { name: 'Sound' })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('Mobile-Schutz: kein Scrollen, Canvas ohne Browser-Gesten', async ({ page }) => {
@@ -108,9 +131,10 @@ test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({
   await expect(page.getByRole('button', { name: 'Spielen: Level 2 Zange' })).toBeVisible();
   await openTab(page, 'Level');
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt.*geschafft, 3 von 3 Sternen/ })).toBeVisible();
-  await expect(page.locator('.chapter-stars').first()).toHaveText('★ 3/24');
+  await expect(page.getByRole('heading', { name: 'Kapitel 1: Grundlagen, 3 von 24 Sternen' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
-  await expect(page.getByText(/Bestzeit/)).toBeVisible();
+  await page.getByRole('button', { name: /Level 1: Erster Kontakt/ }).click();
+  await expect(page.locator('.path-sheet')).toContainText(/Bestzeit/);
 
   // Telemetrie hat das Match lokal mit configVersion protokolliert und über den Neustart behalten.
   const ended = await page.evaluate(() => {

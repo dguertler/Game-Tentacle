@@ -185,7 +185,7 @@ export interface AccountMenuInfo {
   shop?: { currency: number; icon: string; vip: boolean; onOpen(): void } | undefined;
 }
 
-const DIFFICULTY_LABEL: Record<Difficulty, string> = {
+export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
   easy: 'Leicht',
   medium: 'Mittel',
   hard: 'Schwer',
@@ -550,36 +550,6 @@ function lossTipEl(tip: string): HTMLElement {
   const p = el('p', 'loss-tip');
   p.append(el('strong', undefined, 'Tipp: '), tip);
   return p;
-}
-
-export function levelCard(entry: LevelEntry, onSelect: (level: LevelDef) => void): HTMLElement {
-  const { level } = entry;
-  const card = el('button', `level-card${entry.completed ? ' done' : ''}${level.boss ? ' boss' : ''}`) as HTMLButtonElement;
-  card.type = 'button';
-  card.disabled = !entry.unlocked;
-  const info = el('div');
-  info.append(el('div', 'level-name', level.name));
-  if (entry.unlocked) {
-    info.append(el('div', 'level-hint', level.hint), el('div', 'level-goal', `${entry.goalIcon} ${entry.goal}`));
-    if (entry.enemy) info.append(el('div', 'level-enemy', entry.enemy));
-  } else {
-    info.append(el('div', 'level-hint', entry.lockReason ?? 'Schaffe zuerst das vorherige Level.'));
-  }
-  const meta = el('div', 'level-meta');
-  if (entry.completed) meta.append(el('span', 'level-stars', starString(entry.stars)));
-  if (entry.bestTime !== undefined) meta.append(el('span', 'level-best', `Bestzeit ${formatTime(entry.bestTime)}`));
-  if (meta.childElementCount > 0) info.append(meta);
-  card.append(
-    el('span', 'level-num', entry.completed ? '✓' : entry.unlocked ? String(level.id) : '🔒'),
-    info,
-    el('span', `level-badge ${level.boss ? 'boss' : level.difficulty}`, level.boss ? 'Boss' : DIFFICULTY_LABEL[level.difficulty]),
-  );
-  card.setAttribute(
-    'aria-label',
-    `Level ${level.id}: ${level.name}, ${level.boss ? 'Boss' : DIFFICULTY_LABEL[level.difficulty]}${entry.completed ? `, geschafft, ${entry.stars} von 3 Sternen` : ''}${entry.unlocked ? '' : ', gesperrt'}`,
-  );
-  card.addEventListener('click', () => onSelect(level));
-  return card;
 }
 
 export function starString(n: number): string {

@@ -3,12 +3,14 @@
  * Tab Start („Weiter“-Karte mit großem Spielen-Knopf), Levelauswahl, Shop oder Profil.
  * Unten eine feste Tab-Leiste. Gebaut aus echten Buttons (Tastatur, Screenreader, 44-px-Ziele).
  */
-import type { Faction, LevelDef } from '../types';
+import { BOSS_STARS } from '../levels';
+import type { Faction, LevelDef, LevelGoal } from '../types';
 import {
   accountCard,
   button,
+  DIFFICULTY_LABEL,
   el,
-  levelCard,
+  formatTime,
   runCard,
   shopItem,
   skinPicker,
@@ -22,7 +24,8 @@ import {
   type ShopInfo,
 } from './screens';
 
-export type HomeTab = 'start' | 'levels' | 'shop' | 'profile';
+/** `settings` ist kein Tab der Leiste, sondern die Seite hinter dem Zahnrad oben rechts. */
+export type HomeTab = 'start' | 'levels' | 'shop' | 'profile' | 'settings';
 export type ShopSection = 'skin' | 'trail' | 'packs';
 
 export interface ShopTabInfo {
@@ -38,6 +41,8 @@ export interface ShopTabInfo {
 export interface HomeInfo {
   tab: HomeTab;
   onTab(tab: HomeTab): void;
+  /** Neu zeichnen ohne Tabwechsel: Scrollposition bleibt, kein Sprung zum aktuellen Level. */
+  keepScroll?: boolean | undefined;
   account: AccountMenuInfo;
   /** Nächstes Level für die „Weiter“-Karte; `replay`, wenn alles geschafft ist. */
   next: { entry: LevelEntry; chapterName: string; replay: boolean } | null;
@@ -49,16 +54,17 @@ export interface HomeInfo {
   stats: { completed: number; total: number; bestStage: number };
 }
 
-const TAB_LABEL: Record<HomeTab, string> = { start: 'Start', levels: 'Level', shop: 'Shop', profile: 'Profil' };
+const TAB_LABEL: Record<HomeTab, string> = { start: 'Start', levels: 'Level', shop: 'Shop', profile: 'Profil', settings: 'Einstellungen' };
 
 /** Stroke-Icons (feste Zeichenketten, keine Nutzerdaten). */
-const ICON: Record<HomeTab | 'gear' | 'play', string> = {
+const ICON: Record<Exclude<HomeTab, 'settings'> | 'gear' | 'play' | 'target', string> = {
   start: '<path d="M3 11l9-7 9 7v9H3z"/>',
   levels: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18c6 0 2-12 8-12"/>',
   shop: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 5-6 8-6s7 2 8 6"/>',
   gear: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   play: '<path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/>',
 };
 
 function icon(name: keyof typeof ICON): HTMLElement {
@@ -73,17 +79,18 @@ export function renderHome(h: HomeInfo): HTMLElement {
   const tab = h.tab === 'shop' && !h.shop ? 'start' : h.tab;
   const panel = el('div', 'panel home');
   panel.dataset.tab = tab;
-  panel.append(header(h));
+  panel.append(header(h, tab));
   const body = el('div', 'home-body');
   if (tab === 'start') startTab(body, h);
   else if (tab === 'levels') levelsTab(body, h);
   else if (tab === 'shop') shopTab(body, h.shop!);
+  else if (tab === 'settings') settingsTab(body, h);
   else profileTab(body, h);
   panel.append(body, nav(h, tab));
   return panel;
 }
 
-function header(h: HomeInfo): HTMLElement {
+function header(h: HomeInfo, tab: HomeTab): HTMLElement {
   const a = h.account;
   const top = el('div', 'home-top');
   const ring = el('div', `home-level${a.shop?.vip ? ' vip' : ''}`, String(a.level));
@@ -110,8 +117,9 @@ function header(h: HomeInfo): HTMLElement {
     wallet.setAttribute('aria-label', `${a.shop.currency} Sporen – Sporen holen`);
     top.append(wallet);
   }
-  const gear = button('', () => h.onTab('profile'));
-  gear.className = 'home-icon';
+  const gear = button('', () => h.onTab('settings'));
+  gear.className = `home-icon${tab === 'settings' ? ' active' : ''}`;
+  if (tab === 'settings') gear.setAttribute('aria-current', 'page');
   gear.setAttribute('aria-label', 'Einstellungen');
   gear.append(icon('gear'));
   top.append(gear);
@@ -127,7 +135,7 @@ function nav(h: HomeInfo, active: HomeTab): HTMLElement {
     const b = button('', () => h.onTab(t));
     b.className = `home-tab${t === active ? ' active' : ''}`;
     if (t === active) b.setAttribute('aria-current', 'page');
-    b.append(icon(t), el('span', undefined, TAB_LABEL[t]));
+    b.append(icon(t as Exclude<HomeTab, 'settings'>), el('span', undefined, TAB_LABEL[t]));
     bar.append(b);
   }
   return bar;
@@ -235,20 +243,223 @@ function runTile(run: RunMenuInfo): HTMLElement {
 
 // -------------------------------------------------------------------------------- Level
 
+/** Abstand zweier Level auf dem Pfad und Höhe eines Kapitel-Banners (px). */
+const STEP = 92;
+const BANNER = 84;
+const PAD_TOP = 48;
+const PAD_BOTTOM = 40;
+/** Schlangenlinie: x-Position (Prozent der Breite) je Level im Kapitel, von unten nach oben. */
+const ZIGZAG = [26, 58, 76, 52, 24, 40, 70, 50];
+
+interface PathNode {
+  entry: LevelEntry;
+  chapter: ChapterEntry;
+  x: number;
+  y: number;
+}
+
+/**
+ * Levelauswahl als Pfad (Menü B): Kapitel 1 unten, spätere Kapitel darüber, das Level
+ * schlängelt sich nach oben bis zum Boss. Ein Tipp auf einen Knoten zeigt das Level im
+ * Blatt unten; „Spielen“ startet es. Gesperrte Knoten sind antippbar und nennen den Grund.
+ */
 function levelsTab(body: HTMLElement, h: HomeInfo): void {
-  body.append(el('h2', 'home-h2', 'Levelauswahl'));
-  for (const chapter of h.chapters) {
-    const head = el('div', 'chapter-head');
-    const name = el('div', 'chapter-name');
-    name.append(el('span', 'chapter-num', `Kapitel ${chapter.id}`), chapter.name);
-    head.append(name, el('span', 'chapter-stars', `★ ${chapter.stars}/${chapter.maxStars}`));
-    head.setAttribute('aria-label', `Kapitel ${chapter.id}: ${chapter.name}, ${chapter.stars} von ${chapter.maxStars} Sternen`);
-    body.append(head, el('p', 'chapter-theme', chapter.theme));
-    const list = el('div', 'level-list');
-    for (const entry of chapter.levels) list.append(levelCard(entry, h.onSelect));
-    body.append(list);
+  const stars = h.chapters.reduce((n, c) => n + c.stars, 0);
+  const maxStars = h.chapters.reduce((n, c) => n + c.maxStars, 0);
+  const head = el('div', 'path-head');
+  head.append(el('h2', 'home-h2', 'Levelauswahl'), el('span', 'path-stars', `★ ${stars}/${maxStars}`));
+  head.setAttribute('aria-label', `Levelauswahl, ${stars} von ${maxStars} Sternen`);
+  body.append(head);
+
+  // Positionen: von oben nach unten das letzte Kapitel zuerst, im Kapitel der Boss oben.
+  const nodes: PathNode[] = [];
+  const banners: { chapter: ChapterEntry; y: number }[] = [];
+  let y = PAD_TOP;
+  for (const chapter of [...h.chapters].reverse()) {
+    const levels = chapter.levels;
+    for (let i = levels.length - 1; i >= 0; i--) {
+      nodes.push({ entry: levels[i]!, chapter, x: ZIGZAG[i % ZIGZAG.length]!, y: y + STEP / 2 });
+      y += STEP;
+    }
+    banners.push({ chapter, y: y + BANNER / 2 });
+    y += BANNER;
   }
-  body.append(runCard(h.run));
+  const height = y + PAD_BOTTOM;
+  nodes.reverse(); // ab jetzt Level 1 zuerst
+  const current = nodes.find((n) => n.entry.unlocked && !n.entry.completed) ?? null;
+  const lastOpen = nodes.reduce((k, n, i) => (n.entry.unlocked || n.entry.completed ? i : k), 0);
+
+  const map = el('div', 'path-map');
+  map.style.height = `${height}px`;
+  map.append(pathSvg(nodes, lastOpen, height));
+
+  for (const b of banners) {
+    const c = b.chapter;
+    const locked = !c.levels[0]?.unlocked;
+    const banner = el('div', `path-banner${locked ? ' locked' : ''}`);
+    banner.style.top = `${b.y}px`;
+    banner.append(
+      el('span', 'path-banner-kicker', `Kapitel ${c.id}${locked ? ' · gesperrt' : ''}`),
+      el('strong', undefined, c.name),
+      el('span', 'path-banner-stars', `★ ${c.stars}/${c.maxStars}`),
+    );
+    banner.title = c.theme;
+    banner.setAttribute('role', 'heading');
+    banner.setAttribute('aria-level', '3');
+    banner.setAttribute('aria-label', `Kapitel ${c.id}: ${c.name}, ${c.stars} von ${c.maxStars} Sternen${locked ? ', gesperrt' : ''}`);
+    map.append(banner);
+  }
+
+  const sheet = el('div', 'path-sheet');
+  sheet.setAttribute('aria-live', 'polite');
+  const buttons = new Map<number, HTMLButtonElement>();
+  const select = (node: PathNode): void => {
+    for (const [id, b] of buttons) b.classList.toggle('selected', id === node.entry.level.id);
+    fillSheet(sheet, node.entry, h.onSelect);
+  };
+
+  for (const node of nodes) {
+    const b = pathNode(node, node === current);
+    b.addEventListener('click', () => select(node));
+    buttons.set(node.entry.level.id, b);
+    map.append(b);
+    const { entry } = node;
+    if (entry.completed) {
+      const s = el('span', 'path-node-stars', starString(entry.stars));
+      s.setAttribute('aria-hidden', 'true');
+      s.style.left = `${node.x}%`;
+      s.style.top = `${node.y + (entry.level.boss ? 40 : 34)}px`;
+      map.append(s);
+    }
+    if (entry.level.boss && !entry.completed) {
+      const need = el('span', `path-boss-need${node.x > 50 ? ' left' : ''}`, `ab ★ ${BOSS_STARS}`);
+      need.setAttribute('aria-hidden', 'true');
+      need.style.left = `${node.x}%`;
+      need.style.top = `${node.y}px`;
+      map.append(need);
+    }
+    if (node === current) {
+      const tip = el('div', `path-tip${node.x > 50 ? ' left' : ''}`);
+      tip.setAttribute('aria-hidden', 'true');
+      tip.style.left = `${node.x}%`;
+      tip.style.top = `${node.y}px`;
+      tip.append(el('strong', undefined, entry.level.name), el('span', undefined, levelFacts(entry, true)));
+      map.append(tip);
+    }
+  }
+  body.append(map, runCard(h.run));
+
+  const dock = el('div', 'path-dock');
+  const focusTarget = current ?? nodes[lastOpen] ?? nodes[0]!;
+  const jump = button('', () => {
+    buttons.get(focusTarget.entry.level.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    select(focusTarget);
+  });
+  jump.className = 'path-jump';
+  jump.append(icon('target'), current ? 'Zum aktuellen Level' : 'Zum letzten Level');
+  dock.append(jump, sheet);
+  body.append(dock);
+  select(focusTarget);
+
+  if (!h.keepScroll) {
+    // Nach dem Einhängen zum aktuellen Level scrollen (ein Frame später, sobald das Layout steht).
+    requestAnimationFrame(() => buttons.get(focusTarget.entry.level.id)?.scrollIntoView({ block: 'center' }));
+  }
+}
+
+/** Grauer Pfad durch alle Knoten, der geschaffte Teil in der Spielerfarbe. */
+function pathSvg(nodes: readonly PathNode[], lastOpen: number, height: number): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('class', 'path-svg');
+  svg.setAttribute('viewBox', `0 0 100 ${height}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const d = (upTo: number): string => {
+    let s = `M${nodes[0]!.x} ${nodes[0]!.y}`;
+    for (let i = 1; i <= upTo; i++) {
+      const a = nodes[i - 1]!;
+      const b = nodes[i]!;
+      const my = (a.y + b.y) / 2;
+      s += ` C${a.x} ${my} ${b.x} ${my} ${b.x} ${b.y}`;
+    }
+    return s;
+  };
+  const line = (cls: string, upTo: number) => {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('class', cls);
+    p.setAttribute('d', d(upTo));
+    p.setAttribute('vector-effect', 'non-scaling-stroke');
+    svg.append(p);
+  };
+  line('path-line', nodes.length - 1);
+  if (lastOpen > 0) line('path-line done', lastOpen);
+  // Ein paar ruhende Zellen am Rand als Deko (fest verteilt, kein Zufall).
+  for (let i = 0; i < nodes.length; i += 3) {
+    const n = nodes[i]!;
+    const c = document.createElementNS(NS, 'ellipse');
+    c.setAttribute('class', 'path-dot');
+    c.setAttribute('cx', String(n.x > 50 ? 8 + (i % 4) : 92 - (i % 4)));
+    c.setAttribute('cy', String(n.y + 20));
+    c.setAttribute('rx', String(1.2 + (i % 3) * 0.4));
+    c.setAttribute('ry', String(5 + (i % 3) * 2));
+    svg.append(c);
+  }
+  return svg;
+}
+
+function pathNode(node: PathNode, isCurrent: boolean): HTMLButtonElement {
+  const { entry } = node;
+  const { level } = entry;
+  const state = entry.completed ? 'done' : isCurrent ? 'current' : entry.unlocked ? 'open' : 'locked';
+  const b = el('button', `path-node ${state}${level.boss ? ' boss' : ''}`) as HTMLButtonElement;
+  b.type = 'button';
+  b.style.left = `${node.x}%`;
+  b.style.top = `${node.y}px`;
+  if (level.boss) {
+    b.append(el('span', 'path-node-boss', 'Boss'), el('span', 'path-node-num', String(level.id)));
+  } else {
+    b.textContent = String(level.id);
+  }
+  if (!entry.unlocked) b.setAttribute('aria-disabled', 'true');
+  b.setAttribute(
+    'aria-label',
+    `Level ${level.id}: ${level.name}, ${level.boss ? 'Boss' : DIFFICULTY_LABEL[level.difficulty]}${entry.completed ? `, geschafft, ${entry.stars} von 3 Sternen` : ''}${entry.unlocked ? '' : ', gesperrt'}${isCurrent ? ', aktuell' : ''}`,
+  );
+  return b;
+}
+
+/** Ziel, Schwierigkeit und Gegner in einer Zeile; `short` nur mit Ziel-Symbol (für die Sprechblase). */
+const GOAL_SHORT: Record<LevelGoal['type'], string> = {
+  conquer: 'Erobern',
+  hold: 'Halten',
+  survive: 'Überleben',
+  protect: 'Schützen',
+  destroy: 'Zerstören',
+};
+
+function levelFacts(entry: LevelEntry, short = false): string {
+  const goal = short ? GOAL_SHORT[entry.level.goal?.type ?? 'conquer'] : entry.goal;
+  const parts = [`${entry.goalIcon} ${goal}`, entry.level.boss ? 'Boss' : DIFFICULTY_LABEL[entry.level.difficulty]];
+  if (entry.enemy) parts.push(entry.enemy.replace(/^Gegner:\s*/, ''));
+  return parts.join(' · ');
+}
+
+/** Blatt unten: gewähltes Level mit Sternen, Ziel, Gegner und „Spielen“ (oder Sperrgrund). */
+function fillSheet(sheet: HTMLElement, entry: LevelEntry, onSelect: (level: LevelDef) => void): void {
+  const { level } = entry;
+  const info = el('div', 'path-sheet-info');
+  info.append(
+    el('span', 'path-sheet-kicker', `Level ${level.id} · ${entry.unlocked ? starString(entry.stars) : 'gesperrt'}${entry.bestTime !== undefined ? ` · Bestzeit ${formatTime(entry.bestTime)}` : ''}`),
+    el('strong', 'path-sheet-name', level.name),
+    el('span', 'path-sheet-line', entry.unlocked ? levelFacts(entry) : entry.lockReason ?? 'Schaffe zuerst das vorherige Level.'),
+  );
+  const play = button(entry.unlocked ? 'Spielen' : 'Gesperrt', () => onSelect(level), true);
+  play.className = 'path-play';
+  play.disabled = !entry.unlocked;
+  play.setAttribute('aria-label', entry.unlocked ? `Level ${level.id} spielen` : `Level ${level.id} gesperrt`);
+  sheet.replaceChildren(info, play);
+  sheet.classList.toggle('locked', !entry.unlocked);
 }
 
 // --------------------------------------------------------------------------------- Shop
@@ -359,19 +570,32 @@ function profileTab(body: HTMLElement, h: HomeInfo): void {
   );
   body.append(stats, skinPicker(h.account));
 
-  body.append(el('h3', 'home-h3', 'Einstellungen'));
-  const row = el('div', 'settings');
-  const toggle = (key: 'sound' | 'haptics', label: string, on: boolean): HTMLButtonElement => {
-    const b = el('button', 'toggle', label) as HTMLButtonElement;
+}
+
+// -------------------------------------------------------------------------- Einstellungen
+
+function settingsTab(body: HTMLElement, h: HomeInfo): void {
+  body.append(el('h2', 'home-h2', 'Einstellungen'));
+  const list = el('div', 'settings-list');
+  const row = (key: 'sound' | 'haptics', label: string, detail: string, on: boolean): HTMLElement => {
+    const b = el('button', 'setting-row') as HTMLButtonElement;
     b.type = 'button';
     b.setAttribute('aria-pressed', String(on));
+    const text = el('span', 'setting-text');
+    text.append(el('strong', undefined, label), el('span', undefined, detail));
+    const sw = el('span', 'setting-switch');
+    sw.setAttribute('aria-hidden', 'true');
+    b.append(text, sw);
+    b.setAttribute('aria-label', label);
     b.addEventListener('click', () => {
       h.settings.onToggle(key);
       b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
     });
     return b;
   };
-  row.append(toggle('sound', 'Sound', h.settings.sound));
-  if (h.settings.hapticsSupported) row.append(toggle('haptics', 'Vibration', h.settings.haptics));
-  body.append(row);
+  list.append(row('sound', 'Sound', 'Klänge bei Treffern, Eroberungen und Knöpfen', h.settings.sound));
+  if (h.settings.hapticsSupported) {
+    list.append(row('haptics', 'Vibration', 'Kurzes Feedback beim Verbinden und Erobern', h.settings.haptics));
+  }
+  body.append(list, el('p', 'settings-note', 'Dein Spielstand und alle Einstellungen bleiben auf diesem Gerät.'))
 }

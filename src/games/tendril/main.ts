@@ -429,6 +429,7 @@ function renderHomeTab(keepScroll: boolean): void {
     renderHome({
       tab: homeTab,
       onTab: switchTab,
+      keepScroll,
       account,
       next: nextLevel(chapters),
       chapters,

@@ -156,11 +156,11 @@ gespiegelt, damit es fair bleibt.
 
 Aus sieben Mockups (Menü A–D, Shop A–C) gewählt: **Menü A** und **Shop A**.
 - Startseite mit fester Tab-Leiste unten: Start · Level · Shop · Profil (Shop nur mit Monetarisierung).
-- Kopfzeile auf allen Tabs: Konto-Level-Ring (VIP: goldener Ring mit Abzeichen), XP-Balken, Sporen-Knopf (öffnet die Sporen-Pakete), Einstellungen (→ Profil).
+- Kopfzeile auf allen Tabs: Konto-Level-Ring (VIP: goldener Ring mit Abzeichen), XP-Balken, Sporen-Knopf (öffnet die Sporen-Pakete), Zahnrad → eigene Seite „Einstellungen“ (Sound, Vibration als Schalter; nicht in der Tab-Leiste).
 - Start: „Weiter“-Karte mit Mini-Karte des Levels, Ziel, Sternen und großem Spielen-Knopf (erstes offenes ungeschafftes Level, sonst fehlende Sterne zum Nochmal-Spielen); Kacheln Kapitel-Fortschritt und Run; nächste Belohnung.
-- Level: Kapitel mit Levelkarten wie bisher, dazu die Run-Karte. Ergebnis → „Levelauswahl“ öffnet diesen Tab.
+- Level: Levelpfad nach Menü B – Kapitel 1 unten, die Level schlängeln sich bis zum Boss von Kapitel 5 nach oben; Kapitel-Banner mit Sternen, geschaffter Weg in Spielerfarbe, Knoten geschafft (mit Sternen) / aktuell (groß, Halo, Sprechblase mit Ziel, Schwierigkeit, Gegner) / gesperrt / Boss (gestrichelt rot, „ab ★ 10“). Beim Öffnen springt die Ansicht zum aktuellen Level; Knopf „Zum aktuellen Level“. Tippen wählt ein Level, das Blatt unten zeigt Sterne, Bestzeit, Ziel, Gegner und „Spielen“ bzw. den Sperrgrund. Darunter die Run-Karte. Ergebnis → „Levelauswahl“ öffnet diesen Tab.
 - Shop: VIP als Top-Angebot, Bereiche Farben / Ranken / Sporen, Kacheln mit Vorschau im Spielstil; Sporen-Pakete mit Preis-Anker „Bester Wert · +20 %“.
-- Profil: Konto-Level, Statistik (Level, Sterne, Run-Rekord), Farbwahl, Sound/Vibration.
+- Profil: Konto-Level, Statistik (Level, Sterne, Run-Rekord), Farbwahl.
 
 ### 7.3 Weitere offene Punkte
 
