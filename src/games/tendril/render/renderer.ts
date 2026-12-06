@@ -25,6 +25,14 @@ const FACTION_COLOR: Record<Faction, string> = {
   },
 };
 
+/**
+ * Zuckt eine Zelle, wenn ein Punkt ankommt? Eine volle eigene Zelle (100) bleibt ruhig –
+ * der Punkt fließt nur weiter und ändert nichts an ihr.
+ */
+export function bumpsOnPacket(cell: Pick<Cell, 'owner' | 'energy'>, packetOwner: Faction): boolean {
+  return !(cell.owner === packetOwner && cell.energy >= RULES.maxEnergy);
+}
+
 const TENTACLE_WIDTH = 11;
 const MEMBRANE_POINTS = 28;
 const TWO_PI = Math.PI * 2;
@@ -129,9 +137,11 @@ export class Renderer {
           this.particles.burst(this.p.x, this.p.y, COLORS.ink, 4, 200, 3);
           break;
         }
-        case 'packet-hit':
-          this.bump[e.cellId] = 1;
+        case 'packet-hit': {
+          const c = state.cells[e.cellId];
+          if (c && bumpsOnPacket(c, e.owner)) this.bump[e.cellId] = 1;
           break;
+        }
         case 'attach': {
           const t = getTentacle(state, e.tentacleId);
           const c = t && state.cells[t.to];

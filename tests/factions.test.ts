@@ -85,3 +85,13 @@ describe('Übermacht', () => {
     expect(powerShares({ player: 0, enemy: 0 })).toEqual({ player: 50, enemy: 50 });
   });
 });
+
+describe('Zucken bei ankommenden Punkten', () => {
+  it('volle eigene Zellen bleiben ruhig, sonst zuckt die Zelle', async () => {
+    const { bumpsOnPacket } = await import('../src/games/tendril/render/renderer');
+    expect(bumpsOnPacket({ owner: 'player', energy: 100 }, 'player')).toBe(false);
+    expect(bumpsOnPacket({ owner: 'player', energy: 99 }, 'player')).toBe(true);
+    expect(bumpsOnPacket({ owner: 'player', energy: 100 }, 'enemy')).toBe(true);
+    expect(bumpsOnPacket({ owner: 'neutral', energy: 10 }, 'player')).toBe(true);
+  });
+});
