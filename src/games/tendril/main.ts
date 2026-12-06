@@ -14,6 +14,8 @@ import { ConfigStore } from '../../core-framework/config/config-store';
 import { EventBus } from '../../core-framework/events/event-bus';
 import { ComboCounter, semitones } from '../../core-framework/feedback/synth';
 import { ScreenPulse } from '../../core-framework/render/screen-pulse';
+import { computeMetrics } from '../../core-framework/telemetry/metrics';
+import { TelemetryLogger } from '../../core-framework/telemetry/telemetry';
 import { CONFIG_DEFAULTS, type TendrilFeature } from './config';
 import { GAME_ID, publishEngineEvents, type TendrilEvents } from './events';
 import { applyRules } from './rules';
@@ -60,6 +62,12 @@ const feature = (name: TendrilFeature): boolean => config.isEnabled(name);
 
 /** Alle Meta-Systeme hören hier zu; das Spiel meldet nur, was passiert ist. */
 const bus = new EventBus<TendrilEvents>();
+// Telemetrie: jedes Bus-Event wird lokal mit configVersion protokolliert (kein Upload).
+const telemetry = new TelemetryLogger({ key: 'tendril:telemetry', configVersion: () => config.version });
+telemetry.attach(bus);
+telemetry.log('session_started', { gameId: GAME_ID });
+window.addEventListener('pagehide', () => telemetry.flush());
+
 /** Läuft gerade ein Match, dessen Ende noch nicht gemeldet wurde? */
 let matchOpen = false;
 const MATCH_MODE = 'campaign';
@@ -330,6 +338,7 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    telemetry.flush();
     loop.stop();
     input.cancelAll();
     // Beim Verlassen der App automatisch pausieren.
@@ -353,6 +362,8 @@ if (debug || import.meta.env.DEV) {
     input,
     bus,
     config,
+    telemetry,
+    metrics: () => computeMetrics(telemetry.all),
     startLevel: (i: number) => startLevel(LEVELS[i]!),
     connect: (from: number, to: number) => connect(state, from, to),
   };

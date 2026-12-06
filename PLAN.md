@@ -51,7 +51,7 @@ Eigener Name und eigener Look; nur die Genre-Mechanik ist angelehnt.
 Reihenfolge nach Priorität, je Punkt mit Stopp und Freigabe:
 
 1. ✅ **Fundament:** Framework/Spiel getrennt, Event-Bus, `game.config.json` (Feature-Flags, `configVersion`), versionierter Speicherstand mit Migration, Screen-Pulse und Kombo-Tonhöhe
-2. **Telemetrie-Logger** (lokal, Cloud-Schnittstelle)
+2. ✅ **Telemetrie-Logger** (nur lokal, Cloud-Schnittstelle vorbereitet; keine persönlichen Daten)
 3. **Runs + Fähigkeiten-Drafting** (1 aus 3, Seltenheiten, Pity-Timer, Synergien)
 4. **Doppelte Progression** (Run-XP, Konto-Level, Endbildschirm)
 5. **Debug-Dashboard** (3-Finger-Tipp)

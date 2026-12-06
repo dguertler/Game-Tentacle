@@ -84,4 +84,15 @@ test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt.*geschafft/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
   await expect(page.getByText(/Bestzeit/)).toBeVisible();
+
+  // Telemetrie hat das Match lokal mit configVersion protokolliert und über den Neustart behalten.
+  const ended = await page.evaluate(() => {
+    const raw = JSON.parse(localStorage.getItem('tendril:telemetry:events') ?? '[]') as {
+      type: string;
+      v: string;
+      p: { result?: string };
+    }[];
+    return raw.filter((r) => r.type === 'match_ended').map((r) => [r.p.result, r.v.startsWith('tendril-')]);
+  });
+  expect(ended).toContainEqual(['won', true]);
 });
