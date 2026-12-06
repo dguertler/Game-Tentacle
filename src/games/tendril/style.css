@@ -71,11 +71,20 @@ body {
 }
 
 .hud-title {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
   min-width: 0;
+  padding: 0 8px;
+}
+
+.hud-title .hud-level {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .hud-goal {
@@ -480,17 +489,19 @@ body {
 .tutorial-hint {
   position: absolute;
   left: 50%;
-  bottom: calc(20px + env(safe-area-inset-bottom));
+  bottom: calc(10px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
-  width: min(92vw, 420px);
+  width: min(94vw, 440px);
   margin: 0;
-  padding: 12px 16px;
+  padding: 9px 12px 9px 14px;
   border-radius: 14px;
   background: var(--ink);
   color: #fff;
-  font-size: 15px;
-  line-height: 1.4;
-  text-align: center;
+  font-size: 14px;
+  line-height: 1.35;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   pointer-events: none;
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
   animation: hint-in 260ms ease-out;
@@ -501,12 +512,12 @@ body {
 }
 
 .hint-text {
-  display: block;
+  flex: 1;
 }
 
 .hint-skip {
-  margin-top: 8px;
-  padding: 6px 14px;
+  flex-shrink: 0;
+  padding: 6px 12px;
   border: 1.5px solid rgba(255, 255, 255, 0.35);
   border-radius: 999px;
   background: transparent;

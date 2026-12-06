@@ -208,14 +208,18 @@ const input = new InputController(() => state, 'player', {
 // Audio darf erst nach einer Nutzergeste starten.
 window.addEventListener('pointerdown', () => sfx.unlock(), { capture: true });
 
+/** Platz (CSS-Pixel) unter dem Spielfeld für die Hinweisleiste. */
+const HINT_RESERVE = 64;
+
 const surface = new CanvasSurface(
   canvas,
   () => ({
     top: hud.hidden ? 0 : hud.getBoundingClientRect().height,
     right: 0,
-    // Solange ein Tutorial-Tipp unten steht, rückt das Spielfeld darüber.
+    // Fester Platz unten für Hinweise und Tipps: Das Spielfeld bleibt ruhig stehen, egal ob
+    // gerade ein Hinweis eingeblendet ist (er nutzt den Platz plus den leeren Kartenrand).
     bottom: Math.max(
-      tutorialHint.hidden ? measureSafeAreaBottom() : window.innerHeight - tutorialHint.getBoundingClientRect().top,
+      measureSafeAreaBottom() + HINT_RESERVE,
       // Offenes Debug-Dashboard: Spielfeld rückt darüber, das Match bleibt sichtbar.
       dashboard?.height ?? 0,
     ),
@@ -224,14 +228,6 @@ const surface = new CanvasSurface(
   (vp) => input.setScale(vp.scale),
 );
 input.setScale(surface.viewport.scale);
-// Tipp ein-/ausgeblendet oder Text geändert → Spielfeld neu einpassen.
-new MutationObserver(() => surface.resize()).observe(tutorialHint, {
-  attributes: true,
-  attributeFilter: ['hidden'],
-  childList: true,
-  characterData: true,
-  subtree: true,
-});
 bindPointer(canvas, input, () => surface.viewport, realTime);
 
 // ---------------------------------------------------------------- Ablauf
