@@ -89,7 +89,7 @@ export class RunMode {
     if (!run) return null;
     const inv = this.inventory(run);
     const campaign = runFeatures(this.progress);
-    const level = generateRunLevel(run.seed, run.stage, [...cellKinds(this.accountLevel), ...campaign.kinds], { walls: campaign.walls, acid: campaign.acid });
+    const level = generateRunLevel(run.seed, run.stage, [...cellKinds(this.accountLevel), ...campaign.kinds], { walls: campaign.walls, acid: campaign.acid, membranes: campaign.membranes });
     const bonus = startBonus(inv);
     if (bonus > 0) {
       level.cells = level.cells.map((c) => (c.owner === 'player' ? { ...c, energy: Math.min(100, c.energy + bonus) } : c));

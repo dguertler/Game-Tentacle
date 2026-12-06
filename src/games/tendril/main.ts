@@ -196,6 +196,7 @@ function rewardOffer(placement: Placement, label: string, reward: () => string |
 /** Kurze Erklärung, wenn eine Verbindung an einem Spielelement scheitert. */
 const REJECT_TEXT: Partial<Record<ConnectError, string>> = {
   blocked: 'Eine Zellwand ist im Weg – geh außen herum.',
+  membrane: 'Die Membran lässt nur in Pfeilrichtung durch.',
   'supply-only': 'Mitochondrien versorgen nur eigene Zellen.',
 };
 

@@ -25,14 +25,17 @@ import type {
 const EPS = 1e-6;
 
 /** Fluss-Faktor je Zelltyp (Brutzelle: doppelt). */
-const KIND_FLOW: Record<CellKind, number> = { normal: 1, nursery: 2, bulwark: 1, mito: 2.5, synapse: 0.5 };
+const KIND_FLOW: Record<CellKind, number> = { normal: 1, nursery: 2, bulwark: 1, mito: 2.5, synapse: 0.5, lysosome: 1 };
 /** Schadens-Faktor je Zelltyp (Bollwerk: halb) – gilt auch für neutrale Zellen. */
-const KIND_DAMAGE: Record<CellKind, number> = { normal: 1, nursery: 1, bulwark: 0.5, mito: 1, synapse: 1 };
+const KIND_DAMAGE: Record<CellKind, number> = { normal: 1, nursery: 1, bulwark: 0.5, mito: 1, synapse: 1, lysosome: 1 };
 /** Synapse: Punkte auf ihren Tentakeln laufen so viel schneller. */
 export const SYNAPSE_SPEED = 2;
 /** Säure: Verlust je Welteinheit, die ein Tentakel in einer Zone verläuft, und Obergrenze. */
 export const ACID_RATE = 0.0022;
 export const ACID_MAX = 0.8;
+/** Lysosom: Reichweite und Schaden beim Platzen. Getroffene Zellen behalten mindestens 1 Energie. */
+export const LYSIS_RANGE = 280;
+export const LYSIS_DAMAGE = 15;
 
 /** Halbe Dicke einer Zellwand plus halbe Tentakelbreite (Weltkoordinaten). */
 export const WALL_PAD = 22;
@@ -87,6 +90,7 @@ export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, 
     lost: 0,
     walls: (level.walls ?? []).map((w) => ({ ...w })),
     acid: (level.acid ?? []).map((z) => ({ ...z })),
+    membranes: (level.membranes ?? []).map((m) => ({ ...m })),
   };
 }
 
@@ -191,6 +195,7 @@ export function canConnect(state: GameState, fromId: number, toId: number): Conn
   if (existing && existing.state !== 'retracting') return 'exists';
   if (from.kind === 'mito' && to.owner !== from.owner) return 'supply-only';
   if (wallBetween(state, fromId, toId)) return 'blocked';
+  if (membraneBetween(state, fromId, toId)) return 'membrane';
   if (!existing && freeSlots(state, from) <= 0) return 'no-capacity';
   return null;
 }
@@ -234,6 +239,20 @@ export function acidBetween(state: GameState, fromId: number, toId: number): { l
   }
   if (inside === 0) return { loss: 0, at: 0 };
   return { loss: Math.min(ACID_MAX, inside * ACID_RATE), at: sum / (inside / seg) };
+}
+
+/** Liegt eine Membran gegen ihre Durchlassrichtung auf dem Weg from → to? */
+export function membraneBetween(state: GameState, fromId: number, toId: number): boolean {
+  if (state.membranes.length === 0) return false;
+  const a = state.cells[fromId];
+  const b = state.cells[toId];
+  if (!a || !b) return false;
+  const c = tentacleCurve(fromId, a.x, a.y, toId, b.x, b.y, RULES.tentacleBend, wallCurve);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  return state.membranes.some(
+    (m) => dx * m.nx + dy * m.ny <= 0 && curveNearSegment(c, m.x1, m.y1, m.x2, m.y2, WALL_PAD),
+  );
 }
 
 /** Startet einen Tentakel. Der Besitzer ist der aktuelle Besitzer der Startzelle. */
@@ -703,6 +722,7 @@ function capture(state: GameState, cell: Cell, owner: ActiveFaction, energy: num
   }
   state.events.push({ type: 'capture', cellId: cell.id, from: previous, to: owner });
   if (previous === 'player') state.lost++;
+  if (cell.kind === 'lysosome') lyse(state, cell);
 
   // Kettenblitz: springt zur nächsten fremden Zelle (höchstens zwei Sprünge hintereinander).
   const bolt = state.mods[owner].chainLightning;
@@ -717,6 +737,21 @@ function capture(state: GameState, cell: Cell, owner: ActiveFaction, energy: num
       }
     }
   }
+}
+
+/**
+ * Lysosom platzt: Alle Zellen im Umkreis verlieren Energie (auch eigene und neutrale),
+ * behalten aber mindestens 1. Danach ist es eine gewöhnliche Zelle.
+ */
+function lyse(state: GameState, cell: Cell): void {
+  cell.kind = 'normal';
+  const hit: number[] = [];
+  for (const o of state.cells) {
+    if (o.id === cell.id || distance(o.x, o.y, cell.x, cell.y) > LYSIS_RANGE) continue;
+    o.energy = Math.max(1, o.energy - LYSIS_DAMAGE);
+    hit.push(o.id);
+  }
+  state.events.push({ type: 'lysis', cellId: cell.id, hit });
 }
 
 /** 5. Bursts fliegen schnell ins Ziel und wirken dort wie eine Lieferung. */

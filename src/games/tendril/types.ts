@@ -16,7 +16,7 @@ export function isEnemy(owner: Faction): owner is EnemyFaction {
  * Mitochondrium (regeneriert 2,5× so schnell, darf aber nur eigene Zellen versorgen, nie angreifen).
  * Besondere Zelltypen werden freigeschaltet und erscheinen dann auch auf Run-Karten.
  */
-export type CellKind = 'normal' | 'nursery' | 'bulwark' | 'mito' | 'synapse';
+export type CellKind = 'normal' | 'nursery' | 'bulwark' | 'mito' | 'synapse' | 'lysosome';
 
 /**
  * Zellwand: ein festes Wandstück von (x1, y1) nach (x2, y2). Keine Verbindung kann hindurch –
@@ -24,6 +24,12 @@ export type CellKind = 'normal' | 'nursery' | 'bulwark' | 'mito' | 'synapse';
  */
 /** Säurezone: runder Fleck, der Energie in durchquerenden Tentakeln zersetzt. */
 export interface AcidZone { x: number; y: number; r: number; }
+
+/**
+ * Membran: Wandstück, durch das Verbindungen nur in eine Richtung wachsen dürfen –
+ * in Richtung (nx, ny) (Einheitsvektor, senkrecht zur Membran).
+ */
+export interface Membrane { x1: number; y1: number; x2: number; y2: number; nx: number; ny: number; }
 
 export interface Wall {
   x1: number;
@@ -34,7 +40,8 @@ export interface Wall {
 
 export interface Cell {
   readonly id: number;
-  readonly kind: CellKind;
+  /** Zelltyp; ändert sich nur, wenn ein Lysosom platzt (wird dann normal). */
+  kind: CellKind;
   readonly x: number;
   readonly y: number;
   owner: Faction;
@@ -145,6 +152,8 @@ export type GameEvent =
   | { type: 'packet-hit'; cellId: number; owner: ActiveFaction; tentacleId: number }
   | { type: 'relay'; cellId: number; tentacleId: number }
   | { type: 'dissolve'; tentacleId: number; position: number }
+  /** Ein Lysosom platzt bei der Übernahme und schadet allen Zellen im Umkreis. */
+  | { type: 'lysis'; cellId: number; hit: number[] }
   | { type: 'capture'; cellId: number; from: Faction; to: ActiveFaction }
   | { type: 'lightning'; from: number; to: number; owner: ActiveFaction; amount: number }
   | { type: 'splinter'; from: number; to: number; owner: ActiveFaction; amount: number }
@@ -174,6 +183,8 @@ export interface GameState {
   walls: readonly Wall[];
   /** Säurezonen des Levels (fest). */
   acid: readonly AcidZone[];
+  /** Membranen des Levels (fest). */
+  membranes: readonly Membrane[];
 }
 
 /**
@@ -224,6 +235,8 @@ export interface LevelDef {
   walls?: Wall[];
   /** Säurezonen (Standard: keine). */
   acid?: AcidZone[];
+  /** Membranen (Standard: keine). */
+  membranes?: Membrane[];
 }
 
 export type ConnectError =
@@ -235,6 +248,8 @@ export type ConnectError =
   | 'exists'
   /** Eine Zellwand liegt im Weg. */
   | 'blocked'
+  /** Eine Membran lässt nur in Pfeilrichtung durch. */
+  | 'membrane'
   /** Mitochondrien versorgen nur eigene Zellen. */
   | 'supply-only';
 

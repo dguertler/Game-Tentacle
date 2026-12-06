@@ -162,7 +162,7 @@ describe('Run-Karten mit Kapitel-3-Elementen', () => {
   it('runFeatures schaltet Säure nach Level 17 und Synapsen nach Level 18 frei', () => {
     const p = new ProgressStore(memoryStore());
     for (const id of [9, 10, 17]) p.recordWin(id, 100);
-    expect(runFeatures(p)).toEqual({ kinds: ['mito'], walls: true, acid: true });
+    expect(runFeatures(p)).toEqual({ kinds: ['mito'], walls: true, acid: true, membranes: false });
     p.recordWin(18, 100);
     expect(runFeatures(p).kinds).toEqual(['mito', 'synapse']);
   });

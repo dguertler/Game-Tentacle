@@ -30,6 +30,12 @@ const em = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'e
 const sy = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'neutral', energy, kind: 'synapse' });
 const psy = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'player', energy, kind: 'synapse' });
 const esy = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'enemy', energy, kind: 'synapse' });
+/** Lysosomen: neutral bzw. des Gegners. */
+const ly = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'neutral', energy, kind: 'lysosome' });
+/** Membran von (x1, y1) nach (x2, y2), durchlässig nach oben bzw. unten (Bildschirm). */
+const mem = (x1: number, y1: number, x2: number, y2: number, dir: 'up' | 'down') => ({
+  x1, y1, x2, y2, nx: 0, ny: dir === 'up' ? -1 : 1,
+});
 /** Säurefleck um (x, y) mit Radius r. */
 const acid = (x: number, y: number, r: number) => ({ x, y, r });
 /** Zellwand von (x1, y1) nach (x2, y2). */
@@ -537,7 +543,173 @@ const CHAPTER_3: readonly LevelDef[] = [
   },
 ];
 
-export const LEVELS: readonly LevelDef[] = [...CHAPTER_1, ...CHAPTER_2, ...CHAPTER_3];
+const CHAPTER_4: readonly LevelDef[] = [
+  {
+    id: 25,
+    name: 'Einbahnstraße',
+    hint: 'Neu: Membran. Verbindungen kommen nur in Pfeilrichtung hindurch – für dich nach oben, für den Gegner gar nicht.',
+    difficulty: 'easy',
+    stars: { time: 110, maxLost: 0 },
+    membranes: [mem(300, 800, 700, 800, 'up')],
+    cells: [
+      p(500, 1350, 45),
+      e(500, 250, 25),
+      n(500, 1080, 10),
+      n(220, 1000, 12),
+      n(780, 1000, 12),
+      n(150, 760, 14),
+      n(850, 760, 14),
+      n(220, 540, 10),
+      n(780, 540, 10),
+      n(500, 560, 16),
+    ],
+  },
+  {
+    id: 26,
+    name: 'Pulverfass',
+    hint: 'Neu: Lysosom. Wer es erobert, bringt es zum Platzen – und alle Zellen in der Nähe verlieren Energie.',
+    difficulty: 'easy',
+    stars: { time: 110, maxLost: 0 },
+    cells: [
+      p(500, 1350, 45),
+      e(500, 250, 25),
+      ly(500, 520, 14),
+      n(250, 450, 10),
+      n(750, 450, 10),
+      n(500, 1080, 12),
+      n(220, 1000, 12),
+      n(780, 1000, 12),
+      n(170, 720, 14),
+      n(830, 720, 14),
+    ],
+  },
+  {
+    id: 27,
+    name: 'Schleuse',
+    hint: 'Links lässt die Membran dich hinauf, rechts den Gegner hinunter. Verteidige rechts, greif links an.',
+    difficulty: 'medium',
+    stars: { time: 160, maxLost: 1 },
+    membranes: [mem(80, 800, 470, 800, 'up'), mem(530, 800, 920, 800, 'down')],
+    cells: [
+      p(500, 1380, 50),
+      e(500, 220, 36),
+      n(250, 1050, 14),
+      n(750, 1050, 14),
+      n(500, 1150, 12),
+      n(250, 550, 14),
+      n(750, 550, 14),
+      n(500, 420, 16),
+      n(120, 1300, 10),
+      n(880, 300, 10),
+    ],
+  },
+  {
+    id: 28,
+    name: 'Kettenreaktion',
+    hint: 'Ein Lysosom mitten im Gegnerlager. Erobere es, wenn seine Nachbarn schwach sind.',
+    difficulty: 'medium',
+    stars: { time: 170, maxLost: 1 },
+    cells: [
+      p(500, 1380, 55),
+      p(300, 1250, 20),
+      e(500, 220, 32),
+      e(250, 400, 15),
+      e(750, 400, 15),
+      ly(500, 450, 15),
+      n(500, 1100, 14),
+      n(200, 900, 12),
+      n(800, 900, 12),
+      ly(500, 800, 14),
+      n(250, 650, 12),
+      n(750, 650, 12),
+    ],
+  },
+  {
+    id: 29,
+    name: 'Ventil',
+    hint: 'Halte die Mitte. Die Membran darüber lässt nur den Gegner durch – blocke ihn an den Seiten und versorge die Mitte.',
+    difficulty: 'medium',
+    goal: { type: 'hold', cells: [1], seconds: 30 },
+    stars: { time: 120, maxLost: 1 },
+    membranes: [mem(320, 560, 680, 560, 'down')],
+    cells: [
+      p(500, 1380, 55),
+      n(500, 760, 18),
+      n(250, 1000, 12),
+      n(750, 1000, 12),
+      n(500, 1100, 12),
+      e(500, 220, 60),
+      n(180, 600, 14),
+      n(820, 600, 14),
+      n(300, 380, 12),
+      n(700, 380, 12),
+    ],
+  },
+  {
+    id: 30,
+    name: 'Minenfeld',
+    hint: 'Zwei Gegner, dazwischen ein Lysosom. Bring es zur rechten Zeit zum Platzen.',
+    difficulty: 'medium',
+    stars: { time: 170, maxLost: 1 },
+    cells: [
+      p(500, 1380, 60),
+      e(260, 250, 60),
+      e2(740, 250, 60),
+      ly(500, 300, 15),
+      ly(500, 800, 14),
+      n(250, 1000, 12),
+      n(750, 1000, 12),
+      n(220, 650, 14),
+      n(780, 650, 14),
+      n(500, 1120, 12),
+    ],
+  },
+  {
+    id: 31,
+    name: 'Rückzug',
+    hint: 'Zwei starke Gegner. Die Membran schützt deine Mitte, die Lysosomen an den Flanken sind eine Falle – für beide Seiten.',
+    difficulty: 'hard',
+    goal: { type: 'survive', seconds: 90 },
+    stars: { endCells: 3, maxLost: 1 },
+    membranes: [mem(380, 900, 620, 900, 'up')],
+    cells: [
+      p(500, 1350, 35),
+      ly(280, 1150, 12),
+      ly(720, 1150, 12),
+      n(500, 1080, 14),
+      e(250, 300, 65),
+      e2(750, 300, 65),
+      n(500, 700, 20),
+      n(150, 700, 12),
+      n(850, 700, 12),
+    ],
+  },
+  {
+    id: 32,
+    name: 'Membranfestung',
+    hint: 'Boss: Die Membran lässt die Mutterzelle angreifen, dich aber nicht hinein. Geh über die Flanken – die Lysosomen dort treffen ihre Wachen.',
+    difficulty: 'hard',
+    boss: true,
+    stars: { time: 220, maxLost: 2 },
+    membranes: [mem(250, 520, 750, 520, 'down')],
+    cells: [
+      p(500, 1400, 65),
+      p(280, 1300, 40),
+      p(720, 1300, 40),
+      e(500, 230, 70),
+      e(220, 400, 20),
+      e(780, 400, 20),
+      ly(150, 650, 14),
+      ly(850, 650, 14),
+      n(500, 1100, 14),
+      n(250, 950, 14),
+      n(750, 950, 14),
+      n(500, 800, 20),
+    ],
+  },
+];
+
+export const LEVELS: readonly LevelDef[] = [...CHAPTER_1, ...CHAPTER_2, ...CHAPTER_3, ...CHAPTER_4];
 
 export const CHAPTERS: readonly Chapter[] = [
   {
@@ -557,6 +729,12 @@ export const CHAPTERS: readonly Chapter[] = [
     name: 'Säure & Synapsen',
     theme: 'Säure zehrt an langen Wegen, Synapsen sind schnelle Bahnen für Nachschub.',
     levels: CHAPTER_3,
+  },
+  {
+    id: 4,
+    name: 'Membran & Lysosom',
+    theme: 'Membranen lassen nur in eine Richtung durch, Lysosomen platzen bei der Übernahme.',
+    levels: CHAPTER_4,
   },
 ];
 

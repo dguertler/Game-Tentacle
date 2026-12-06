@@ -4,6 +4,7 @@ import {
   canConnect,
   connect,
   acidBetween,
+  LYSIS_RANGE,
   connectionCost,
   cutTentacle,
   freeSlots,
@@ -237,7 +238,7 @@ export class AiController {
     // Zeit bis zur Eroberung ≈ Wachstum + Energie / Fluss (inkl. bereits laufender eigener Angriffe).
     const flow = share + attackFlow(state, target.id, this.faction);
     const time = cost / 4 + toughness(target) / Math.max(flow, 0.1);
-    let score = (14 / (time + 4)) * (1.2 - this.config.aggression * 0.5) * kindValue(state, target);
+    let score = (14 / (time + 4)) * (1.2 - this.config.aggression * 0.5) * kindValue(state, target, this.faction);
     // Schon angegriffen: Bündeln lohnt, aber nicht unbegrenzt.
     if (attackFlow(state, target.id, this.faction) > 0) score *= this.config.focus ? 1.1 : 0.5;
     return score;
@@ -265,7 +266,7 @@ export class AiController {
     }
     if (net <= 0.1) return 0; // aussichtslos
     const time = cost / 4 + toughness(target) / net;
-    let score = (16 / (time + 4)) * cfg.aggression * kindValue(state, target);
+    let score = (16 / (time + 4)) * cfg.aggression * kindValue(state, target, this.faction);
     if (bundled) score *= 0.7; // erster Schritt eines gemeinsamen Angriffs
     if (cfg.focus && existing > 0) score *= 1.6;
     // Gegnerische Zellen, die gerade selbst angreifen, sind weich.
@@ -383,9 +384,30 @@ function toughness(cell: Cell): number {
 }
 
 /** Besondere Zellen sind wertvollere Ziele. */
-function kindValue(state: GameState, cell: Cell): number {
-  const kind = cell.kind === 'nursery' ? 1.35 : cell.kind === 'mito' ? 1.4 : cell.kind === 'synapse' ? 1.2 : cell.kind === 'bulwark' ? 1.1 : 1;
+function kindValue(state: GameState, cell: Cell, me: ActiveFaction): number {
+  const kind =
+    cell.kind === 'nursery' ? 1.35
+    : cell.kind === 'mito' ? 1.4
+    : cell.kind === 'synapse' ? 1.2
+    : cell.kind === 'bulwark' ? 1.1
+    : cell.kind === 'lysosome' ? lysosomeValue(state, cell, me)
+    : 1;
   // Halten-Ziel: Die markierten Zellen sind für beide Seiten besonders wertvoll.
   const goal = state.goal.type === 'hold' && state.goal.cells.includes(cell.id) ? 1.8 : 1;
   return kind * goal;
+}
+
+/**
+ * Lysosom: Beim Erobern platzt es und schadet allen Nachbarn. Lohnend, wenn vor allem
+ * fremde Zellen in Reichweite liegen, riskant neben eigenen.
+ */
+function lysosomeValue(state: GameState, cell: Cell, me: ActiveFaction): number {
+  let own = 0;
+  let foreign = 0;
+  for (const o of state.cells) {
+    if (o.id === cell.id || Math.hypot(o.x - cell.x, o.y - cell.y) > LYSIS_RANGE) continue;
+    if (o.owner === me) own++;
+    else if (o.owner !== 'neutral') foreign++;
+  }
+  return Math.max(0.3, 1 + foreign * 0.3 - own * 0.25);
 }

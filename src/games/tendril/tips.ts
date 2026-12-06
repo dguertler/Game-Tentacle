@@ -5,7 +5,7 @@
  */
 import { isEnemy, type CellKind, type GameEvent, type GameState } from './types';
 
-export type TipId = 'tiers' | 'attacked' | 'overflow' | 'kind-nursery' | 'kind-bulwark' | 'kind-mito' | 'wall' | 'kind-synapse' | 'acid';
+export type TipId = 'tiers' | 'attacked' | 'overflow' | 'kind-nursery' | 'kind-bulwark' | 'kind-mito' | 'wall' | 'kind-synapse' | 'acid' | 'membrane' | 'kind-lysosome';
 
 export const TIPS: Record<TipId, string> = {
   tiers: 'Ab 40 Energie hält eine Zelle 2 Verbindungen, ab 80 drei. Die Ringe unter der Zelle zeigen freie Plätze.',
@@ -16,6 +16,8 @@ export const TIPS: Record<TipId, string> = {
   'kind-mito': 'Mitochondrium (gefaltete Linie): Lädt sich sehr schnell auf, versorgt aber nur deine eigenen Zellen.',
   wall: 'Zellwand: Keine Verbindung kommt hindurch. Geh über andere Zellen außen herum.',
   'kind-synapse': 'Synapse (Stern mit Fortsätzen): Leitet ankommende Energie sofort weiter, und ihre Verbindungen sind doppelt so schnell. Selbst erzeugt sie wenig.',
+  membrane: 'Membran (Band mit Pfeilen): Verbindungen wachsen nur in Pfeilrichtung hindurch, in Gegenrichtung blockt sie wie eine Wand.',
+  'kind-lysosome': 'Lysosom (Bläschen mit Warnring): Wer es erobert, bringt es zum Platzen – alle Zellen in der Nähe verlieren 15 Energie, auch deine.',
   acid: 'Säure (gelbgrüner Fleck): Verbindungen hindurch verlieren unterwegs Energie – je länger der Weg durch die Säure, desto mehr.',
 };
 
@@ -34,13 +36,14 @@ export function lossTip(lossStreak: number): string | null {
   return LOSS_TIPS[(lossStreak - 2) % LOSS_TIPS.length]!;
 }
 
-const KIND_TIP: Partial<Record<CellKind, TipId>> = { nursery: 'kind-nursery', bulwark: 'kind-bulwark', mito: 'kind-mito', synapse: 'kind-synapse' };
+const KIND_TIP: Partial<Record<CellKind, TipId>> = { nursery: 'kind-nursery', bulwark: 'kind-bulwark', mito: 'kind-mito', synapse: 'kind-synapse', lysosome: 'kind-lysosome' };
 
 /** Tipps, die zu Beginn eines Matches fällig sind (neue Zelltypen auf der Karte). */
 export function tipsAtStart(state: GameState): TipId[] {
   const out: TipId[] = [];
   if (state.walls.length > 0) out.push('wall');
   if (state.acid.length > 0) out.push('acid');
+  if (state.membranes.length > 0) out.push('membrane');
   for (const c of state.cells) {
     const id = KIND_TIP[c.kind];
     if (id && !out.includes(id)) out.push(id);

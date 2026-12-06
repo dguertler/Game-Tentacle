@@ -6,12 +6,13 @@
  */
 import { createRng, randInt, type Rng } from '../../core-framework/util/random';
 import { pointSegmentDistance, segmentDistance } from './geometry';
-import type { AcidZone, CellDef, CellKind, Difficulty, LevelDef, Wall } from './types';
+import type { AcidZone, CellDef, CellKind, Difficulty, LevelDef, Membrane, Wall } from './types';
 
 /** Kampagnen-Elemente, die schon eingeführt sind und deshalb auf Run-Karten erscheinen dürfen. */
 export interface RunFeatures {
   walls?: boolean;
   acid?: boolean;
+  membranes?: boolean;
 }
 
 export type StageKind = 'normal' | 'boss' | 'power';
@@ -80,7 +81,10 @@ export function generateRunLevel(
   for (let attempt = 0; attempt < 60 && !connected(cells); attempt++) cells = layout(rng, profile);
   if (kinds.length > 0) assignKinds(cells, kinds, createRng((seed ^ Math.imul(stage + 1, 0x85ebca6b) ^ 0xc311) >>> 0));
   const walls = features.walls ? placeWalls(cells, createRng((seed ^ Math.imul(stage + 1, 0x27d4eb2f) ^ 0x5a11) >>> 0)) : [];
-  const acid = features.acid ? placeAcid(cells, walls, createRng((seed ^ Math.imul(stage + 1, 0x165667b1) ^ 0xac1d) >>> 0)) : [];
+  const membranes = features.membranes
+    ? placeMembranes(cells, walls, createRng((seed ^ Math.imul(stage + 1, 0x7feb352d) ^ 0x3e3b) >>> 0))
+    : [];
+  const acid = features.acid ? placeAcid(cells, [...walls, ...membranes], createRng((seed ^ Math.imul(stage + 1, 0x165667b1) ^ 0xac1d) >>> 0)) : [];
   return {
     id: 100 + stage,
     name: `Stufe ${stage + 1} · ${STAGE_LABEL[profile.kind]}`,
@@ -89,6 +93,7 @@ export function generateRunLevel(
     cells,
     ...(walls.length > 0 ? { walls } : {}),
     ...(acid.length > 0 ? { acid } : {}),
+    ...(membranes.length > 0 ? { membranes } : {}),
   };
 }
 
@@ -118,6 +123,37 @@ function placeWalls(cells: readonly CellDef[], rng: Rng): Wall[] {
   return [];
 }
 
+/**
+ * Ein gespiegeltes Membranpaar: Die untere lässt nach oben durch (der Spieler kann hinaus,
+ * Angriffe von oben nicht hinein), die obere spiegelbildlich nach unten. Die Karte muss auch
+ * dann zusammenhängen, wenn man Membranen wie Wände behandelt.
+ */
+function placeMembranes(cells: readonly CellDef[], walls: readonly Wall[], rng: Rng): Membrane[] {
+  for (let attempt = 0; attempt < 80; attempt++) {
+    const len = randInt(rng, 180, 300);
+    const angle = (randInt(rng, -30, 30) * Math.PI) / 180;
+    const cx = randInt(rng, 160, W - 160);
+    const cy = randInt(rng, 950, 1180);
+    const dx = (Math.cos(angle) * len) / 2;
+    const dy = (Math.sin(angle) * len) / 2;
+    // Normale senkrecht zur Membran, nach oben (zum Gegner) zeigend.
+    let nx = -Math.sin(angle);
+    let ny = Math.cos(angle);
+    if (ny > 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const m: Membrane = { x1: Math.round(cx - dx), y1: Math.round(cy - dy), x2: Math.round(cx + dx), y2: Math.round(cy + dy), nx, ny };
+    const twin: Membrane = { x1: W - m.x1, y1: H - m.y1, x2: W - m.x2, y2: H - m.y2, nx: -nx, ny: -ny };
+    const pair = [m, twin];
+    const clear =
+      cells.every((c) => pair.every((w) => pointSegmentDistance(c.x, c.y, w.x1, w.y1, w.x2, w.y2) >= WALL_CLEARANCE)) &&
+      walls.every((w) => pair.every((q) => segmentDistance(w.x1, w.y1, w.x2, w.y2, q.x1, q.y1, q.x2, q.y2) >= 80));
+    if (clear && connected(cells, [...walls, ...pair])) return pair;
+  }
+  return [];
+}
+
 /** Abstand einer Säurezone (Rand) zu jeder Zelle und Wand. */
 const ACID_CLEARANCE = 70;
 
@@ -126,6 +162,7 @@ const ACID_CLEARANCE = 70;
  * Findet der Zufall keins, bleibt die Karte ohne Säure.
  */
 function placeAcid(cells: readonly CellDef[], walls: readonly Wall[], rng: Rng): AcidZone[] {
+  // Auch Membranen zählen hier als Wände (Aufrufer übergibt beide).
   for (let attempt = 0; attempt < 80; attempt++) {
     const r = randInt(rng, 80, 120);
     const zone: AcidZone = { x: randInt(rng, 140, W - 140), y: randInt(rng, 820, 1060), r };

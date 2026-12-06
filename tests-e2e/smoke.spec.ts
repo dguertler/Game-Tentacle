@@ -40,7 +40,7 @@ test.afterEach(() => {
   expect(errors, 'Konsolenfehler').toEqual([]);
 });
 
-test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt 3 Kapitel mit 24 Leveln', async ({ page }) => {
+test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt 4 Kapitel mit 32 Leveln', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Tendril' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Run: schaffe zuerst Level 1' })).toBeDisabled();
@@ -48,7 +48,7 @@ test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt 3 Kapitel mit 
   await expect(page.getByRole('heading', { name: 'Levelauswahl' })).toBeVisible();
   await expect(page.locator('.chapter-head').first()).toContainText('Grundlagen');
   await expect(page.locator('.chapter-stars').first()).toHaveText('★ 0/24');
-  await expect(page.locator('.level-card')).toHaveCount(24);
+  await expect(page.locator('.level-card')).toHaveCount(32);
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt/ })).toBeEnabled();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: /Level 8: Mutterzelle, Boss/ })).toBeDisabled();
@@ -342,7 +342,9 @@ test('Tutorial: Überspringen beendet es dauerhaft, die Abbruch-Messung zählt m
   await page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' }).click();
   const hint = page.locator('#tutorial');
   await hint.getByRole('button', { name: 'Überspringen' }).click();
-  await expect(hint).toBeHidden();
+  // Der Tutorial-Schritt verschwindet; ein einmaliger Tipp darf direkt danach erscheinen.
+  await expect(hint.getByRole('button', { name: 'Überspringen' })).toBeHidden();
+  await expect(hint).not.toContainText('Ziehe');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tendril:save') ?? '{}'));
   expect(saved.data.tutorialDone).toBe(true);
   const steps = await page.evaluate(() =>
@@ -428,4 +430,14 @@ test('Kapitel 3: Säure zersetzt Punkte, der Tipp erklärt sie', async ({ page }
   await expect
     .poll(() => page.evaluate(() => (window as unknown as T).tendril.state.tentacles[0]?.acidLoss ?? 0))
     .toBeGreaterThan(0.3);
+});
+
+test('Kapitel 4: Membran lässt nur in Pfeilrichtung durch und erklärt warum', async ({ page }) => {
+  type T = { tendril: { state: { membranes: unknown[]; tentacles: unknown[] }; startLevel(i: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(26));
+  expect(await page.evaluate(() => (window as unknown as T).tendril.state.membranes.length)).toBe(2);
+  // Rechte Membran lässt nur nach unten durch: von unten (500,1380) nach oben rechts (750,550) geht nicht.
+  await drag(page, await toScreen(page, 500, 1380), await toScreen(page, 750, 550));
+  await expect(page.locator('#tutorial .hint-text')).toHaveText('Die Membran lässt nur in Pfeilrichtung durch.');
+  expect(await page.evaluate(() => (window as unknown as T).tendril.state.tentacles.length)).toBe(0);
 });

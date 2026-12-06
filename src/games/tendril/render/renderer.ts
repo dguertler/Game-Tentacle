@@ -149,6 +149,17 @@ export class Renderer {
           this.particles.burst(c.x, c.y, FACTION_COLOR[t.owner], 8, 160, 4, this.radiusOf(c));
           break;
         }
+        case 'lysis': {
+          const c = state.cells[e.cellId];
+          if (!c) break;
+          this.particles.burst(c.x, c.y, '#f59e0b', 26, 520, 6);
+          this.particles.burst(c.x, c.y, '#ffffff', 10, 300, 4);
+          for (const id of e.hit) {
+            const o = state.cells[id];
+            if (o) this.flash[id] = 0.9;
+          }
+          break;
+        }
         case 'dissolve': {
           const t = getTentacle(state, e.tentacleId);
           if (!t) break;
@@ -234,6 +245,7 @@ export class Renderer {
     // Einziehende zuerst (blass), dann aktive Tentakel, darüber Bursts und Zellen.
     this.drawAcid(ctx, state, time);
     this.drawWalls(ctx, state);
+    this.drawMembranes(ctx, state, time);
     for (const t of state.tentacles) if (t.state === 'retracting') this.drawTentacle(ctx, state, t, time);
     for (const t of state.tentacles) if (t.state !== 'retracting') this.drawTentacle(ctx, state, t, time);
     this.drawClashFronts(ctx, state, time);
@@ -498,6 +510,44 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** Membranen: halbdurchsichtiges Band mit wandernden Pfeilen in Durchlassrichtung. */
+  private drawMembranes(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
+    if (state.membranes.length === 0) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const m of state.membranes) {
+      ctx.strokeStyle = 'rgba(124, 58, 237, 0.22)';
+      ctx.lineWidth = 30;
+      ctx.beginPath();
+      ctx.moveTo(m.x1, m.y1);
+      ctx.lineTo(m.x2, m.y2);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(124, 58, 237, 0.7)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 8]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Pfeile (Winkel) in Durchlassrichtung, leicht wandernd.
+      const len = Math.hypot(m.x2 - m.x1, m.y2 - m.y1);
+      const ux = (m.x2 - m.x1) / len;
+      const uy = (m.y2 - m.y1) / len;
+      const shift = Math.sin(time * 3) * 3;
+      ctx.strokeStyle = 'rgba(91, 33, 182, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (let d = 28; d < len - 14; d += 48) {
+        const cx = m.x1 + ux * d + m.nx * shift;
+        const cy = m.y1 + uy * d + m.ny * shift;
+        ctx.moveTo(cx - ux * 8 - m.nx * 5, cy - uy * 8 - m.ny * 5);
+        ctx.lineTo(cx + m.nx * 6, cy + m.ny * 6);
+        ctx.lineTo(cx + ux * 8 - m.nx * 5, cy + uy * 8 - m.ny * 5);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawWalls(ctx: CanvasRenderingContext2D, state: GameState): void {
     if (state.walls.length === 0) return;
     ctx.save();
@@ -531,7 +581,27 @@ export class Renderer {
   }
 
   private drawKind(ctx: CanvasRenderingContext2D, c: Cell, r: number, time: number): void {
-    if (c.kind === 'synapse') {
+    if (c.kind === 'lysosome') {
+      // Lysosom: gestrichelter Warnring außen, innen drei Bläschen.
+      ctx.save();
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([7, 6]);
+      ctx.lineDashOffset = -time * 10;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * 1.22, 0, TWO_PI);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.6;
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TWO_PI + time * 0.6;
+        ctx.beginPath();
+        ctx.arc(c.x + Math.cos(a) * r * 0.42, c.y + Math.sin(a) * r * 0.42, Math.max(4, r * 0.16), 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (c.kind === 'synapse') {
       // Synapse: Stern aus Fortsätzen außen, innen ein laufender Impulsring.
       ctx.save();
       ctx.strokeStyle = COLORS.ink;

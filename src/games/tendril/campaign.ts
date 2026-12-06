@@ -79,16 +79,20 @@ export function nextLevel(chapters: readonly ChapterEntry[]): { entry: LevelEntr
  * Level, die ein neues Element einführen. Ist es geschafft, erscheint das Element auch auf
  * Run-Karten (immer gespiegelt, damit es fair bleibt).
  */
-export const INTRO_LEVEL = { walls: 9, mito: 10, acid: 17, synapse: 18 } as const;
+export const INTRO_LEVEL = { walls: 9, mito: 10, acid: 17, synapse: 18, membranes: 25, lysosome: 26 } as const;
 
 /** Kampagnen-Elemente für Run-Karten nach dem Stand der Kampagne. */
-export function runFeatures(progress: ProgressStore): { kinds: ('mito' | 'synapse')[]; walls: boolean; acid: boolean } {
-  const kinds: ('mito' | 'synapse')[] = [];
+export type RunKind = 'mito' | 'synapse' | 'lysosome';
+
+export function runFeatures(progress: ProgressStore): { kinds: RunKind[]; walls: boolean; acid: boolean; membranes: boolean } {
+  const kinds: RunKind[] = [];
   if (progress.isCompleted(INTRO_LEVEL.mito)) kinds.push('mito');
   if (progress.isCompleted(INTRO_LEVEL.synapse)) kinds.push('synapse');
+  if (progress.isCompleted(INTRO_LEVEL.lysosome)) kinds.push('lysosome');
   return {
     kinds,
     walls: progress.isCompleted(INTRO_LEVEL.walls),
     acid: progress.isCompleted(INTRO_LEVEL.acid),
+    membranes: progress.isCompleted(INTRO_LEVEL.membranes),
   };
 }
