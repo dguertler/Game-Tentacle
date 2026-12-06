@@ -55,3 +55,16 @@ export function chapterEntries(progress: ProgressStore): ChapterEntry[] {
     levels: c.levels.map((l) => levelEntry(progress, l)),
   }));
 }
+
+/**
+ * Level für die „Weiter“-Karte: das erste freie, noch nicht geschaffte Level; sonst das erste
+ * mit fehlenden Sternen (zum Nochmal-Spielen); sonst das letzte freie.
+ */
+export function nextLevel(chapters: readonly ChapterEntry[]): { entry: LevelEntry; chapterName: string; replay: boolean } | null {
+  const all = chapters.flatMap((c) => c.levels.map((entry) => ({ entry, chapterName: c.name })));
+  const open = all.filter((x) => x.entry.unlocked);
+  const fresh = open.find((x) => !x.entry.completed);
+  if (fresh) return { ...fresh, replay: false };
+  const missing = open.find((x) => x.entry.stars < 3) ?? open[open.length - 1];
+  return missing ? { ...missing, replay: true } : null;
+}

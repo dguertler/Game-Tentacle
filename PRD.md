@@ -152,6 +152,16 @@ gespiegelt, damit es fair bleibt.
 - ✅ Getrennte Gegner: bis zu 3 Gegnerfraktionen (Rot, Orange, Violett), je mit eigener KI; sie kämpfen auch gegeneinander (aber lieber gegen den Spieler). Zange und Gabelung nutzen zwei Gegner (per Simulation auf ~70 % Siegquote abgestimmt).
 - ✅ Übermacht-Balken unter dem HUD: ein farbiges Segment je Partei, Breite = Anteil an allen Punkten (Energie in Zellen + Tentakeln; neutrale Zellen zählen nicht).
 
+### 7.2b Menü und Shop (Variante A gewählt) ✅
+
+Aus sieben Mockups (Menü A–D, Shop A–C) gewählt: **Menü A** und **Shop A**.
+- Startseite mit fester Tab-Leiste unten: Start · Level · Shop · Profil (Shop nur mit Monetarisierung).
+- Kopfzeile auf allen Tabs: Konto-Level-Ring (VIP: goldener Ring mit Abzeichen), XP-Balken, Sporen-Knopf (öffnet die Sporen-Pakete), Einstellungen (→ Profil).
+- Start: „Weiter“-Karte mit Mini-Karte des Levels, Ziel, Sternen und großem Spielen-Knopf (erstes offenes ungeschafftes Level, sonst fehlende Sterne zum Nochmal-Spielen); Kacheln Kapitel-Fortschritt und Run; nächste Belohnung.
+- Level: Kapitel mit Levelkarten wie bisher, dazu die Run-Karte. Ergebnis → „Levelauswahl“ öffnet diesen Tab.
+- Shop: VIP als Top-Angebot, Bereiche Farben / Ranken / Sporen, Kacheln mit Vorschau im Spielstil; Sporen-Pakete mit Preis-Anker „Bester Wert · +20 %“.
+- Profil: Konto-Level, Statistik (Level, Sterne, Run-Rekord), Farbwahl, Sound/Vibration.
+
 ### 7.3 Weitere offene Punkte
 
 | Punkt | Beschreibung |

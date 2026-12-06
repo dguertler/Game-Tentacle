@@ -60,3 +60,29 @@ export const VIP_BENEFITS = [
 
 /** Belohnungs-Platzierungen (für Telemetrie und Anzeige). */
 export type Placement = 'xp_bonus' | 'free_reroll' | 'second_chance';
+
+/** Preis aus einem Text wie „4,99 €“ (Euro als Zahl), NaN wenn unlesbar. */
+export function priceValue(price: string): number {
+  return Number(price.replace(/[^\d,.]/g, '').replace(',', '.'));
+}
+
+/**
+ * Preis-Anker für die Sporen-Pakete: Mehr-Prozent je Paket gegenüber dem kleinsten Paket
+ * (Sporen pro Euro) und das Paket mit dem besten Wert (nur wenn es wirklich besser ist).
+ */
+export function packValues(packs: readonly { id: string; price: string; amount: number }[]): {
+  bonus: Record<string, number>;
+  best: string | null;
+} {
+  const rate = (p: { price: string; amount: number }) => p.amount / priceValue(p.price);
+  const valid = packs.filter((p) => Number.isFinite(rate(p)) && rate(p) > 0);
+  const bonus: Record<string, number> = {};
+  if (valid.length === 0) return { bonus, best: null };
+  const base = valid.reduce((a, b) => (priceValue(a.price) <= priceValue(b.price) ? a : b));
+  let best = base;
+  for (const p of valid) {
+    bonus[p.id] = Math.round((rate(p) / rate(base) - 1) * 100);
+    if (rate(p) > rate(best)) best = p;
+  }
+  return { bonus, best: best === base ? null : best.id };
+}

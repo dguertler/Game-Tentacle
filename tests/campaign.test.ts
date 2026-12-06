@@ -145,3 +145,26 @@ describe('Freischaltung', () => {
     expect(entry.levels[1]!.stars).toBe(3);
   });
 });
+
+describe('Startseite: Weiter-Karte und Sporen-Preisanker', () => {
+  it('schlägt das erste offene, ungeschaffte Level vor, danach fehlende Sterne', async () => {
+    const { nextLevel } = await import('../src/games/tendril/campaign');
+    const entry = (id: number, unlocked: boolean, completed: boolean, stars: number) =>
+      ({ level: { id, name: `L${id}` }, unlocked, completed, stars, goal: '', goalIcon: '' }) as never;
+    const chapter = (levels: never[]) => [{ id: 1, name: 'K1', theme: '', stars: 0, maxStars: 9, levels }];
+    expect(nextLevel(chapter([entry(1, true, true, 3), entry(2, true, false, 0), entry(3, false, false, 0)]))?.entry).toMatchObject({ level: { id: 2 } });
+    const replay = nextLevel(chapter([entry(1, true, true, 3), entry(2, true, true, 1)]));
+    expect(replay?.replay).toBe(true);
+    expect(replay?.entry).toMatchObject({ level: { id: 2 } });
+    expect(nextLevel(chapter([entry(1, true, true, 3)]))?.entry).toMatchObject({ level: { id: 1 } });
+  });
+
+  it('markiert das Paket mit den meisten Sporen pro Euro als besten Wert', async () => {
+    const { packValues, priceValue, SPORE_PACKS } = await import('../src/games/tendril/shop');
+    expect(priceValue('4,99 €')).toBeCloseTo(4.99);
+    const v = packValues(SPORE_PACKS);
+    expect(v.best).toBe('spores_large');
+    expect(v.bonus).toEqual({ spores_small: 0, spores_large: 20 });
+    expect(packValues([{ id: 'a', price: '1 €', amount: 100 }]).best).toBeNull();
+  });
+});

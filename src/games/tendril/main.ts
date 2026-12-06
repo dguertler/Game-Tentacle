@@ -23,7 +23,7 @@ import { RunMode } from './run-mode';
 import { createSounds } from './sounds';
 import { Haptics } from '../../core-framework/feedback/haptics';
 import { ProgressStore } from './progress';
-import { Screens, type XpBarInfo, type XpSummaryInfo } from './ui/screens';
+import { Screens, type AccountMenuInfo, type XpBarInfo, type XpSummaryInfo } from './ui/screens';
 import {
   closestToNext,
   nextUnlock,
@@ -51,6 +51,7 @@ import {
   CURRENCY,
   CURRENCY_ICON,
   SPORE_PACKS,
+  packValues,
   sporesForXp,
   VIP_BENEFITS,
   VIP_DAILY,
@@ -62,7 +63,8 @@ import type { BonusOffer } from './ui/screens';
 import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
 import { HintBar } from './ui/hint-bar';
 import { PowerBar } from './ui/power-bar';
-import { chapterEntries, isLevelUnlocked } from './campaign';
+import { chapterEntries, isLevelUnlocked, nextLevel } from './campaign';
+import { renderHome, type HomeTab, type ShopSection, type ShopTabInfo } from './ui/home';
 import { goalStatus, starsFor } from './objectives';
 import { lossTip, TIPS, tipsAtStart, tipsFor, type TipId } from './tips';
 
@@ -375,7 +377,12 @@ function setPaused(paused: boolean): void {
   pauseBtn.classList.toggle('is-active', paused);
 }
 
-function showMenu(): void {
+/** Aktiver Tab der Startseite und Bereich im Shop. */
+let homeTab: HomeTab = 'start';
+let shopSection: ShopSection = 'skin';
+
+/** Startseite öffnen (beendet ein laufendes Match). */
+function showMenu(tab: HomeTab = 'start'): void {
   endMatch('aborted');
   setPaused(true);
   // Hintergrund: das zuletzt gewählte Level als ruhende Vorschau ohne KI.
@@ -387,42 +394,69 @@ function showMenu(): void {
   }
   ais = [];
   hintBar.hide();
-  screens.showMenu(
-    chapterEntries(progress),
-    {
-      sound: progress.data.sound,
-      haptics: progress.data.haptics,
-      hapticsSupported: haptics.supported,
-      onToggle: (key) => {
-        const value = !progress.data[key];
-        progress.set(key, value);
-        if (key === 'sound') sfx.enabled = value;
-        else haptics.enabled = value;
-        sfx.play('click');
-      },
-    },
-    startLevel,
-    {
-      // Runs sind nach dem ersten Level freigeschaltet.
-      unlocked: progress.isCompleted(LEVELS[0]!.id),
-      active: runMode.snapshot ? { stage: runMode.snapshot.stage + 1, total: runMode.snapshot.totalStages } : null,
-      bestStage: progress.data.runStats.bestStage,
-      won: progress.data.runStats.won,
-      onStart: () => {
-        runMode.start();
-        startRunStage();
-      },
-      onResume: () => {
-        runMode.resume();
-        startRunStage();
-      },
-    },
-    accountMenu(),
-  );
+  homeTab = tab;
+  renderHomeTab(false);
   surface.resize();
 }
 
-function accountMenu(): Parameters<Screens['showMenu']>[4] {
+/** Tab wechseln bzw. neu zeichnen (z. B. nach einem Kauf), ohne den Hintergrund anzufassen. */
+function switchTab(tab: HomeTab): void {
+  const same = tab === homeTab;
+  homeTab = tab;
+  sfx.play('click');
+  renderHomeTab(same);
+}
+
+function renderHomeTab(keepScroll: boolean): void {
+  const chapters = chapterEntries(progress);
+  const account = accountMenu();
+  screens.showPanel(
+    renderHome({
+      tab: homeTab,
+      onTab: switchTab,
+      account,
+      next: nextLevel(chapters),
+      chapters,
+      onSelect: startLevel,
+      run: {
+        // Runs sind nach dem ersten Level freigeschaltet.
+        unlocked: progress.isCompleted(LEVELS[0]!.id),
+        active: runMode.snapshot ? { stage: runMode.snapshot.stage + 1, total: runMode.snapshot.totalStages } : null,
+        bestStage: progress.data.runStats.bestStage,
+        won: progress.data.runStats.won,
+        onStart: () => {
+          runMode.start();
+          startRunStage();
+        },
+        onResume: () => {
+          runMode.resume();
+          startRunStage();
+        },
+      },
+      settings: {
+        sound: progress.data.sound,
+        haptics: progress.data.haptics,
+        hapticsSupported: haptics.supported,
+        onToggle: (key) => {
+          const value = !progress.data[key];
+          progress.set(key, value);
+          if (key === 'sound') sfx.enabled = value;
+          else haptics.enabled = value;
+          sfx.play('click');
+        },
+      },
+      shop: monetization() ? shopTabInfo() : undefined,
+      stats: {
+        completed: LEVELS.filter((l) => progress.isCompleted(l.id)).length,
+        total: LEVELS.length,
+        bestStage: progress.data.runStats.bestStage,
+      },
+    }),
+    { home: true, keepScroll },
+  );
+}
+
+function accountMenu(): AccountMenuInfo {
   const info = accountInfo(progress.data.accountXp);
   const next = nextUnlock(UNLOCKS, info.level);
   const current = currentSkin();
@@ -451,16 +485,24 @@ function accountMenu(): Parameters<Screens['showMenu']>[4] {
       applySkin();
       sfx.play('click');
     },
-    shop: monetization() ? { currency: wallet.currency, icon: CURRENCY_ICON, vip: wallet.vip, onOpen: showShop } : undefined,
+    shop: monetization() ? { currency: wallet.currency, icon: CURRENCY_ICON, vip: wallet.vip, onOpen: () => switchTab('shop') } : undefined,
   };
 }
 
 /** Shop (simuliert): VIP-Pass, Kosmetik gegen Sporen, Sporen-Pakete. */
-function showShop(): void {
+function shopTabInfo(): ShopTabInfo {
   const wallet = progress.data.wallet;
   const skin = currentSkin();
-  screens.showShop(
-    {
+  const values = packValues(SPORE_PACKS);
+  return {
+    section: shopSection,
+    onSection: (section) => {
+      shopSection = section;
+      if (homeTab === 'shop') renderHomeTab(true);
+    },
+    packBonus: values.bonus,
+    bestPack: values.best,
+    info: {
       currency: wallet.currency,
       currencyLabel: CURRENCY,
       currencyIcon: CURRENCY_ICON,
@@ -483,7 +525,7 @@ function showShop(): void {
       }),
       packs: SPORE_PACKS.map((p) => ({ id: p.id, title: p.title, price: p.price })),
     },
-    {
+    handlers: {
       buyItem: (id) => {
         const item = COSMETICS.find((c) => c.id === id);
         if (!item || typeof item.price !== 'number' || !spend(wallet, item.price, id)) return;
@@ -514,9 +556,14 @@ function showShop(): void {
           showShop();
         });
       },
-      back: showMenu,
     },
-  );
+  };
+}
+
+/** Shop-Tab neu zeichnen (nach Kauf/Auswahl), Scrollposition bleibt. */
+function showShop(): void {
+  homeTab = 'shop';
+  renderHomeTab(true);
 }
 
 /** Gekaufte Kosmetik anlegen und den Shop neu zeichnen. */
@@ -665,7 +712,7 @@ function showRunEnd(
         runMode.start();
         startRunStage();
       },
-      menu: showMenu,
+      menu: () => showMenu(),
     },
     xp,
   );
@@ -682,7 +729,7 @@ function showPause(): void {
       tutorial?.showHint();
     },
     restart: restartMatch,
-    menu: showMenu,
+    menu: () => showMenu(),
   });
 }
 
@@ -720,7 +767,7 @@ function showResult(): void {
     {
       next: () => next && startLevel(next),
       retry: () => startLevel(level),
-      menu: showMenu,
+      menu: () => showMenu('levels'),
     },
     xp,
   );
@@ -862,7 +909,7 @@ pauseBtn.addEventListener('click', () => {
   showPause();
 });
 restartBtn.addEventListener('click', restartMatch);
-menuBtn.addEventListener('click', showMenu);
+menuBtn.addEventListener('click', () => showMenu());
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.key === 'p') {
@@ -910,11 +957,11 @@ if (testMode) {
       onProgressChanged: () => {
         applySkin();
         // Menü offen (dort läuft keine KI)? Dann mit neuem Stand neu zeichnen.
-        if (ais.length === 0 && screens.isOpen) showMenu();
+        if (ais.length === 0 && screens.isOpen) showMenu(homeTab);
       },
       restartRunStage: () => {
         if (mode === 'run' && matchOpen) startRunStage();
-        else if (ais.length === 0 && screens.isOpen) showMenu();
+        else if (ais.length === 0 && screens.isOpen) showMenu(homeTab);
       },
     }),
     {

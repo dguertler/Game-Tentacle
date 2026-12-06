@@ -20,6 +20,11 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
   await page.mouse.up();
 }
 
+/** Tab der Startseite öffnen (Start, Level, Shop, Profil). */
+async function openTab(page: Page, name: 'Start' | 'Level' | 'Shop' | 'Profil'): Promise<void> {
+  await page.getByRole('navigation', { name: 'Hauptmenü' }).getByRole('button', { name, exact: true }).click();
+}
+
 const errors: string[] = [];
 
 test.beforeEach(async ({ page }) => {
@@ -35,8 +40,12 @@ test.afterEach(() => {
   expect(errors, 'Konsolenfehler').toEqual([]);
 });
 
-test('Startbildschirm: Kapitel 1 mit 8 Leveln, nur das erste ist offen', async ({ page }) => {
+test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt Kapitel 1 mit 8 Leveln', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Tendril' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run: schaffe zuerst Level 1' })).toBeDisabled();
+  await openTab(page, 'Level');
+  await expect(page.getByRole('heading', { name: 'Levelauswahl' })).toBeVisible();
   await expect(page.locator('.chapter-head').first()).toContainText('Grundlagen');
   await expect(page.locator('.chapter-stars').first()).toHaveText('★ 0/24');
   await expect(page.locator('.level-card')).toHaveCount(8);
@@ -53,7 +62,7 @@ test('Mobile-Schutz: kein Scrollen, Canvas ohne Browser-Gesten', async ({ page }
 });
 
 test('Level 1: Tutorial, Verbinden per Ziehen, Pause', async ({ page }) => {
-  await page.getByRole('button', { name: /Level 1/ }).click();
+  await page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' }).click();
   const hint = page.locator('#tutorial');
   await expect(hint).toBeVisible();
   await expect(hint).toContainText('Ziehe');
@@ -74,7 +83,7 @@ test('Level 1: Tutorial, Verbinden per Ziehen, Pause', async ({ page }) => {
 });
 
 test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({ page }) => {
-  await page.getByRole('button', { name: /Level 1/ }).click();
+  await page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' }).click();
   // Sieg erzwingen: alle Gegnerzellen umfärben, die Engine erkennt das Spielende.
   await page.evaluate(() => {
     const s = (window as unknown as { tendril: { state: { cells: { owner: string }[] } } }).tendril.state;
@@ -92,9 +101,12 @@ test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({
   await page.getByRole('button', { name: 'Levelauswahl' }).last().click();
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
   // 40 Sieg + 15 schnell + 25 Erstabschluss + 30 Sterne = 110 XP → Konto-Level 2
-  await expect(page.locator('.account')).toContainText('Konto-Level 2');
+  await expect(page.locator('.home-account')).toContainText('Konto-Level 2');
 
   await page.reload();
+  // Startseite schlägt jetzt Level 2 vor.
+  await expect(page.getByRole('button', { name: 'Spielen: Level 2 Zange' })).toBeVisible();
+  await openTab(page, 'Level');
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt.*geschafft, 3 von 3 Sternen/ })).toBeVisible();
   await expect(page.locator('.chapter-stars').first()).toHaveText('★ 3/24');
   await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
@@ -119,7 +131,8 @@ test('Run: nach Level 1 freigeschaltet, Sieg führt zur Fähigkeiten-Auswahl, St
       for (const c of (window as unknown as Win).tendril.state.cells) if (c.owner === 'enemy') c.owner = 'player';
     });
   await expect(page.getByText('Schaffe zuerst Level 1.')).toBeVisible();
-  await page.getByRole('button', { name: /Level 1/ }).click();
+  await expect(page.getByRole('button', { name: 'Run: schaffe zuerst Level 1' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' }).click();
   await winNow();
   await page.getByRole('button', { name: 'Levelauswahl' }).last().click({ timeout: 5000 });
 
@@ -145,6 +158,8 @@ test('Konto-Level schaltet Farben frei; die Wahl bleibt gespeichert', async ({ p
     );
   });
   await page.reload();
+  await expect(page.locator('.home-account')).toContainText('Konto-Level 2');
+  await openTab(page, 'Profil');
   await expect(page.locator('.account')).toContainText('Konto-Level 2');
   await expect(page.getByRole('button', { name: 'Moos, ab Konto-Level 6' })).toBeDisabled();
   await page.getByRole('button', { name: 'Indigo', exact: true }).click();
@@ -152,6 +167,7 @@ test('Konto-Level schaltet Farben frei; die Wahl bleibt gespeichert', async ({ p
   expect(await color()).toBe('#4f46e5');
   await page.reload();
   expect(await color()).toBe('#4f46e5');
+  await openTab(page, 'Profil');
   await expect(page.getByRole('button', { name: 'Indigo', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -172,7 +188,7 @@ test('Debug-Dashboard: Drei-Finger-Tipp, Cheats und Regeln live ändern', async 
   // Konto-Level per Cheat erhöhen: Menü zeigt es sofort.
   await dash.getByRole('tab', { name: 'Config & Cheats' }).click();
   await dash.getByRole('button', { name: 'Level +1' }).click();
-  await expect(page.locator('.account')).toContainText('Konto-Level 2');
+  await expect(page.locator('.home-account')).toContainText('Konto-Level 2');
 
   // Regel live ändern: Override mit eigener Config-Version.
   const flow = dash.locator('.dbg-slider', { hasText: 'Fluss bei 100 Energie' }).locator('input');
@@ -184,7 +200,7 @@ test('Debug-Dashboard: Drei-Finger-Tipp, Cheats und Regeln live ändern', async 
   expect(await page.evaluate(() => localStorage.getItem('tendril:config'))).toBe('{}');
 
   // Laufendes Match sofort gewinnen; das Dashboard bleibt dabei offen.
-  await page.getByRole('button', { name: /^Level 1:/ }).click();
+  await page.evaluate(() => (window as unknown as { tendril: { startLevel(i: number): void } }).tendril.startLevel(0));
   await dash.getByRole('tab', { name: 'Config & Cheats' }).click();
   await dash.getByRole('button', { name: 'Sofort gewinnen' }).click();
   await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
@@ -252,9 +268,15 @@ test('Monetarisierung (simuliert): Werbe-Bonus, Shop, VIP und zweite Chance', as
 
   // Shop: Sporen kaufen (Testkauf), Farbe kaufen und anlegen.
   await page.getByRole('button', { name: 'Levelauswahl' }).last().click();
-  await page.getByRole('button', { name: 'Shop' }).click();
+  await openTab(page, 'Shop');
+  await expect(page.getByRole('tab', { name: 'Farben' })).toHaveAttribute('aria-selected', 'true');
+  // Sporen-Knopf oben führt direkt zu den Paketen; das größere ist als „Bester Wert“ markiert.
+  await page.getByRole('button', { name: /Sporen holen/ }).click();
+  await expect(page.getByRole('tab', { name: 'Sporen' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.pack-flag')).toHaveText('Bester Wert · +20 %');
   await page.getByRole('button', { name: /500 Sporen · 1,99 €/ }).click();
   await page.getByRole('dialog', { name: 'Testkauf' }).getByRole('button', { name: 'Kaufen' }).click();
+  await page.getByRole('tab', { name: 'Farben' }).click();
   await page.getByRole('button', { name: 'Mitternacht: ✦ 150' }).click();
   await expect(page.getByRole('button', { name: 'Mitternacht: Ausgewählt' })).toBeDisabled();
   expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--player'))).toBe('#1e3a8a');
@@ -263,8 +285,7 @@ test('Monetarisierung (simuliert): Werbe-Bonus, Shop, VIP und zweite Chance', as
   await page.getByRole('button', { name: /VIP holen/ }).click();
   await page.getByRole('dialog', { name: 'Testkauf' }).getByRole('button', { name: 'Kaufen' }).click();
   await expect(page.locator('.vip-card.active')).toBeVisible();
-  await page.getByRole('button', { name: 'Zurück' }).click();
-  await expect(page.locator('.vip-badge')).toBeVisible();
+  await expect(page.locator('.home-top .vip-badge')).toBeVisible();
 
   // Zweite Chance im Run: VIP sofort, die Stufe startet neu.
   await page.evaluate(() => {
@@ -318,7 +339,7 @@ test('AutoBalancer: Simulation, Vorschlag anwenden (neue Version) und zurückneh
 });
 
 test('Tutorial: Überspringen beendet es dauerhaft, die Abbruch-Messung zählt mit', async ({ page }) => {
-  await page.getByRole('button', { name: /^Level 1:/ }).click();
+  await page.getByRole('button', { name: 'Spielen: Level 1 Erster Kontakt' }).click();
   const hint = page.locator('#tutorial');
   await hint.getByRole('button', { name: 'Überspringen' }).click();
   await expect(hint).toBeHidden();

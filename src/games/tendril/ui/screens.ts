@@ -212,53 +212,9 @@ export class Screens {
 
   hide(): void {
     this.root.hidden = true;
+    this.root.classList.remove('is-home');
     this.root.replaceChildren();
     this.hud.hidden = false;
-  }
-
-  showMenu(
-    chapters: readonly ChapterEntry[],
-    settings: SettingsInfo,
-    onSelect: (level: LevelDef) => void,
-    run?: RunMenuInfo,
-    account?: AccountMenuInfo,
-  ): void {
-    const panel = el('div', 'panel');
-    const title = el('h1', 'title');
-    title.append('Tendr', span('accent', 'i'), 'l');
-    panel.append(title, el('p', 'subtitle', 'Verbinde Zellen. Erobere das Feld.'));
-    if (account?.shop) panel.append(walletBar(account.shop));
-    if (account) panel.append(accountCard(account));
-
-    for (const chapter of chapters) {
-      const head = el('div', 'chapter-head');
-      const name = el('div', 'chapter-name');
-      name.append(el('span', 'chapter-num', `Kapitel ${chapter.id}`), chapter.name);
-      head.append(name, el('span', 'chapter-stars', `★ ${chapter.stars}/${chapter.maxStars}`));
-      head.setAttribute('aria-label', `Kapitel ${chapter.id}: ${chapter.name}, ${chapter.stars} von ${chapter.maxStars} Sternen`);
-      panel.append(head, el('p', 'chapter-theme', chapter.theme));
-      const list = el('div', 'level-list');
-      for (const entry of chapter.levels) list.append(levelCard(entry, onSelect));
-      panel.append(list);
-    }
-    if (run) panel.append(runCard(run));
-
-    const row = el('div', 'settings');
-    const toggle = (key: 'sound' | 'haptics', label: string, on: boolean): HTMLButtonElement => {
-      const b = el('button', 'toggle', label) as HTMLButtonElement;
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(on));
-      b.addEventListener('click', () => {
-        settings.onToggle(key);
-        b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
-      });
-      return b;
-    };
-    row.append(toggle('sound', 'Sound', settings.sound));
-    if (settings.hapticsSupported) row.append(toggle('haptics', 'Vibration', settings.haptics));
-    if (account) panel.append(skinPicker(account));
-    panel.append(row);
-    this.open(panel, false);
   }
 
   showPause(handlers: { resume(): void; restart(): void; menu(): void }): void {
@@ -376,43 +332,19 @@ export class Screens {
   }
 
   /** Shop: VIP-Pass, Kosmetik gegen Spielwährung, Währungspakete (alles simuliert). */
-  showShop(info: ShopInfo, h: ShopHandlers): void {
-    const panel = el('div', 'panel shop');
-    const head = el('div', 'shop-head');
-    head.append(el('h2', 'draft-title', 'Shop'), el('span', 'wallet-chip', `${info.currencyIcon} ${info.currency} ${info.currencyLabel}`));
-    panel.append(head, el('p', 'run-text center', 'Testmodus: Käufe und Werbung sind simuliert, es wird nichts berechnet.'));
-
-    const vip = el('div', `vip-card${info.vip ? ' active' : ''}`);
-    const vipHead = el('div', 'run-head');
-    vipHead.append(el('span', 'run-title', 'VIP-Pass'), el('span', 'run-meta', info.vip ? 'Aktiv' : `${info.vipPrice} / Monat`));
-    const list = el('ul', 'vip-list');
-    for (const b of info.vipBenefits) list.append(el('li', undefined, b));
-    vip.append(vipHead, list);
-    if (!info.vip) vip.append(button(`VIP holen · ${info.vipPrice}`, h.buyVip, true));
-    panel.append(vip);
-
-    for (const [kind, title] of [
-      ['skin', 'Farben'],
-      ['trail', 'Ranken-Muster'],
-    ] as const) {
-      panel.append(el('div', 'owned-title', title));
-      const grid = el('div', 'shop-grid');
-      for (const item of info.items.filter((i) => i.kind === kind)) grid.append(shopItem(item, info, h));
-      panel.append(grid);
-    }
-
-    panel.append(el('div', 'owned-title', `${info.currencyLabel} kaufen`));
-    const packs = el('div', 'shop-grid');
-    for (const p of info.packs) {
-      const b = button(`${info.currencyIcon} ${p.title} · ${p.price}`, () => h.buyPack(p.id));
-      b.classList.add('shop-pack');
-      packs.append(b);
-    }
-    panel.append(packs, button('Zurück', h.back));
+  /**
+   * Eigene Ansicht (z. B. die Startseite mit Tabs). `home`: volle Fläche, Tab-Leiste unten fest.
+   * Die Scrollposition bleibt erhalten, wenn `keepScroll` gesetzt ist (Neuzeichnen im selben Tab).
+   */
+  showPanel(panel: HTMLElement, opts: { home?: boolean; keepScroll?: boolean } = {}): void {
+    const top = opts.keepScroll ? this.root.scrollTop : 0;
+    this.root.classList.toggle('is-home', !!opts.home);
     this.open(panel, false);
+    this.root.scrollTop = top;
   }
 
   private open(panel: HTMLElement, showHud: boolean): void {
+    if (!panel.classList.contains('home')) this.root.classList.remove('is-home');
     this.root.replaceChildren(panel);
     this.root.hidden = false;
     this.hud.hidden = !showHud;
@@ -483,17 +415,7 @@ function bonusButton(offer: BonusOffer, primary = false): HTMLElement {
   return b;
 }
 
-function walletBar(shop: NonNullable<AccountMenuInfo['shop']>): HTMLElement {
-  const row = el('div', 'wallet-bar');
-  row.append(el('span', 'wallet-chip', `${shop.icon} ${shop.currency}`));
-  if (shop.vip) row.append(el('span', 'vip-badge', 'VIP'));
-  const b = button('Shop', shop.onOpen);
-  b.classList.add('shop-btn');
-  row.append(b);
-  return row;
-}
-
-function shopItem(item: ShopItemInfo, info: ShopInfo, h: ShopHandlers): HTMLElement {
+export function shopItem(item: ShopItemInfo, info: ShopInfo, h: ShopHandlers): HTMLElement {
   const card = el('div', `shop-item${item.selected ? ' selected' : ''}`);
   const swatch = el('span', `shop-swatch ${item.kind}`);
   if (item.color) swatch.style.setProperty('--skin', item.color);
@@ -544,7 +466,7 @@ function xpBar(bar: XpBarInfo, focus: boolean): HTMLElement {
   return wrap;
 }
 
-function accountCard(a: AccountMenuInfo): HTMLElement {
+export function accountCard(a: AccountMenuInfo): HTMLElement {
   const box = el('div', 'account');
   const head = el('div', 'xp-bar-head');
   head.append(
@@ -560,7 +482,7 @@ function accountCard(a: AccountMenuInfo): HTMLElement {
   return box;
 }
 
-function skinPicker(a: AccountMenuInfo): HTMLElement {
+export function skinPicker(a: AccountMenuInfo): HTMLElement {
   const row = el('div', 'skins');
   row.append(el('span', 'skins-label', 'Farbe'));
   for (const skin of a.skins) {
@@ -584,7 +506,7 @@ function skinPicker(a: AccountMenuInfo): HTMLElement {
   return row;
 }
 
-function runCard(run: RunMenuInfo): HTMLElement {
+export function runCard(run: RunMenuInfo): HTMLElement {
   const box = el('div', 'run-card');
   const head = el('div', 'run-head');
   head.append(el('span', 'run-title', 'Run'), el('span', 'run-meta', '4 Stufen · Fähigkeiten sammeln'));
@@ -607,18 +529,14 @@ function runCard(run: RunMenuInfo): HTMLElement {
   return box;
 }
 
-function el(tag: string, className?: string, text?: string): HTMLElement {
+export function el(tag: string, className?: string, text?: string): HTMLElement {
   const e = document.createElement(tag);
   if (className) e.className = className;
   if (text !== undefined) e.textContent = text;
   return e;
 }
 
-function span(className: string, text: string): HTMLElement {
-  return el('span', className, text);
-}
-
-function button(label: string, onClick: () => void, primary = false): HTMLButtonElement {
+export function button(label: string, onClick: () => void, primary = false): HTMLButtonElement {
   const b = el('button', `btn${primary ? ' primary' : ''}`, label) as HTMLButtonElement;
   b.type = 'button';
   b.addEventListener('click', onClick);
@@ -632,7 +550,7 @@ function lossTipEl(tip: string): HTMLElement {
   return p;
 }
 
-function levelCard(entry: LevelEntry, onSelect: (level: LevelDef) => void): HTMLElement {
+export function levelCard(entry: LevelEntry, onSelect: (level: LevelDef) => void): HTMLElement {
   const { level } = entry;
   const card = el('button', `level-card${entry.completed ? ' done' : ''}${level.boss ? ' boss' : ''}`) as HTMLButtonElement;
   card.type = 'button';
@@ -661,7 +579,7 @@ function levelCard(entry: LevelEntry, onSelect: (level: LevelDef) => void): HTML
   return card;
 }
 
-function starString(n: number): string {
+export function starString(n: number): string {
   return '★'.repeat(n) + '☆'.repeat(Math.max(0, 3 - n));
 }
 
