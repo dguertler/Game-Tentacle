@@ -2159,3 +2159,57 @@ body {
 .panel.pause .settings-list {
   margin-top: 6px;
 }
+
+/* ---------------------------------------------------------- Belohnungsmoment */
+.panel.result {
+  position: relative;
+}
+
+.result-wallet {
+  position: sticky;
+  top: 0;
+  align-self: flex-end;
+  z-index: 1;
+  margin-bottom: -10px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 18px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  display: inline-flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.result-wallet.bump {
+  animation: wallet-bump 360ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+@keyframes wallet-bump {
+  40% {
+    transform: scale(1.18);
+    border-color: #a78bfa;
+  }
+}
+
+.spore-fly {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  font-size: 20px;
+  font-weight: 800;
+  color: #7c3aed;
+  text-shadow: 0 2px 6px rgba(124, 58, 237, 0.35);
+}
+
+.xp-total strong {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result-wallet.bump {
+    animation: none;
+  }
+}

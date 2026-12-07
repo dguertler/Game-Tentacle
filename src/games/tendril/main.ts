@@ -80,6 +80,13 @@ const hud = byId<HTMLElement>('hud');
 const levelLabel = byId<HTMLElement>('hud-level');
 const pauseBtn = byId<HTMLButtonElement>('btn-pause');
 const screens = new Screens(byId('overlay'), hud);
+screens.fx = {
+  star: (i) => {
+    sfx.play('star');
+    if (i === 2) haptics.pulse('capture');
+  },
+  coin: () => sfx.play('coin'),
+};
 const tutorialHint = byId<HTMLElement>('tutorial');
 const hudGoal = byId<HTMLElement>('hud-goal');
 /** Hinweisleiste unten: Tutorial-Schritte und einmalige Tipps. */
@@ -791,6 +798,7 @@ function showResult(): void {
       newBest,
       stars: { ...stars, newStars },
       tip: won ? null : lossTip(progress.data.dda.lossStreak),
+      wallet: monetization() ? { icon: CURRENCY_ICON, amount: progress.data.wallet.currency } : undefined,
     },
     {
       next: () => next && startLevel(next),

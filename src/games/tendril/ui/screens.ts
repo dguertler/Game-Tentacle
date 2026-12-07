@@ -1,3 +1,4 @@
+import { playReward, STAR_DELAY, type RewardFx, type RewardParts } from './reward';
 import { RARITY_LABEL, type Rarity } from '../../../core-framework/inventory/inventory';
 import { SYNERGY_TEXT, TAG_LABEL, TAGS, type AbilityTag, type TendrilAbility } from '../abilities';
 import type { Difficulty, LevelDef } from '../types';
@@ -89,6 +90,8 @@ export interface ResultInfo {
   stars?: { count: number; criteria: { label: string; met: boolean }[]; newStars: number };
   /** Strategie-Tipp (nach mehreren Niederlagen in Folge). */
   tip?: string | null;
+  /** Sporen nach dem Match (Ziel der fliegenden Sporen), nur mit Monetarisierung. */
+  wallet?: { icon: string; amount: number } | undefined;
 }
 
 /** Run-Karte im Menü. */
@@ -239,6 +242,9 @@ export function formatTime(seconds: number): string {
 }
 
 export class Screens {
+  /** Klang/Vibration für Belohnungsmomente (von main gesetzt). */
+  fx: RewardFx | undefined;
+
   constructor(
     private readonly root: HTMLElement,
     private readonly hud: HTMLElement,
@@ -326,7 +332,27 @@ export class Screens {
     actions.append(row);
     if (xp?.bonus) actions.append(bonusChip(xp.bonus));
     panel.append(actions);
+    let wallet: RewardParts['wallet'];
+    if (info.wallet) {
+      const pill = el('div', 'result-wallet');
+      pill.setAttribute('aria-label', `${info.wallet.amount} Sporen`);
+      panel.prepend(pill);
+      const earned = xp?.currency?.amount ?? 0;
+      wallet = { el: pill, before: info.wallet.amount - earned, after: info.wallet.amount, icon: info.wallet.icon };
+    }
     this.open(panel, true);
+    playReward(
+      {
+        panel,
+        starCount: info.stars?.count ?? 0,
+        xpEl: panel.querySelector<HTMLElement>('.xp-total strong'),
+        xpTotal: xp ? xp.lines.reduce((n, l) => n + l.amount, 0) : undefined,
+        sporesEl: panel.querySelector<HTMLElement>('.xp-spores'),
+        spores: xp?.currency?.amount,
+        wallet,
+      },
+      this.fx,
+    );
   }
 
   /** Nach einem Stufen-Sieg: 1 aus 3 Fähigkeiten wählen. */
@@ -669,7 +695,7 @@ function starsBlock(stars: { count: number; criteria: { label: string; met: bool
   row.setAttribute('aria-label', `${stars.count} von 3 Sternen`);
   for (let i = 0; i < 3; i++) {
     const s = el('span', `star${i < stars.count ? ' on' : ''}`, '★');
-    s.style.animationDelay = `${0.15 + i * 0.25}s`;
+    s.style.animationDelay = `${STAR_DELAY(i)}s`;
     row.append(s);
   }
   box.append(row);

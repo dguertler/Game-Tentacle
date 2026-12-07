@@ -13,10 +13,17 @@ export type SoundName =
   | 'capture-bad'
   | 'win'
   | 'lose'
-  | 'click';
+  | 'click'
+  | 'star'
+  | 'coin';
 
 const RECIPES: Record<SoundName, SoundRecipe> = {
   click: (v) => v.tone(0, 'sine', 880, 880, 0.04, 0.05),
+  star: (v) => {
+    v.tone(0, 'triangle', 988, 1319, 0.12, 0.12);
+    v.tone(0.05, 'sine', 1976, 1976, 0.1, 0.04);
+  },
+  coin: (v) => v.tone(0, 'sine', 1568, 2093, 0.06, 0.06),
   connect: (v) => v.tone(0, 'sine', 480, 760, 0.1, 0.09),
   attach: (v) => v.tone(0, 'triangle', 700, 640, 0.06, 0.05),
   reject: (v) => v.tone(0, 'square', 150, 120, 0.08, 0.04),
@@ -34,7 +41,7 @@ const RECIPES: Record<SoundName, SoundRecipe> = {
   lose: (v) => [392, 330, 262].forEach((f, i) => v.tone(i * 0.16, 'sawtooth', f, f * 0.97, 0.26, 0.05, 1200)),
 };
 
-const GAPS: Partial<Record<SoundName, number>> = { attach: 0.06, burst: 0.05, cut: 0.04, 'capture-good': 0.08 };
+const GAPS: Partial<Record<SoundName, number>> = { coin: 0.05, attach: 0.06, burst: 0.05, cut: 0.04, 'capture-good': 0.08 };
 
 export function createSounds(enabled: boolean): Synth<SoundName> {
   return new Synth(RECIPES, GAPS, { volume: 0.55 }, enabled);
