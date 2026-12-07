@@ -1,3 +1,4 @@
+import { formatAmount } from '../shop';
 /**
  * Hauptmenü: Kopfzeile mit Konto-Level, Sporen und Einstellungen, darunter je nach Tab
  * Kampagne (Levelpfad als Startseite, „Heute“-Leiste mit Tageszielen), Run (Tages-Run und
@@ -156,7 +157,7 @@ function header(h: HomeInfo, tab: HomeTab): HTMLElement {
       h.onTab('collection');
     });
     wallet.className = 'home-wallet';
-    wallet.append(el('span', 'home-wallet-amount', `${a.shop.icon} ${a.shop.currency}`));
+    wallet.append(el('span', 'home-wallet-amount', `${a.shop.icon} ${formatAmount(a.shop.currency)}`));
     // Das Kauf-Plus erst ab Konto-Level 3 – in den ersten Minuten zählt das Spiel, nicht der Shop.
     if (a.level >= SHOP_PLUS_LEVEL) wallet.append(el('span', 'home-plus', '+'));
     wallet.setAttribute('aria-label', `${a.shop.currency} Sporen – Sporen holen`);

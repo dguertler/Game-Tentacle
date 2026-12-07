@@ -9,6 +9,12 @@ import type { Product } from '../../core-framework/monetization/monetization';
 export const CURRENCY = 'Sporen';
 export const CURRENCY_ICON = '✦';
 
+const NUMBER = new Intl.NumberFormat('de-DE');
+/** Mengen mit Tausenderpunkt (1.500). */
+export function formatAmount(n: number): string {
+  return NUMBER.format(n);
+}
+
 /** Sporen pro Match: ein Viertel der XP (Sieg mit ein paar Übernahmen ≈ 15). */
 export function sporesForXp(xp: number): number {
   return Math.max(1, Math.round(xp / 4));
@@ -46,7 +52,7 @@ export type Trail = 'plain' | 'glow' | 'flow';
 
 export const SPORE_PACKS: readonly (Product & { amount: number })[] = [
   { id: 'spores_small', title: `500 ${CURRENCY}`, price: '1,99 €', amount: 500 },
-  { id: 'spores_large', title: `1.500 ${CURRENCY}`, price: '4,99 €', amount: 1500 },
+  { id: 'spores_large', title: `${formatAmount(1500)} ${CURRENCY}`, price: '4,99 €', amount: 1500 },
 ];
 
 export const VIP_PRODUCT: Product = { id: 'vip_month', title: 'VIP-Pass (1 Monat)', price: '4,99 €' };

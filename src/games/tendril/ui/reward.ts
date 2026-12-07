@@ -1,3 +1,4 @@
+import { formatAmount } from '../shop';
 import { richText } from './icons';
 /**
  * Belohnungsmoment auf dem Ergebnisbildschirm: Sterne schlagen nacheinander ein (mit Klang),
@@ -72,12 +73,12 @@ export function playReward(parts: RewardParts, fx: RewardFx | undefined): void {
   num.className = 'wallet-num';
   w.el.append(num);
   if (reduced || !parts.sporesEl || w.after <= w.before) {
-    num.textContent = String(w.after);
+    num.textContent = formatAmount(w.after);
     return;
   }
-  num.textContent = String(w.before);
+  num.textContent = formatAmount(w.before);
   later(FLY_START, () => flySpores(parts.sporesEl!, w.el, w.icon, () => fx?.coin()));
-  countUp(num, w.before, w.after, FLY_START + FLY_TIME * 0.6, 0.5, String);
+  countUp(num, w.before, w.after, FLY_START + FLY_TIME * 0.6, 0.5, formatAmount);
   later(FLY_START + FLY_TIME, () => {
     w.el.classList.remove('bump');
     void w.el.offsetWidth;

@@ -174,7 +174,8 @@ Drei Agents (UX, Visual, Markt/Retention) haben Menü und Look analysiert und di
 - ✅ **Erststart:** Ohne Fortschritt startet die App direkt in Level 1 mit Tutorial.
 - ✅ **Look-Grundlage:** Display-Schrift Baloo 2 (OFL, im Bundle, nur lateinischer Zeichensatz, ~33 kB) für Überschriften, Knöpfe, Zahlen und die Energiezahlen auf dem Spielfeld; Fließtext bleibt in der Systemschrift. Eigene SVG-Symbole im Strichstil statt Emoji (Gegner-Typen, Ziele, Serie, Sporen, Reroll, Werbung, Tipp) – das Zeichen bleibt unsichtbar im Text für Vorlesen und Tests. Knöpfe mit fester Unterkante, die beim Drücken einsinkt.
 - ✅ **Palette „Präparat“** (aus drei Mockup-Varianten gewählt): Agar-Beige als Nährboden, Erobern = Einfärben. Spieler Methylenblau (Standard-Skin), Gegner Fuchsin, Safranin und Bismarckbraun, neutrale Zellen „ungefärbt“ hell. Jede Farbe hat genau eine Rolle: Gold nur für Sterne und Serie, Sporen und Belohnungen in Kristallviolett, Rot/Magenta nur für Gegner. Alle Oberflächenfarben laufen über CSS-Tokens (`--bg`, `--surface`, `--ink`, `--neutral`, `--gold`, `--currency` …). Ein Test prüft Textkontraste (≥ 4,5:1), weiße Schrift auf Spieler- und Gegnerfarben und die Unterscheidbarkeit von Spieler und Gegnern bei Protanopie, Deuteranopie und Tritanopie; deshalb wurden die grünen Skins durch Blaugrün ersetzt (Moos → Türkis, Wald → Tiefsee, Indigo → Petrol).
-- Offen: Abstands-Raster und Schriftskala als Tokens, projekteigener UI-Leitfaden als Skill.
+- Raster und Schriftskala: alle Abstände auf 8 Raster-Tokens (`--sp-*`, 2–24 px), alle Schriftgrößen auf 11 Stufen (`--text-*`, 11–44 px). Fokusring, Hover nur bei Maus, ausbalancierte Überschriften, Zahlen mit Tausenderpunkt; kurze Bildschirme verdichten das Ergebnis.
+- UI-Leitfaden als Projekt-Skill `.claude/skills/tendril-ui`: Farbrollen, Raster, Schrift, Icons, Buttons, Bewegung, Prüfschritte.
 
 ### 7.3 Weitere offene Punkte
 
