@@ -168,7 +168,11 @@ Drei Agents (UX, Visual, Markt/Retention) haben Menü und Look analysiert und di
 
 - ✅ **Paket 1 – Navigation:** Im Spiel nur noch der Pause-Knopf (kein Menü/Neustart im HUD). Pause mit Weiter, Neustart und „Zur Levelauswahl“ (beides mit Rückfrage) sowie Sound/Vibration. Zurück-Taste/-Geste: Rückfrage schließen → Pause → Startseite (verlässt nicht mehr die App). Ergebnis: Sterne oben, XP als Summe mit aufklappbaren Details, Aktionen fest unten (Nächstes Level; Nochmal + Levelauswahl), Werbung nur als kleiner Chip darunter. „Levelauswahl“ führt überall in den Level-Tab. Sporen-„+“ erst ab Konto-Level 3, VIP-Pass am Ende des Shops. Kopfzeile deckend; „Zum aktuellen Level“ nur, wenn es aus dem Bild ist.
 - ✅ **Paket 2 – Lesbarkeit:** Besitz auch ohne Farbe erkennbar: neutrale Zellen hell mit gestrichelter Kontur, Gegner mit gezackter Membran, Spieler glatt. Energiezahlen größer mit Kontur. Alle Spielerfarben liegen im kühlen Band (Grün–Blau), weit weg von den Gegnerfarben (Indigo → Blau, Bernstein → Eisblau, Pflaume → Lagune, Gold → Saphir; per Test abgesichert).
-- Offen: Ergebnis-Belohnungssequenz, Tages-Run + Serie + Tagesziele, Tabs Kampagne · Run · Sammlung (inkl. Shop), Erststart direkt ins Match, Webfont/SVG-Icons/Buttons, später neue Palette.
+- ✅ **Belohnungssequenz:** Sterne erscheinen nacheinander mit Ton, XP und Sporen zählen hoch, Sporen fliegen zur Geldbörse (respektiert „Bewegung reduzieren“).
+- ✅ **Tages-Inhalte (Speicherstand v9):** Tages-Run mit festem Seed und einem Modifikator des Tages für alle Parteien, beliebig oft spielbar, +100 Sporen einmal pro Tag für den ersten geschafften Lauf. Drei Tagesziele (z. B. „Erobere 30 Zellen“, „Schaffe 1 Stufe im Tages-Run“) mit Sporen und +50 Bonus für alle drei. Serie zählt ab dem ersten geschafften Ziel des Tages; ein verpasster Tag wird verziehen (Schutztag), erst zwei verpasste Tage beenden sie. Alles lokal nach Gerätedatum.
+- ✅ **Tabs Kampagne · Run · Sammlung:** Kampagne ist die Startseite (Heute-Leiste mit Serie und Zielen, nächste Freischaltung, Levelpfad). Run-Tab erst ab Konto-Level 3 (oder wenn schon ein Run lief) mit Tages-Run und freiem Run. Sammlung: Konto, Statistik und Bereiche Kosmetik / Shop / Atlas (Zelltypen und Gegner werden mit der ersten Begegnung aufgedeckt). Einstellungen über das Zahnrad.
+- ✅ **Erststart:** Ohne Fortschritt startet die App direkt in Level 1 mit Tutorial.
+- Offen: Webfont/SVG-Icons/Buttons, später neue Palette.
 
 ### 7.3 Weitere offene Punkte
 

@@ -1,10 +1,11 @@
 /**
- * Startseite (Menü A): Kopfzeile mit Konto-Level, Sporen und Einstellungen, darunter je nach
- * Tab Start („Weiter“-Karte mit großem Spielen-Knopf), Levelauswahl, Shop oder Profil.
- * Unten eine feste Tab-Leiste. Gebaut aus echten Buttons (Tastatur, Screenreader, 44-px-Ziele).
+ * Hauptmenü: Kopfzeile mit Konto-Level, Sporen und Einstellungen, darunter je nach Tab
+ * Kampagne (Levelpfad als Startseite, „Heute“-Leiste mit Tageszielen), Run (Tages-Run und
+ * freier Run) oder Sammlung (Kosmetik, Shop, Zellatlas). Unten eine feste Tab-Leiste.
+ * Gebaut aus echten Buttons (Tastatur, Screenreader, 44-px-Ziele).
  */
 import { BOSS_STARS } from '../levels';
-import type { Faction, LevelDef, LevelGoal } from '../types';
+import type { LevelDef, LevelGoal } from '../types';
 import {
   accountCard,
   button,
@@ -26,8 +27,40 @@ import {
 } from './screens';
 
 /** `settings` ist kein Tab der Leiste, sondern die Seite hinter dem Zahnrad oben rechts. */
-export type HomeTab = 'start' | 'levels' | 'shop' | 'profile' | 'settings';
-export type ShopSection = 'skin' | 'trail' | 'packs';
+export type HomeTab = 'campaign' | 'run' | 'collection' | 'settings';
+/** Bereiche der Sammlung. */
+export type ShopSection = 'cosmetics' | 'shop' | 'atlas';
+
+/** „Heute“: Serie und die drei Tagesziele. */
+export interface TodayInfo {
+  streak: { days: number; today: boolean; atRisk: boolean };
+  goals: { text: string; progress: number; target: number; reward: number }[];
+  bonus: { amount: number; paid: boolean };
+  currencyIcon: string;
+}
+
+/** Tages-Run im Run-Tab. */
+export interface DailyRunInfo {
+  modifier: { label: string; text: string };
+  reward: number;
+  /** Belohnung heute noch offen? */
+  rewardOpen: boolean;
+  /** Heute beste geschaffte Stufen. */
+  bestToday: number;
+  total: number;
+  /** Laufender Tages-Run. */
+  active: { stage: number; total: number } | null;
+  /** Ein anderer (freier) Run läuft und würde beim Start enden. */
+  otherRunActive: boolean;
+  onStart(): void;
+  onResume(): void;
+}
+
+/** Zellatlas und Gegner-Steckbriefe: Einträge werden mit der ersten Begegnung aufgedeckt. */
+export interface AtlasInfo {
+  kinds: { name: string; text: string; seen: boolean }[];
+  enemies: { icon: string; name: string; text: string; seen: boolean }[];
+}
 
 export interface ShopTabInfo {
   info: ShopInfo;
@@ -50,22 +83,29 @@ export interface HomeInfo {
   chapters: readonly ChapterEntry[];
   onSelect(level: LevelDef): void;
   run: RunMenuInfo;
+  /** Run-Tab sichtbar (ab Konto-Level 3 oder sobald schon ein Run gespielt wurde). */
+  showRunTab: boolean;
+  today: TodayInfo;
+  dailyRun: DailyRunInfo;
+  atlas: AtlasInfo;
   settings: SettingsInfo;
   shop?: ShopTabInfo | undefined;
+  /** Aktiver Bereich der Sammlung (auch ohne Shop). */
+  section: ShopSection;
+  onSection(section: ShopSection): void;
   stats: { completed: number; total: number; bestStage: number };
 }
 
 /** Ab diesem Konto-Level zeigt die Sporen-Anzeige ein „+“ zum Kaufen. */
 const SHOP_PLUS_LEVEL = 3;
 
-const TAB_LABEL: Record<HomeTab, string> = { start: 'Start', levels: 'Level', shop: 'Shop', profile: 'Profil', settings: 'Einstellungen' };
+const TAB_LABEL: Record<HomeTab, string> = { campaign: 'Kampagne', run: 'Run', collection: 'Sammlung', settings: 'Einstellungen' };
 
 /** Stroke-Icons (feste Zeichenketten, keine Nutzerdaten). */
 const ICON: Record<Exclude<HomeTab, 'settings'> | 'gear' | 'play' | 'target', string> = {
-  start: '<path d="M3 11l9-7 9 7v9H3z"/>',
-  levels: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18c6 0 2-12 8-12"/>',
-  shop: '<path d="M5 8h14l-1 12H6z"/><path d="M9 8a3 3 0 0 1 6 0"/>',
-  profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 5-6 8-6s7 2 8 6"/>',
+  campaign: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18c6 0 2-12 8-12"/>',
+  run: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  collection: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><circle cx="16.5" cy="16.5" r="3.5"/>',
   gear: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   play: '<path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/>',
   target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/>',
@@ -80,16 +120,15 @@ function icon(name: keyof typeof ICON): HTMLElement {
 
 /** Die komplette Startseite für den gewählten Tab. */
 export function renderHome(h: HomeInfo): HTMLElement {
-  const tab = h.tab === 'shop' && !h.shop ? 'start' : h.tab;
+  const tab = h.tab === 'run' && !h.showRunTab ? 'campaign' : h.tab;
   const panel = el('div', 'panel home');
   panel.dataset.tab = tab;
   panel.append(header(h, tab));
   const body = el('div', 'home-body');
-  if (tab === 'start') startTab(body, h);
-  else if (tab === 'levels') levelsTab(body, h);
-  else if (tab === 'shop') shopTab(body, h.shop!);
+  if (tab === 'campaign') campaignTab(body, h);
+  else if (tab === 'run') runTab(body, h);
   else if (tab === 'settings') settingsTab(body, h);
-  else profileTab(body, h);
+  else collectionTab(body, h);
   panel.append(body, nav(h, tab));
   return panel;
 }
@@ -113,8 +152,8 @@ function header(h: HomeInfo, tab: HomeTab): HTMLElement {
   top.append(ring, xp);
   if (a.shop) {
     const wallet = button('', () => {
-      h.shop?.onSection('packs');
-      h.onTab('shop');
+      h.onSection('shop');
+      h.onTab('collection');
     });
     wallet.className = 'home-wallet';
     wallet.append(`${a.shop.icon} ${a.shop.currency}`);
@@ -135,7 +174,7 @@ function header(h: HomeInfo, tab: HomeTab): HTMLElement {
 function nav(h: HomeInfo, active: HomeTab): HTMLElement {
   const bar = el('nav', 'home-nav');
   bar.setAttribute('aria-label', 'Hauptmenü');
-  const tabs: HomeTab[] = h.shop ? ['start', 'levels', 'shop', 'profile'] : ['start', 'levels', 'profile'];
+  const tabs: HomeTab[] = h.showRunTab ? ['campaign', 'run', 'collection'] : ['campaign', 'collection'];
   bar.style.setProperty('--tabs', String(tabs.length));
   for (const t of tabs) {
     const b = button('', () => h.onTab(t));
@@ -145,106 +184,6 @@ function nav(h: HomeInfo, active: HomeTab): HTMLElement {
     bar.append(b);
   }
   return bar;
-}
-
-// --------------------------------------------------------------------------------- Start
-
-function startTab(body: HTMLElement, h: HomeInfo): void {
-  const title = el('h1', 'title home-title');
-  title.append('Tendr', el('span', 'accent', 'i'), 'l');
-  body.append(title);
-  if (h.next) body.append(heroCard(h.next, h.onSelect));
-
-  const tiles = el('div', 'home-tiles');
-  const chapter = h.chapters.find((c) => c.levels.some((l) => l.level.id === h.next?.entry.level.id)) ?? h.chapters[0];
-  if (chapter) {
-    const t = button('', () => h.onTab('levels'));
-    t.className = 'home-tile';
-    t.setAttribute('aria-label', `Kapitel ${chapter.id}: ${chapter.name}, ${chapter.stars} von ${chapter.maxStars} Sternen – Levelauswahl`);
-    const bar = el('span', 'home-track gold');
-    const fill = el('span', 'home-fill');
-    fill.style.width = `${Math.round((chapter.stars / Math.max(1, chapter.maxStars)) * 100)}%`;
-    bar.append(fill);
-    t.append(
-      el('span', 'tile-kicker', `Kapitel ${chapter.id}`),
-      el('span', 'tile-title', chapter.name),
-      el('span', 'tile-stars', `★ ${chapter.stars}/${chapter.maxStars}`),
-      bar,
-    );
-    tiles.append(t);
-  }
-  tiles.append(runTile(h.run));
-  body.append(tiles);
-  if (h.account.next) {
-    body.append(el('p', 'home-reward', `Nächste Belohnung: Konto-Level ${h.account.next.level} – ${h.account.next.label}`));
-  }
-}
-
-function heroCard(next: NonNullable<HomeInfo['next']>, onSelect: (level: LevelDef) => void): HTMLElement {
-  const { entry } = next;
-  const lv = entry.level;
-  const card = el('div', 'hero');
-  const row = el('div', 'hero-row');
-  row.append(levelPreview(lv));
-  const text = el('div', 'hero-text');
-  text.append(
-    el('span', 'tile-kicker', `${next.replay ? 'Nochmal' : 'Weiter'} · Level ${lv.id}`),
-    el('span', 'hero-name', lv.name),
-  );
-  const stars = el('span', 'hero-stars', starString(entry.stars));
-  stars.setAttribute('aria-label', `${entry.stars} von 3 Sternen`);
-  text.append(stars, el('span', 'hero-goal', `${entry.goalIcon} ${entry.goal}`));
-  if (entry.enemy) text.append(el('span', 'hero-enemy', entry.enemy));
-  row.append(text);
-  card.append(row, el('p', 'hero-hint', lv.hint));
-  const play = button('', () => onSelect(lv), true);
-  play.classList.add('hero-play');
-  play.append(icon('play'), 'Spielen');
-  play.setAttribute('aria-label', `Spielen: Level ${lv.id} ${lv.name}`);
-  card.append(play);
-  return card;
-}
-
-const PREVIEW_FILL: Record<Faction, string> = {
-  player: 'var(--player)',
-  enemy: '#e11d48',
-  enemy2: '#ea580c',
-  enemy3: '#9333ea',
-  neutral: '#94a3b8',
-};
-
-/** Kleine Karte des Levels aus seinen Zellen (Weltkoordinaten 1000×1600). */
-function levelPreview(def: LevelDef): SVGSVGElement {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 1000 1600');
-  svg.setAttribute('class', 'hero-map');
-  svg.setAttribute('aria-hidden', 'true');
-  for (const c of def.cells) {
-    const circle = document.createElementNS(NS, 'circle');
-    circle.setAttribute('cx', String(c.x));
-    circle.setAttribute('cy', String(c.y));
-    circle.setAttribute('r', String(60 + Math.min(100, c.energy) * 0.8));
-    circle.style.fill = PREVIEW_FILL[c.owner];
-    svg.append(circle);
-  }
-  return svg;
-}
-
-function runTile(run: RunMenuInfo): HTMLElement {
-  const label = !run.unlocked ? 'Run gesperrt' : run.active ? `Run fortsetzen · Stufe ${run.active.stage}/${run.active.total}` : 'Run starten';
-  const t = button('', () => (run.active ? run.onResume() : run.onStart()));
-  t.className = 'home-tile dark';
-  t.disabled = !run.unlocked;
-  t.setAttribute('aria-label', run.unlocked ? label : 'Run: schaffe zuerst Level 1');
-  const record = run.bestStage > 0 ? `Rekord: Stufe ${run.bestStage}/4` : 'Fähigkeiten sammeln';
-  t.append(
-    el('span', 'tile-kicker', 'Run'),
-    el('span', 'tile-title', '4 Stufen'),
-    el('span', 'tile-meta', run.unlocked ? record : 'Schaffe zuerst Level 1.'),
-  );
-  if (run.unlocked) t.append(el('span', 'tile-action', run.active ? `Weiter · Stufe ${run.active.stage} ›` : 'Starten ›'));
-  return t;
 }
 
 // -------------------------------------------------------------------------------- Level
@@ -269,13 +208,13 @@ interface PathNode {
  * schlängelt sich nach oben bis zum Boss. Ein Tipp auf einen Knoten zeigt das Level im
  * Blatt unten; „Spielen“ startet es. Gesperrte Knoten sind antippbar und nennen den Grund.
  */
-function levelsTab(body: HTMLElement, h: HomeInfo): void {
+function campaignTab(body: HTMLElement, h: HomeInfo): void {
   const stars = h.chapters.reduce((n, c) => n + c.stars, 0);
   const maxStars = h.chapters.reduce((n, c) => n + c.maxStars, 0);
   const head = el('div', 'path-head');
-  head.append(el('h2', 'home-h2', 'Levelauswahl'), el('span', 'path-stars', `★ ${stars}/${maxStars}`));
-  head.setAttribute('aria-label', `Levelauswahl, ${stars} von ${maxStars} Sternen`);
-  body.append(head);
+  head.append(el('h2', 'home-h2', 'Kampagne'), el('span', 'path-stars', `★ ${stars}/${maxStars}`));
+  head.setAttribute('aria-label', `Kampagne, ${stars} von ${maxStars} Sternen`);
+  body.append(head, todayStrip(h), nextUnlock(h.account));
 
   // Positionen: von oben nach unten das letzte Kapitel zuerst, im Kapitel der Boss oben.
   const nodes: PathNode[] = [];
@@ -353,7 +292,7 @@ function levelsTab(body: HTMLElement, h: HomeInfo): void {
       map.append(tip);
     }
   }
-  body.append(map, runCard(h.run));
+  body.append(map);
 
   const dock = el('div', 'path-dock');
   const focusTarget = current ?? nodes[lastOpen] ?? nodes[0]!;
@@ -460,19 +399,150 @@ function fillSheet(sheet: HTMLElement, entry: LevelEntry, onSelect: (level: Leve
   const play = button(entry.unlocked ? 'Spielen' : 'Gesperrt', () => onSelect(level), true);
   play.className = 'path-play';
   play.disabled = !entry.unlocked;
-  play.setAttribute('aria-label', entry.unlocked ? `Level ${level.id} spielen` : `Level ${level.id} gesperrt`);
+  play.setAttribute('aria-label', entry.unlocked ? `Spielen: Level ${level.id} ${level.name}` : `Level ${level.id} gesperrt`);
   sheet.replaceChildren(info, play);
   sheet.classList.toggle('locked', !entry.unlocked);
 }
 
-// --------------------------------------------------------------------------------- Shop
+// -------------------------------------------------------------------------------- Heute
 
-const SECTION_LABEL: Record<ShopSection, string> = { skin: 'Farben', trail: 'Ranken', packs: 'Sporen' };
+/** „Heute“-Leiste über dem Levelpfad: Serie und die drei Tagesziele (einklappbar). */
+function todayStrip(h: HomeInfo): HTMLElement {
+  const t = h.today;
+  const done = t.goals.filter((g) => g.progress >= g.target).length;
+  const box = el('details', 'today');
+  // Eingeklappt, damit der Levelpfad oben sichtbar bleibt; der Kopf zeigt Serie und Stand.
+  (box as HTMLDetailsElement).open = false;
+  const summary = el('summary', 'today-head');
+  const streak = el('span', `today-streak${t.streak.atRisk ? ' risk' : ''}`, `🔥 ${t.streak.days}`);
+  streak.setAttribute('aria-label', `Serie: ${t.streak.days} ${t.streak.days === 1 ? 'Tag' : 'Tage'}`);
+  summary.append(el('strong', undefined, 'Heute'), streak, el('span', 'today-count', `${done}/${t.goals.length} Ziele`));
+  box.append(summary);
+  const list = el('ul', 'today-goals');
+  for (const g of t.goals) {
+    const ok = g.progress >= g.target;
+    const li = el('li', ok ? 'done' : '');
+    const bar = el('span', 'today-bar');
+    const fill = el('span', 'today-fill');
+    fill.style.width = `${Math.round((g.progress / Math.max(1, g.target)) * 100)}%`;
+    bar.append(fill);
+    const text = el('span', 'today-text');
+    text.append(el('span', undefined, `${ok ? '✓ ' : ''}${g.text}`), el('span', 'today-prog', ok ? 'geschafft' : `${g.progress}/${g.target}`));
+    li.append(text, bar, el('span', 'today-reward', `+${g.reward} ${t.currencyIcon}`));
+    list.append(li);
+  }
+  box.append(list);
+  const note = t.bonus.paid
+    ? `Alle Ziele geschafft – +${t.bonus.amount} ${t.currencyIcon} Bonus erhalten.`
+    : `Alle drei geschafft: +${t.bonus.amount} ${t.currencyIcon} Bonus.`;
+  const foot = el('p', 'today-note', note);
+  if (t.streak.atRisk) foot.textContent = `${note} Gestern verpasst – heute ein Ziel schaffen, sonst endet die Serie.`;
+  box.append(foot);
+  return box;
+}
 
-function shopTab(body: HTMLElement, s: ShopTabInfo): void {
+/** Nächste Freischaltung des Konto-Levels als Objekt mit Fortschritt. */
+function nextUnlock(a: AccountMenuInfo): HTMLElement {
+  const box = el('div', 'next-unlock');
+  if (!a.next) {
+    box.append(el('span', 'next-unlock-label', 'Alle Freischaltungen erhalten.'));
+    return box;
+  }
+  const head = el('div', 'next-unlock-head');
+  head.append(el('span', 'next-unlock-kicker', `Konto-Level ${a.next.level}`), el('strong', undefined, a.next.label));
+  const bar = el('span', 'home-track');
+  const fill = el('span', 'home-fill');
+  fill.style.width = `${Math.round((a.maxed ? 1 : a.into / Math.max(1, a.needed)) * 100)}%`;
+  bar.append(fill);
+  box.append(head, bar);
+  box.setAttribute('aria-label', `Nächste Freischaltung: ${a.next.label} mit Konto-Level ${a.next.level}`);
+  return box;
+}
+
+// ---------------------------------------------------------------------------------- Run
+
+function runTab(body: HTMLElement, h: HomeInfo): void {
+  body.append(el('h2', 'home-h2', 'Run'), dailyRunCard(h.dailyRun, h.today.currencyIcon), runCard(h.run));
+  body.append(el('p', 'run-text', 'Ein Run hat 4 Stufen. Nach jedem Sieg wählst du 1 aus 3 Fähigkeiten; mit Konto-Level kommen neue Fähigkeiten und Zelltypen dazu.'));
+}
+
+function dailyRunCard(d: DailyRunInfo, currencyIcon: string): HTMLElement {
+  const box = el('div', 'daily-run');
+  const head = el('div', 'daily-head');
+  head.append(el('span', 'daily-kicker', 'Tages-Run'), el('span', 'daily-reward', d.rewardOpen ? `+${d.reward} ${currencyIcon} beim ersten Sieg heute` : '✓ Heute schon kassiert'));
+  box.append(head, el('strong', 'daily-mod', d.modifier.label), el('p', 'daily-text', `${d.modifier.text} Gleiche Karten für alle, den ganzen Tag.`));
+  if (d.bestToday > 0) box.append(el('p', 'daily-best', `Heute bisher: Stufe ${d.bestToday}/${d.total}`));
+  if (d.active) {
+    box.append(button(`Tages-Run fortsetzen · Stufe ${d.active.stage}/${d.active.total}`, d.onResume, true));
+  } else {
+    const start = button('Tages-Run starten', d.onStart, true);
+    box.append(start);
+    if (d.otherRunActive) box.append(el('p', 'daily-warn', 'Dein laufender freier Run endet dann.'));
+  }
+  return box;
+}
+
+// ----------------------------------------------------------------------------- Sammlung
+
+const SECTION_LABEL: Record<ShopSection, string> = { cosmetics: 'Kosmetik', shop: 'Shop', atlas: 'Atlas' };
+
+/** Sammlung: Konto und Statistik, darunter Kosmetik (kaufen + verwenden), Shop und Zellatlas. */
+function collectionTab(body: HTMLElement, h: HomeInfo): void {
+  body.append(el('h2', 'home-h2', 'Sammlung'), accountCard(h.account));
+  const stats = el('div', 'home-stats');
+  const stat = (value: string, label: string) => {
+    const s = el('div', 'home-stat');
+    s.append(el('strong', undefined, value), el('span', undefined, label));
+    return s;
+  };
+  const stars = h.chapters.reduce((n, c) => n + c.stars, 0);
+  const maxStars = h.chapters.reduce((n, c) => n + c.maxStars, 0);
+  stats.append(
+    stat(`${h.stats.completed}/${h.stats.total}`, 'Level geschafft'),
+    stat(`★ ${stars}/${maxStars}`, 'Sterne'),
+    stat(h.stats.bestStage > 0 ? `${h.stats.bestStage}/4` : '–', 'Run-Rekord'),
+  );
+  body.append(stats);
+
+  const sections: ShopSection[] = h.shop ? ['cosmetics', 'shop', 'atlas'] : ['cosmetics', 'atlas'];
+  const section = sections.includes(h.section) ? h.section : 'cosmetics';
+  const tabs = el('div', 'seg');
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Bereiche der Sammlung');
+  for (const sec of sections) {
+    const b = button(SECTION_LABEL[sec], () => h.onSection(sec));
+    b.className = `seg-btn${sec === section ? ' active' : ''}`;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', String(sec === section));
+    tabs.append(b);
+  }
+  body.append(tabs);
+  if (section === 'cosmetics') cosmetics(body, h);
+  else if (section === 'shop') shopSection(body, h.shop!);
+  else atlas(body, h.atlas);
+}
+
+function cosmetics(body: HTMLElement, h: HomeInfo): void {
+  body.append(el('h3', 'home-h3', 'Farben'), skinPicker(h.account));
+  const s = h.shop;
+  if (!s) return;
+  for (const kind of ['skin', 'trail'] as const) {
+    const items = s.info.items.filter((i) => i.kind === kind);
+    if (items.length === 0) continue;
+    if (kind === 'trail') body.append(el('h3', 'home-h3', 'Ranken'));
+    const grid = el('div', 'shop-grid');
+    for (const item of items) {
+      const card = shopItem(item, s.info, { ...s.handlers, back: () => {} });
+      card.prepend(itemPreview(item.kind, item.color, item.id));
+      card.querySelector('.shop-swatch')?.remove();
+      grid.append(card);
+    }
+    body.append(grid);
+  }
+}
+
+function shopSection(body: HTMLElement, s: ShopTabInfo): void {
   const { info, handlers } = s;
-  body.append(el('h2', 'home-h2', 'Shop'));
-
   const vip = el('div', `vip-card${info.vip ? ' active' : ''}`);
   const text = el('div', 'vip-text');
   text.append(el('span', 'vip-flag', info.vip ? 'AKTIV' : 'ABO'), el('span', 'vip-title', 'VIP-Pass'));
@@ -489,31 +559,31 @@ function shopTab(body: HTMLElement, s: ShopTabInfo): void {
   orb.setAttribute('aria-hidden', 'true');
   vip.append(text, orb);
 
-  const tabs = el('div', 'seg');
-  tabs.setAttribute('role', 'tablist');
-  tabs.setAttribute('aria-label', 'Shop-Bereiche');
-  for (const sec of ['skin', 'trail', 'packs'] as const) {
-    const b = button(SECTION_LABEL[sec], () => s.onSection(sec));
-    b.className = `seg-btn${sec === s.section ? ' active' : ''}`;
-    b.setAttribute('role', 'tab');
-    b.setAttribute('aria-selected', String(sec === s.section));
-    tabs.append(b);
-  }
-  body.append(tabs);
-
   const grid = el('div', 'shop-grid');
-  if (s.section === 'packs') {
-    for (const p of info.packs) grid.append(packTile(p, s, info, handlers));
-  } else {
-    for (const item of info.items.filter((i) => i.kind === s.section)) {
-      const card = shopItem(item, info, { ...handlers, back: () => {} });
-      card.prepend(itemPreview(item.kind, item.color, item.id));
-      card.querySelector('.shop-swatch')?.remove();
-      grid.append(card);
-    }
-  }
+  for (const p of info.packs) grid.append(packTile(p, s, info, handlers));
   // VIP steht am Ende statt als erstes Angebot: Zuerst sieht man, was es zu holen gibt.
-  body.append(grid, vip, el('p', 'shop-note', 'Testmodus: Käufe und Werbung sind simuliert, es wird nichts berechnet.'));
+  body.append(el('h3', 'home-h3', 'Sporen'), grid, vip, el('p', 'shop-note', 'Testmodus: Käufe und Werbung sind simuliert, es wird nichts berechnet.'));
+}
+
+function atlas(body: HTMLElement, a: AtlasInfo): void {
+  const seenKinds = a.kinds.filter((k) => k.seen).length;
+  body.append(el('h3', 'home-h3', `Zellatlas · ${seenKinds}/${a.kinds.length}`));
+  const list = el('div', 'atlas-list');
+  for (const k of a.kinds) {
+    const row = el('div', `atlas-row${k.seen ? '' : ' unseen'}`);
+    row.append(el('strong', undefined, k.seen ? k.name : '???'), el('span', undefined, k.seen ? k.text : 'Noch nicht entdeckt – spiel weiter in der Kampagne.'));
+    list.append(row);
+  }
+  body.append(list);
+  const seenEnemies = a.enemies.filter((e) => e.seen).length;
+  body.append(el('h3', 'home-h3', `Gegner · ${seenEnemies}/${a.enemies.length}`));
+  const enemies = el('div', 'atlas-list');
+  for (const e of a.enemies) {
+    const row = el('div', `atlas-row${e.seen ? '' : ' unseen'}`);
+    row.append(el('strong', undefined, e.seen ? `${e.icon} ${e.name}` : '???'), el('span', undefined, e.seen ? e.text : 'Noch nicht begegnet.'));
+    enemies.append(row);
+  }
+  body.append(enemies);
 }
 
 function packTile(p: ShopInfo['packs'][number], s: ShopTabInfo, info: ShopInfo, h: ShopTabInfo['handlers']): HTMLElement {
@@ -552,27 +622,6 @@ function itemPreview(kind: 'skin' | 'trail', color: string | undefined, id: stri
   b.style.fill = '#94a3b8';
   svg.append(path, a, b);
   return svg;
-}
-
-// ------------------------------------------------------------------------------- Profil
-
-function profileTab(body: HTMLElement, h: HomeInfo): void {
-  body.append(el('h2', 'home-h2', 'Profil'), accountCard(h.account));
-  const stats = el('div', 'home-stats');
-  const stat = (value: string, label: string) => {
-    const s = el('div', 'home-stat');
-    s.append(el('strong', undefined, value), el('span', undefined, label));
-    return s;
-  };
-  const stars = h.chapters.reduce((n, c) => n + c.stars, 0);
-  const maxStars = h.chapters.reduce((n, c) => n + c.maxStars, 0);
-  stats.append(
-    stat(`${h.stats.completed}/${h.stats.total}`, 'Level geschafft'),
-    stat(`★ ${stars}/${maxStars}`, 'Sterne'),
-    stat(h.stats.bestStage > 0 ? `${h.stats.bestStage}/4` : '–', 'Run-Rekord'),
-  );
-  body.append(stats, skinPicker(h.account));
-
 }
 
 // -------------------------------------------------------------------------- Einstellungen

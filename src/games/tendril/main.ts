@@ -31,7 +31,10 @@ import {
   type LevelInfo,
   type XpGain,
 } from '../../core-framework/progression/progression';
-import { accountInfo, DEFAULT_SKIN, SKINS, skinAvailable, skinColor, UNLOCKS, unlockText } from './unlocks';
+import { accountInfo, CELL_KIND_TEXT, cellKinds, DEFAULT_SKIN, SKINS, skinAvailable, skinColor, UNLOCKS, unlockText } from './unlocks';
+
+/** Ab diesem Konto-Level erscheint der Run-Tab. */
+const RUN_TAB_LEVEL = 3;
 import { matchXp, total } from './xp';
 import { DebugDashboard, onThreeFingerTap } from '../../core-framework/debug/dashboard';
 import { createDebugTabs } from './debug-tabs';
@@ -65,7 +68,21 @@ import { HintBar } from './ui/hint-bar';
 import { enemyAnnouncement, withPersonality } from './personalities';
 import { PowerBar } from './ui/power-bar';
 import { chapterEntries, isLevelUnlocked, nextLevel } from './campaign';
-import { renderHome, type HomeTab, type ShopSection, type ShopTabInfo } from './ui/home';
+import { renderHome, type AtlasInfo, type DailyRunInfo, type HomeTab, type ShopSection, type ShopTabInfo, type TodayInfo } from './ui/home';
+import {
+  DAILY_ALL_BONUS,
+  DAILY_RUN_REWARD,
+  dailyModifier,
+  dayKey,
+  goalText,
+  record as recordGoal,
+  rollOver,
+  streakInfo,
+  type DailyEvent,
+  type DailyState,
+} from './daily';
+import { RUN_STAGES } from './run-levels';
+import { levelPersonalities, PERSONALITIES, PERSONALITY_IDS } from './personalities';
 import { goalStatus, starsFor } from './objectives';
 import { lossTip, TIPS, tipsAtStart, tipsFor, type TipId } from './tips';
 
@@ -267,7 +284,7 @@ function startRunStage(): void {
   if (run.awaitingPick) return showDraft();
   const stage = runMode.currentStage();
   if (!stage) return showMenu();
-  startMatch(stage.level, 'run', stage.mods, `Run · ${stage.level.name}`);
+  startMatch(stage.level, 'run', stage.mods, `${runMode.dailyDay ? 'Tages-Run' : 'Run'} · ${stage.level.name}`);
 }
 
 function startMatch(
@@ -399,11 +416,11 @@ function setPaused(paused: boolean): void {
 }
 
 /** Aktiver Tab der Startseite und Bereich im Shop. */
-let homeTab: HomeTab = 'start';
-let shopSection: ShopSection = 'skin';
+let homeTab: HomeTab = 'campaign';
+let shopSection: ShopSection = 'cosmetics';
 
 /** Startseite öffnen (beendet ein laufendes Match). */
-function showMenu(tab: HomeTab = 'start'): void {
+function showMenu(tab: HomeTab = 'campaign'): void {
   endMatch('aborted');
   setPaused(true);
   // Hintergrund: das zuletzt gewählte Level als ruhende Vorschau ohne KI.
@@ -418,14 +435,14 @@ function showMenu(tab: HomeTab = 'start'): void {
   homeTab = tab;
   renderHomeTab(false);
   surface.resize();
-  if (tab !== 'start') armBack();
+  if (tab !== 'campaign') armBack();
 }
 
 /** Tab wechseln bzw. neu zeichnen (z. B. nach einem Kauf), ohne den Hintergrund anzufassen. */
 function switchTab(tab: HomeTab): void {
   const same = tab === homeTab;
   homeTab = tab;
-  if (tab !== 'start') armBack();
+  if (tab !== 'campaign') armBack();
   sfx.play('click');
   renderHomeTab(same);
 }
@@ -472,6 +489,16 @@ function renderHomeTab(keepScroll: boolean): void {
           startRunStage();
         },
       },
+      showRunTab: showRunTab(),
+      today: todayInfo(),
+      dailyRun: dailyRunInfo(),
+      atlas: atlasInfo(),
+      section: shopSection,
+      onSection: (section) => {
+        shopSection = section;
+        sfx.play('click');
+        renderHomeTab(true);
+      },
       settings: settingsInfo(),
       shop: monetization() ? shopTabInfo() : undefined,
       stats: {
@@ -482,6 +509,119 @@ function renderHomeTab(keepScroll: boolean): void {
     }),
     { home: true, keepScroll },
   );
+}
+
+/** Run-Tab ab Konto-Level 3 bzw. sobald schon ein Run gespielt wurde. */
+function showRunTab(): boolean {
+  return accountInfo(progress.data.accountXp).level >= RUN_TAB_LEVEL || progress.data.runStats.started > 0 || runMode.active;
+}
+
+/** Neuer Tag → neue Tagesziele (speichert, wenn sich etwas geändert hat). */
+function dailyState(): DailyState {
+  const daily = progress.data.daily;
+  if (rollOver(daily, dayKey(), showRunTab())) progress.commit();
+  return daily;
+}
+
+function todayInfo(): TodayInfo {
+  const daily = dailyState();
+  return {
+    streak: streakInfo(daily, dayKey()),
+    goals: daily.goals.map((g) => ({ text: goalText(g), progress: g.progress, target: g.target, reward: g.reward })),
+    bonus: { amount: DAILY_ALL_BONUS, paid: daily.bonusPaid },
+    currencyIcon: CURRENCY_ICON,
+  };
+}
+
+function dailyRunInfo(): DailyRunInfo {
+  const today = dayKey();
+  const daily = progress.data.daily;
+  const modifier = dailyModifier(today);
+  const run = runMode.snapshot;
+  const isDaily = runMode.dailyDay === today;
+  return {
+    modifier: { label: modifier.label, text: modifier.text },
+    reward: DAILY_RUN_REWARD,
+    rewardOpen: daily.runRewardDay !== today,
+    bestToday: daily.runBestDay === today ? daily.runBest : 0,
+    total: run?.totalStages ?? RUN_STAGES,
+    active: isDaily && run ? { stage: run.stage + 1, total: run.totalStages } : null,
+    otherRunActive: !!run && !isDaily,
+    onStart: () => {
+      runMode.startDaily(today);
+      startRunStage();
+    },
+    onResume: () => {
+      runMode.resume();
+      startRunStage();
+    },
+  };
+}
+
+/** Zellatlas: Zelltypen und Gegner, die man in freigeschalteten Leveln bzw. Runs schon trifft. */
+function atlasInfo(): AtlasInfo {
+  const level = accountInfo(progress.data.accountXp).level;
+  const reached = LEVELS.filter((l) => isLevelUnlocked(progress, l));
+  const kinds = new Set<string>(cellKinds(level));
+  const enemies = new Set<string>();
+  for (const l of reached) {
+    for (const c of l.cells) if (c.kind) kinds.add(c.kind);
+    for (const id of levelPersonalities(l)) enemies.add(id);
+  }
+  const KIND_NAME: Record<keyof typeof CELL_KIND_TEXT, string> = {
+    nursery: 'Brutzelle',
+    bulwark: 'Bollwerk',
+    mito: 'Mitochondrium',
+    synapse: 'Synapse',
+    lysosome: 'Lysosom',
+    nucleus: 'Zellkern',
+  };
+  return {
+    kinds: (Object.keys(KIND_NAME) as (keyof typeof KIND_NAME)[]).map((k) => ({
+      name: KIND_NAME[k],
+      text: CELL_KIND_TEXT[k].replace(/ Erscheint ab jetzt.*$/, ''),
+      seen: kinds.has(k),
+    })),
+    enemies: PERSONALITY_IDS.map((id) => ({
+      icon: PERSONALITIES[id].icon,
+      name: PERSONALITIES[id].name,
+      text: PERSONALITIES[id].text,
+      seen: enemies.has(id),
+    })),
+  };
+}
+
+/** Geschaffter Tages-Run: Belohnung einmal pro Tag. */
+function payDailyRun(xp: XpSummaryInfo): void {
+  const end = runMode.lastEnd;
+  const daily = progress.data.daily;
+  if (!end?.dailyDay || end.result !== 'won' || daily.runRewardDay === end.dailyDay) return;
+  daily.runRewardDay = end.dailyDay;
+  progress.commit();
+  earnCurrency(DAILY_RUN_REWARD, 'daily_run');
+  xp.news.push(`Tages-Run geschafft! +${DAILY_RUN_REWARD} ${CURRENCY_ICON}`);
+}
+
+/** Meldungen der Tagesziele für den nächsten Ergebnis-Bildschirm. */
+let dailyNews: string[] = [];
+
+/** Ereignis für die Tagesziele werten und Belohnungen auszahlen. */
+function recordDaily(e: DailyEvent): void {
+  const daily = dailyState();
+  const res = recordGoal(daily, dayKey(), e, showRunTab());
+  if (res.completed.length === 0 && !res.bonus) {
+    progress.commit();
+    return;
+  }
+  for (const g of res.completed) {
+    const line = `Tagesziel geschafft: ${goalText(g)} · +${g.reward} ${CURRENCY_ICON}`;
+    dailyNews.push(line);
+    if (matchOpen) hintBar.show(`✔ ${goalText(g)}`);
+  }
+  if (res.bonus) dailyNews.push(`Alle Tagesziele geschafft! +${DAILY_ALL_BONUS} ${CURRENCY_ICON}`);
+  if (res.streakUp) dailyNews.push(`🔥 Serie: ${daily.streak} ${daily.streak === 1 ? 'Tag' : 'Tage'}`);
+  progress.commit();
+  earnCurrency(res.reward, 'daily_goal');
 }
 
 function accountMenu(): AccountMenuInfo {
@@ -513,7 +653,10 @@ function accountMenu(): AccountMenuInfo {
       applySkin();
       sfx.play('click');
     },
-    shop: monetization() ? { currency: wallet.currency, icon: CURRENCY_ICON, vip: wallet.vip, onOpen: () => switchTab('shop') } : undefined,
+    shop: monetization() ? { currency: wallet.currency, icon: CURRENCY_ICON, vip: wallet.vip, onOpen: () => {
+          shopSection = 'shop';
+          switchTab('collection');
+        } } : undefined,
   };
 }
 
@@ -526,7 +669,7 @@ function shopTabInfo(): ShopTabInfo {
     section: shopSection,
     onSection: (section) => {
       shopSection = section;
-      if (homeTab === 'shop') renderHomeTab(true);
+      if (homeTab === 'collection') renderHomeTab(true);
     },
     packBonus: values.bonus,
     bestPack: values.best,
@@ -590,7 +733,7 @@ function shopTabInfo(): ShopTabInfo {
 
 /** Shop-Tab neu zeichnen (nach Kauf/Auswahl), Scrollposition bleibt. */
 function showShop(): void {
-  homeTab = 'shop';
+  homeTab = 'collection';
   renderHomeTab(true);
 }
 
@@ -647,7 +790,8 @@ function awardXp(won: boolean, firstClear: boolean, showRunBar: boolean, newStar
   }
 
   const account = creditAccount(amount, mode);
-  news.push(...account.news);
+  news.push(...account.news, ...dailyNews);
+  dailyNews = [];
   bars.push(barOf('account', 'Konto-Level', account.gain));
   const focus = closestToNext(bars.map((b) => ({ id: b.id, info: b.after })));
 
@@ -740,7 +884,7 @@ function showRunEnd(
         runMode.start();
         startRunStage();
       },
-      menu: () => showMenu('levels'),
+      menu: () => showMenu('campaign'),
     },
     xp,
   );
@@ -753,7 +897,7 @@ function showPause(): void {
   screens.showPause({
     resume: resumeMatch,
     restart: restartMatch,
-    menu: () => showMenu(mode === 'run' ? 'start' : 'levels'),
+    menu: () => showMenu(mode === 'run' ? 'run' : 'campaign'),
     leaveLabel: mode === 'run' ? 'Zum Menü' : 'Zur Levelauswahl',
     leaveDetail: mode === 'run'
       ? 'Die laufende Stufe endet. Dein Run bleibt gespeichert und kann fortgesetzt werden.'
@@ -782,6 +926,7 @@ function showResult(): void {
   const stars = starsFor(level, state);
   const newStars = won ? progress.recordStars(level.id, stars.count) : 0;
   if (won) bus.emit('stars_earned', { levelId: String(level.id), stars: stars.count, newStars });
+  if (won) recordDaily({ kind: 'win', stars: stars.count, seconds: state.time });
   const xp = awardXp(won, firstClear, false, newStars);
   hintBar.hide();
   const index = LEVELS.indexOf(level);
@@ -803,7 +948,7 @@ function showResult(): void {
     {
       next: () => next && startLevel(next),
       retry: () => startLevel(level),
-      menu: () => showMenu('levels'),
+      menu: () => showMenu('campaign'),
     },
     xp,
   );
@@ -821,10 +966,16 @@ function showRunResult(): void {
   const won = state.status === 'won';
   // Run-Balken nur zeigen, wenn es danach weitergeht (Sieg, nicht letzte Stufe).
   const continues = won && run.stage < stages - 1;
+  const daily = runMode.dailyDay;
+  if (won) {
+    recordDaily({ kind: 'win', stars: 0, seconds: state.time });
+    if (daily) recordDaily({ kind: 'dailyStage' });
+  }
   const xp = awardXp(won, false, continues);
   if (won) {
     const cleared = run.stage + 1;
     const next = runMode.stageWon();
+    if (next === 'finished') payDailyRun(xp);
     if (next === 'finished') showRunEnd(true, cleared, stages, owned, xp);
     else showDraft(xp);
   } else {
@@ -928,6 +1079,12 @@ bus.on('node_captured', (e) => {
     if (feature('screenPulse')) pulse.trigger(COLORS.enemy, 0.6);
   }
 });
+bus.on('node_captured', (e) => {
+  if (e.to === 'player' && matchOpen) recordDaily({ kind: 'capture' });
+});
+bus.on('tentacle_cut', (e) => {
+  if (e.owner === 'player' && matchOpen) recordDaily({ kind: 'cut' });
+});
 bus.on('tentacle_attached', (e) => {
   if (e.owner === 'player') sfx.play('attach');
 });
@@ -955,8 +1112,8 @@ window.addEventListener('popstate', () => {
   const screen = screens.isOpen ? screens.screen : undefined;
   if (screen === 'home') {
     // Auf dem Start-Tab darf die nächste Zurück-Geste die App verlassen.
-    if (homeTab !== 'start') {
-      switchTab('start');
+    if (homeTab !== 'campaign') {
+      switchTab('campaign');
       armBack();
     }
   } else if (screen === 'pause' || screen === 'confirm') {
@@ -966,7 +1123,7 @@ window.addEventListener('popstate', () => {
     showPause();
     armBack();
   } else if (screen === 'result') {
-    showMenu('levels');
+    showMenu('campaign');
   } else {
     // Fähigkeiten-Wahl, Run-Ende usw.: dort entscheidet ein Knopf, Zurück tut nichts.
     armBack();
@@ -993,7 +1150,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 loop.start();
-showMenu();
+// Erststart: direkt ins erste Level (mit Tutorial) statt auf die Startseite.
+if (progress.data.completed.length === 0 && !progress.data.tutorialDone && !runMode.active) startLevel(LEVELS[0]!);
+else showMenu();
 
 // ---------------------------------------------------------------- Debug-Dashboard (nur Testmodus)
 

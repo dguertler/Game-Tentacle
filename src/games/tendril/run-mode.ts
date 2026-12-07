@@ -19,7 +19,9 @@ import { ABILITIES, resolveModifiers, startBonus, type AbilityTag, type TendrilA
 import { GAME_ID, type TendrilBus } from './events';
 import type { ProgressStore } from './progress';
 import { generateRunLevel, RUN_STAGES, STAGE_PROFILES } from './run-levels';
-import type { ActiveFaction, LevelDef, Modifiers } from './types';
+import { ACTIVE_FACTIONS, type ActiveFaction, type LevelDef, type Modifiers } from './types';
+import { dailyModifier, daySeed } from './daily';
+import { defaultModifiers } from './engine';
 
 export interface RunStage {
   level: LevelDef;
@@ -36,6 +38,8 @@ export interface RunEnd {
   newRecord: boolean;
   /** Erreichtes Run-Level. */
   runLevel: number;
+  /** War es der Tages-Run (Tag als `JJJJ-MM-TT`)? */
+  dailyDay?: string | undefined;
 }
 
 /** XP-Gutschrift im Run. */
@@ -77,6 +81,21 @@ export class RunMode {
     return run;
   }
 
+  /** Startet den Tages-Run (gleiche Karten und Modifikator für den ganzen Tag). */
+  startDaily(day: string): RunSnapshot {
+    const run = this.start(daySeed(day));
+    this.progress.data.daily.runDay = day;
+    this.progress.commit();
+    return run;
+  }
+
+  /** Tag des laufenden Tages-Runs, sonst null. */
+  get dailyDay(): string | null {
+    const run = this.snapshot;
+    const day = this.progress.data.daily.runDay;
+    return run && day && run.seed === daySeed(day) ? day : null;
+  }
+
   resume(): RunSnapshot | null {
     const run = this.snapshot;
     if (run) this.bus.emit('run_started', { gameId: GAME_ID, totalStages: run.totalStages, resumed: true });
@@ -94,7 +113,13 @@ export class RunMode {
     if (bonus > 0) {
       level.cells = level.cells.map((c) => (c.owner === 'player' ? { ...c, energy: Math.min(100, c.energy + bonus) } : c));
     }
-    return { level, mods: { player: resolveModifiers(inv) }, stage: run.stage, totalStages: run.totalStages };
+    const player = resolveModifiers(inv);
+    const day = this.dailyDay;
+    if (!day) return { level, mods: { player }, stage: run.stage, totalStages: run.totalStages };
+    // Tages-Run: Der Modifikator des Tages gilt für alle Parteien.
+    const mod = dailyModifier(day);
+    const mods = Object.fromEntries(ACTIVE_FACTIONS.map((f) => [f, mod.apply(f === 'player' ? player : defaultModifiers())])) as Record<ActiveFaction, Modifiers>;
+    return { level, mods, stage: run.stage, totalStages: run.totalStages };
   }
 
   stageKind(): string {
@@ -218,7 +243,17 @@ export class RunMode {
     const stats = this.progress.data.runStats;
     const newRecord = cleared > stats.bestStage;
     stats.bestStage = Math.max(stats.bestStage, cleared);
-    this.lastEnd = { result, cleared, newRecord, runLevel: levelInfo(RUN_CURVE, run.xp).level };
+    const dailyDay = this.dailyDay ?? undefined;
+    if (dailyDay) {
+      const d = this.progress.data.daily;
+      if (d.runBestDay !== dailyDay) {
+        d.runBestDay = dailyDay;
+        d.runBest = 0;
+      }
+      d.runBest = Math.max(d.runBest, cleared);
+    }
+    this.progress.data.daily.runDay = '';
+    this.lastEnd = { result, cleared, newRecord, runLevel: levelInfo(RUN_CURVE, run.xp).level, dailyDay };
     this.bus.emit('run_ended', {
       result,
       stage: result === 'won' ? run.totalStages : run.stage + 1,

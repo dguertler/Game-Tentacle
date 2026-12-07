@@ -8,6 +8,7 @@ import { sanitizeRun, type RunSnapshot } from '../../core-framework/run/run';
 import { gainXp, type XpGain } from '../../core-framework/progression/progression';
 import { ACCOUNT_CURVE } from './unlocks';
 import { LEVELS } from './levels';
+import { defaultDaily, sanitizeDaily, type DailyState } from './daily';
 import { defaultDda, sanitizeDda, type DdaState } from '../../core-framework/difficulty/difficulty';
 import { defaultWallet, sanitizeWallet, type WalletState } from '../../core-framework/monetization/monetization';
 
@@ -40,6 +41,8 @@ export interface Progress {
   tipsSeen: string[];
   /** Beste Sterne (1–3) je Kampagnen-Level-ID. */
   stars: Record<string, number>;
+  /** Tagesziele, Serie und Tages-Run. */
+  daily: DailyState;
 }
 
 export interface RunStats {
@@ -67,6 +70,7 @@ export function defaultProgress(): Progress {
     trail: 'plain',
     tipsSeen: [],
     stars: {},
+    daily: defaultDaily(),
   };
 }
 
@@ -105,6 +109,7 @@ export function sanitize(raw: unknown): Progress {
       if (/^\d+$/.test(k) && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 3) p.stars[k] = v as number;
     }
   }
+  p.daily = sanitizeDaily(r.daily);
   if (Array.isArray(r.tipsSeen)) p.tipsSeen = [...new Set(r.tipsSeen.filter((x): x is string => typeof x === 'string'))];
   return p;
 }
@@ -142,14 +147,14 @@ function addStars(data: unknown): unknown {
 
 export const PROGRESS_SCHEMA: SaveSchema<Progress> = {
   key: 'tendril:save',
-  version: 8,
+  version: 9,
   defaults: defaultProgress,
   sanitize,
   // Version 1 hatte dasselbe Datenformat, nur ohne Umschlag.
   // v4 → v5: DDA-Schätzung, v5 → v6: Geldbörse und Muster, v6 → v7: gezeigte Tipps (ergänzt sanitize),
-  // v7 → v8: Sterne (geschaffte Level bekommen rückwirkend Sterne nach Bestzeit).
+  // v7 → v8: Sterne (geschaffte Level bekommen rückwirkend Sterne nach Bestzeit), v8 → v9: Tagesziele (ergänzt sanitize).
   // v2 → v3: Run-Modus (fehlende Felder ergänzt sanitize mit Standardwerten).
-  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data, 5: (data) => data, 6: (data) => data, 7: addStars },
+  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data, 5: (data) => data, 6: (data) => data, 7: addStars, 8: (data) => data },
   legacy: [{ key: 'tendril:v1', version: 1 }],
 };
 
