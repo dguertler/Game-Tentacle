@@ -34,9 +34,9 @@ export interface Skin {
 }
 
 export const SKINS: readonly Skin[] = [
-  { id: 'teal', label: 'Petrol', color: '#0d9488' },
-  { id: 'indigo', label: 'Indigo', color: '#2563eb' },
-  { id: 'moss', label: 'Moos', color: '#4d7c0f' },
+  { id: 'teal', label: 'Methylenblau', color: '#2563a8' },
+  { id: 'indigo', label: 'Petrol', color: '#0f8a80' },
+  { id: 'moss', label: 'Türkis', color: '#0891b2' },
   { id: 'amber', label: 'Eisblau', color: '#0284c7' },
 ];
 
@@ -60,7 +60,7 @@ export const UNLOCKS: readonly Unlock<UnlockKind>[] = [
   { level: 3, kind: 'ability', id: 'sabotage', label: 'Sabotage' },
   { level: 4, kind: 'cell', id: 'nursery', label: 'Brutzelle' },
   { level: 5, kind: 'ability', id: 'vampire', label: 'Energie-Vampir' },
-  { level: 6, kind: 'skin', id: 'moss', label: 'Farbe Moos' },
+  { level: 6, kind: 'skin', id: 'moss', label: 'Farbe Türkis' },
   { level: 7, kind: 'ability', id: 'chain', label: 'Kettenblitz' },
   { level: 8, kind: 'cell', id: 'bulwark', label: 'Bollwerk' },
   { level: 9, kind: 'skin', id: 'amber', label: 'Farbe Eisblau' },

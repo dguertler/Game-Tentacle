@@ -619,7 +619,7 @@ function itemPreview(kind: 'skin' | 'trail', color: string | undefined, id: stri
   b.setAttribute('cx', '92');
   b.setAttribute('cy', '26');
   b.setAttribute('r', '10');
-  b.style.fill = '#94a3b8';
+  b.style.fill = 'var(--line-strong)';
   svg.append(path, a, b);
   return svg;
 }

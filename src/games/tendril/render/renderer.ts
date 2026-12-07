@@ -496,9 +496,9 @@ export class Renderer {
         const y = z.y + Math.sin(a + Math.cos(drift) * 0.3) * z.r * 0.35;
         const rr = z.r * (0.7 + (k % 2) * 0.12);
         const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
-        g.addColorStop(0, 'rgba(148, 163, 184, 0.42)');
-        g.addColorStop(0.7, 'rgba(148, 163, 184, 0.26)');
-        g.addColorStop(1, 'rgba(148, 163, 184, 0)');
+        g.addColorStop(0, 'rgba(176, 164, 144, 0.42)');
+        g.addColorStop(0.7, 'rgba(176, 164, 144, 0.26)');
+        g.addColorStop(1, 'rgba(176, 164, 144, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(x, y, rr, 0, TWO_PI);
@@ -512,7 +512,7 @@ export class Renderer {
   private drawHiddenCell(ctx: CanvasRenderingContext2D, c: Cell, time: number): void {
     const r = 34;
     ctx.save();
-    ctx.strokeStyle = 'rgba(71, 85, 105, 0.7)';
+    ctx.strokeStyle = 'rgba(111, 101, 90, 0.7)';
     ctx.lineWidth = 3;
     ctx.setLineDash([8, 7]);
     ctx.lineDashOffset = -time * 6;
@@ -520,7 +520,7 @@ export class Renderer {
     ctx.arc(c.x, c.y, r, 0, TWO_PI);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(71, 85, 105, 0.85)';
+    ctx.fillStyle = 'rgba(111, 101, 90, 0.85)';
     ctx.font = `700 30px ${DISPLAY_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -610,20 +610,20 @@ export class Renderer {
     ctx.save();
     ctx.lineCap = 'round';
     for (const w of state.walls) {
-      ctx.strokeStyle = '#64748b';
+      ctx.strokeStyle = '#8a7e6c';
       ctx.lineWidth = 30;
       ctx.beginPath();
       ctx.moveTo(w.x1, w.y1);
       ctx.lineTo(w.x2, w.y2);
       ctx.stroke();
-      ctx.strokeStyle = '#cbd5e1';
+      ctx.strokeStyle = '#d8cebc';
       ctx.lineWidth = 20;
       ctx.stroke();
       // Fasern: kurze schräge Striche entlang der Wand.
       const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
       const ux = (w.x2 - w.x1) / len;
       const uy = (w.y2 - w.y1) / len;
-      ctx.strokeStyle = '#94a3b8';
+      ctx.strokeStyle = '#b3a790';
       ctx.lineWidth = 3;
       ctx.beginPath();
       for (let d = 14; d < len - 8; d += 22) {
@@ -833,9 +833,9 @@ export class Renderer {
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 6;
-    ctx.strokeStyle = neutral ? COLORS.neutralFill : 'rgba(15, 23, 42, 0.35)';
+    ctx.strokeStyle = neutral ? COLORS.neutralFill : 'rgba(43, 38, 34, 0.35)';
     ctx.strokeText(label, c.x, c.y + 1);
-    ctx.fillStyle = neutral ? '#334155' : '#ffffff';
+    ctx.fillStyle = neutral ? '#3a322b' : '#ffffff';
     ctx.fillText(label, c.x, c.y + 1);
 
     // Schild (Start-Schild aktiv oder Angriff prallt ab) und Lähmung
@@ -875,7 +875,7 @@ export class Renderer {
       const y = c.y + r + 26;
       const pulse = 0.5 + 0.5 * Math.sin(time * 4);
       // Heller Untergrund, damit die Punkte auch über Tentakeln und dem Raster lesbar bleiben
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+      ctx.fillStyle = 'rgba(255, 253, 247, 0.92)';
       ctx.beginPath();
       ctx.roundRect(c.x - 18 - (shown - 1) * 16, y - 16, 36 + (shown - 1) * 32, 32, 16);
       ctx.fill();
@@ -894,7 +894,7 @@ export class Renderer {
           ctx.lineWidth = 4.5;
           ctx.stroke();
         } else {
-          ctx.fillStyle = 'rgba(15, 23, 42, 0.16)';
+          ctx.fillStyle = 'rgba(43, 38, 34, 0.18)';
           ctx.arc(x, y, 6, 0, TWO_PI);
           ctx.fill();
         }

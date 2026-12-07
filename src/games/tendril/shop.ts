@@ -35,8 +35,8 @@ export interface Cosmetic {
 /** Kosmetik im Shop. Farben ergänzen die Farben aus dem Konto-Level (unlocks.ts). */
 export const COSMETICS: readonly Cosmetic[] = [
   { id: 'midnight', kind: 'skin', label: 'Mitternacht', price: 150, color: '#1e3a8a' },
-  { id: 'plum', kind: 'skin', label: 'Lagune', price: 150, color: '#0e7490' },
-  { id: 'forest', kind: 'skin', label: 'Wald', price: 150, color: '#166534' },
+  { id: 'plum', kind: 'skin', label: 'Lagune', price: 150, color: '#0e7c9a' },
+  { id: 'forest', kind: 'skin', label: 'Tiefsee', price: 150, color: '#1a6f99' },
   { id: 'gold', kind: 'skin', label: 'Saphir (VIP)', price: 'vip', color: '#1d4ed8' },
   { id: 'glow', kind: 'trail', label: 'Leuchtranken', price: 250, description: 'Deine Verbindungen leuchten breit.' },
   { id: 'flow', kind: 'trail', label: 'Strömung', price: 300, description: 'Lichtwellen laufen über deine Verbindungen.' },

@@ -258,14 +258,14 @@ test('Konto-Level schaltet Farben frei; die Wahl bleibt gespeichert', async ({ p
   await expect(page.locator('.home-account')).toContainText('Konto-Level 2');
   await openTab(page, 'Sammlung');
   await expect(page.locator('.account')).toContainText('Konto-Level 2');
-  await expect(page.getByRole('button', { name: 'Moos, ab Konto-Level 6' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Indigo', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Türkis, ab Konto-Level 6' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Petrol', exact: true }).click();
   const color = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--player'));
-  expect(await color()).toBe('#2563eb');
+  expect(await color()).toBe('#0f8a80');
   await page.reload();
-  expect(await color()).toBe('#2563eb');
+  expect(await color()).toBe('#0f8a80');
   await openTab(page, 'Sammlung');
-  await expect(page.getByRole('button', { name: 'Indigo', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Petrol', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('Debug-Dashboard: Drei-Finger-Tipp, Cheats und Regeln live ändern', async ({ page }) => {

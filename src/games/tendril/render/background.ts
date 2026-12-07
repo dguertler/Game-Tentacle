@@ -15,15 +15,17 @@ export const COLORS: {
   readonly ink: string;
   readonly shield: string;
 } = {
-  background: '#fcfbfc',
-  dot: 'rgba(15, 23, 42, 0.09)',
-  player: '#0d9488',
-  enemy: '#e11d48',
-  enemy2: '#ea580c',
-  enemy3: '#9333ea',
-  neutral: '#64748b',
-  neutralFill: '#eef2f6',
-  ink: '#0f172a',
+  // Palette „Präparat“ (Agar-Nährboden): Spieler Methylenblau, Gegner Fuchsin, Safranin,
+  // Bismarckbraun; neutrale Zellen „ungefärbt“ und heller als der Nährboden.
+  background: '#efe8da',
+  dot: 'rgba(120, 100, 70, 0.16)',
+  player: '#2563a8',
+  enemy: '#b8235a',
+  enemy2: '#d9622b',
+  enemy3: '#7c4a1e',
+  neutral: '#857966',
+  neutralFill: '#fbf8f1',
+  ink: '#2b2622',
   /** Schild-Farbe (Abwehr-Fähigkeiten). */
   shield: '#0ea5e9',
 };

@@ -173,7 +173,8 @@ Drei Agents (UX, Visual, Markt/Retention) haben Menü und Look analysiert und di
 - ✅ **Tabs Kampagne · Run · Sammlung:** Kampagne ist die Startseite (Heute-Leiste mit Serie und Zielen, nächste Freischaltung, Levelpfad). Run-Tab erst ab Konto-Level 3 (oder wenn schon ein Run lief) mit Tages-Run und freiem Run. Sammlung: Konto, Statistik und Bereiche Kosmetik / Shop / Atlas (Zelltypen und Gegner werden mit der ersten Begegnung aufgedeckt). Einstellungen über das Zahnrad.
 - ✅ **Erststart:** Ohne Fortschritt startet die App direkt in Level 1 mit Tutorial.
 - ✅ **Look-Grundlage:** Display-Schrift Baloo 2 (OFL, im Bundle, nur lateinischer Zeichensatz, ~33 kB) für Überschriften, Knöpfe, Zahlen und die Energiezahlen auf dem Spielfeld; Fließtext bleibt in der Systemschrift. Eigene SVG-Symbole im Strichstil statt Emoji (Gegner-Typen, Ziele, Serie, Sporen, Reroll, Werbung, Tipp) – das Zeichen bleibt unsichtbar im Text für Vorlesen und Tests. Knöpfe mit fester Unterkante, die beim Drücken einsinkt.
-- Offen: neue Farbpalette (später).
+- ✅ **Palette „Präparat“** (aus drei Mockup-Varianten gewählt): Agar-Beige als Nährboden, Erobern = Einfärben. Spieler Methylenblau (Standard-Skin), Gegner Fuchsin, Safranin und Bismarckbraun, neutrale Zellen „ungefärbt“ hell. Jede Farbe hat genau eine Rolle: Gold nur für Sterne und Serie, Sporen und Belohnungen in Kristallviolett, Rot/Magenta nur für Gegner. Alle Oberflächenfarben laufen über CSS-Tokens (`--bg`, `--surface`, `--ink`, `--neutral`, `--gold`, `--currency` …). Ein Test prüft Textkontraste (≥ 4,5:1), weiße Schrift auf Spieler- und Gegnerfarben und die Unterscheidbarkeit von Spieler und Gegnern bei Protanopie, Deuteranopie und Tritanopie; deshalb wurden die grünen Skins durch Blaugrün ersetzt (Moos → Türkis, Wald → Tiefsee, Indigo → Petrol).
+- Offen: Abstands-Raster und Schriftskala als Tokens, projekteigener UI-Leitfaden als Skill.
 
 ### 7.3 Weitere offene Punkte
 
