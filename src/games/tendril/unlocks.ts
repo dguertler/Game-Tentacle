@@ -35,9 +35,9 @@ export interface Skin {
 
 export const SKINS: readonly Skin[] = [
   { id: 'teal', label: 'Petrol', color: '#0d9488' },
-  { id: 'indigo', label: 'Indigo', color: '#4f46e5' },
+  { id: 'indigo', label: 'Indigo', color: '#2563eb' },
   { id: 'moss', label: 'Moos', color: '#4d7c0f' },
-  { id: 'amber', label: 'Bernstein', color: '#b45309' },
+  { id: 'amber', label: 'Eisblau', color: '#0284c7' },
 ];
 
 export const DEFAULT_SKIN = 'teal';
@@ -63,7 +63,7 @@ export const UNLOCKS: readonly Unlock<UnlockKind>[] = [
   { level: 6, kind: 'skin', id: 'moss', label: 'Farbe Moos' },
   { level: 7, kind: 'ability', id: 'chain', label: 'Kettenblitz' },
   { level: 8, kind: 'cell', id: 'bulwark', label: 'Bollwerk' },
-  { level: 9, kind: 'skin', id: 'amber', label: 'Farbe Bernstein' },
+  { level: 9, kind: 'skin', id: 'amber', label: 'Farbe Eisblau' },
   { level: 10, kind: 'ability', id: 'arm', label: 'Vierter Arm' },
 ];
 

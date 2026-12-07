@@ -23,7 +23,7 @@ import { RunMode } from './run-mode';
 import { createSounds } from './sounds';
 import { Haptics } from '../../core-framework/feedback/haptics';
 import { ProgressStore } from './progress';
-import { Screens, type AccountMenuInfo, type XpBarInfo, type XpSummaryInfo } from './ui/screens';
+import { Screens, type AccountMenuInfo, type SettingsInfo, type XpBarInfo, type XpSummaryInfo } from './ui/screens';
 import {
   closestToNext,
   nextUnlock,
@@ -79,8 +79,6 @@ const canvas = byId<HTMLCanvasElement>('game');
 const hud = byId<HTMLElement>('hud');
 const levelLabel = byId<HTMLElement>('hud-level');
 const pauseBtn = byId<HTMLButtonElement>('btn-pause');
-const restartBtn = byId<HTMLButtonElement>('btn-restart');
-const menuBtn = byId<HTMLButtonElement>('btn-menu');
 const screens = new Screens(byId('overlay'), hud);
 const tutorialHint = byId<HTMLElement>('tutorial');
 const hudGoal = byId<HTMLElement>('hud-goal');
@@ -272,6 +270,7 @@ function startMatch(
   label: string,
 ): void {
   endMatch('aborted');
+  armBack();
   level = def;
   mode = matchMode;
   // AutoBalancer-Stellschrauben: Gegner-Startenergie und KI-Tempo je Level.
@@ -412,14 +411,31 @@ function showMenu(tab: HomeTab = 'start'): void {
   homeTab = tab;
   renderHomeTab(false);
   surface.resize();
+  if (tab !== 'start') armBack();
 }
 
 /** Tab wechseln bzw. neu zeichnen (z. B. nach einem Kauf), ohne den Hintergrund anzufassen. */
 function switchTab(tab: HomeTab): void {
   const same = tab === homeTab;
   homeTab = tab;
+  if (tab !== 'start') armBack();
   sfx.play('click');
   renderHomeTab(same);
+}
+
+function settingsInfo(): SettingsInfo {
+  return {
+    sound: progress.data.sound,
+    haptics: progress.data.haptics,
+    hapticsSupported: haptics.supported,
+    onToggle: (key) => {
+      const value = !progress.data[key];
+      progress.set(key, value);
+      if (key === 'sound') sfx.enabled = value;
+      else haptics.enabled = value;
+      sfx.play('click');
+    },
+  };
 }
 
 function renderHomeTab(keepScroll: boolean): void {
@@ -449,18 +465,7 @@ function renderHomeTab(keepScroll: boolean): void {
           startRunStage();
         },
       },
-      settings: {
-        sound: progress.data.sound,
-        haptics: progress.data.haptics,
-        hapticsSupported: haptics.supported,
-        onToggle: (key) => {
-          const value = !progress.data[key];
-          progress.set(key, value);
-          if (key === 'sound') sfx.enabled = value;
-          else haptics.enabled = value;
-          sfx.play('click');
-        },
-      },
+      settings: settingsInfo(),
       shop: monetization() ? shopTabInfo() : undefined,
       stats: {
         completed: LEVELS.filter((l) => progress.isCompleted(l.id)).length,
@@ -728,7 +733,7 @@ function showRunEnd(
         runMode.start();
         startRunStage();
       },
-      menu: () => showMenu(),
+      menu: () => showMenu('levels'),
     },
     xp,
   );
@@ -739,14 +744,21 @@ function showPause(): void {
   setPaused(true);
   hintBar.hide();
   screens.showPause({
-    resume: () => {
-      screens.hide();
-      setPaused(false);
-      tutorial?.showHint();
-    },
+    resume: resumeMatch,
     restart: restartMatch,
-    menu: () => showMenu(),
+    menu: () => showMenu(mode === 'run' ? 'start' : 'levels'),
+    leaveLabel: mode === 'run' ? 'Zum Menü' : 'Zur Levelauswahl',
+    leaveDetail: mode === 'run'
+      ? 'Die laufende Stufe endet. Dein Run bleibt gespeichert und kann fortgesetzt werden.'
+      : 'Das Match wird abgebrochen und zählt nicht.',
+    settings: settingsInfo(),
   });
+}
+
+function resumeMatch(): void {
+  screens.hide();
+  setPaused(false);
+  tutorial?.showHint();
 }
 
 /** Startet das aktuelle Level bzw. die aktuelle Run-Stufe neu. */
@@ -924,8 +936,34 @@ pauseBtn.addEventListener('click', () => {
   if (screens.isOpen) return;
   showPause();
 });
-restartBtn.addEventListener('click', restartMatch);
-menuBtn.addEventListener('click', () => showMenu());
+
+// Zurück-Taste/-Geste (Android, Browser): Ein eigener Verlaufseintrag fängt sie ab, damit sie
+// nicht die ganze App verlässt. Reihenfolge: Rückfrage schließen → Pause → Startseite.
+function armBack(): void {
+  if ((history.state as { tendril?: string } | null)?.tendril !== 'back') history.pushState({ tendril: 'back' }, '');
+}
+
+window.addEventListener('popstate', () => {
+  const screen = screens.isOpen ? screens.screen : undefined;
+  if (screen === 'home') {
+    // Auf dem Start-Tab darf die nächste Zurück-Geste die App verlassen.
+    if (homeTab !== 'start') {
+      switchTab('start');
+      armBack();
+    }
+  } else if (screen === 'pause' || screen === 'confirm') {
+    screens.backInPause(resumeMatch);
+    armBack();
+  } else if (!screens.isOpen && state.status === 'playing') {
+    showPause();
+    armBack();
+  } else if (screen === 'result') {
+    showMenu('levels');
+  } else {
+    // Fähigkeiten-Wahl, Run-Ende usw.: dort entscheidet ein Knopf, Zurück tut nichts.
+    armBack();
+  }
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' || e.key === 'p') {

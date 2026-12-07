@@ -42,6 +42,42 @@ export interface SettingsInfo {
   onToggle(key: 'sound' | 'haptics'): void;
 }
 
+export interface PauseHandlers {
+  resume(): void;
+  restart(): void;
+  /** Match verlassen (Kampagne: zur Levelauswahl, Run: zum Menü, der Run bleibt gespeichert). */
+  menu(): void;
+  leaveLabel: string;
+  leaveDetail: string;
+  settings: SettingsInfo;
+}
+
+/** Schalter für Sound und Vibration (Einstellungen-Seite und Pause). */
+export function settingsList(settings: SettingsInfo): HTMLElement {
+  const list = el('div', 'settings-list');
+  const row = (key: 'sound' | 'haptics', label: string, detail: string, on: boolean): HTMLElement => {
+    const b = el('button', 'setting-row') as HTMLButtonElement;
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(on));
+    const text = el('span', 'setting-text');
+    text.append(el('strong', undefined, label), el('span', undefined, detail));
+    const sw = el('span', 'setting-switch');
+    sw.setAttribute('aria-hidden', 'true');
+    b.append(text, sw);
+    b.setAttribute('aria-label', label);
+    b.addEventListener('click', () => {
+      settings.onToggle(key);
+      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
+    });
+    return b;
+  };
+  list.append(row('sound', 'Sound', 'Klänge bei Treffern, Eroberungen und Knöpfen', settings.sound));
+  if (settings.hapticsSupported) {
+    list.append(row('haptics', 'Vibration', 'Kurzes Feedback beim Verbinden und Erobern', settings.haptics));
+  }
+  return list;
+}
+
 export interface ResultInfo {
   won: boolean;
   seconds: number;
@@ -219,20 +255,58 @@ export class Screens {
     this.hud.hidden = false;
   }
 
-  showPause(handlers: { resume(): void; restart(): void; menu(): void }): void {
-    const panel = el('div', 'panel');
-    panel.append(
-      el('h2', 'result-title', 'Pause'),
-      button('Weiter', handlers.resume, true),
-      button('Neustart', handlers.restart),
-      button('Levelauswahl', handlers.menu),
-    );
+  /**
+   * Pause: Weiter, Neustart und Verlassen (beides mit Rückfrage, damit kein Fehltipp ein Match
+   * kostet), dazu Sound/Vibration – damit man dafür nicht das Match verlassen muss.
+   */
+  showPause(handlers: PauseHandlers): void {
+    const panel = el('div', 'panel pause');
+    panel.dataset.screen = 'pause';
+    const main = (): void => {
+      const restart = button('Neustart', () =>
+        confirmView('Level neu starten?', 'Der bisherige Fortschritt in diesem Match geht verloren.', 'Neu starten', handlers.restart),
+      );
+      const leave = button(handlers.leaveLabel, () =>
+        confirmView(`${handlers.leaveLabel}?`, handlers.leaveDetail, handlers.leaveLabel, handlers.menu),
+      );
+      panel.replaceChildren(
+        el('h2', 'result-title', 'Pause'),
+        button('Weiter', handlers.resume, true),
+        restart,
+        leave,
+        settingsList(handlers.settings),
+      );
+    };
+    const confirmView = (title: string, detail: string, yes: string, action: () => void): void => {
+      panel.dataset.screen = 'confirm';
+      const no = button('Abbrechen', () => {
+        panel.dataset.screen = 'pause';
+        main();
+      });
+      panel.replaceChildren(el('h2', 'result-title', title), el('p', 'subtitle', detail), button(yes, action, true), no);
+      if (usingKeyboard) no.focus({ preventScroll: true });
+    };
+    main();
     this.open(panel, true);
   }
 
+  /** Zurück-Taste in der Pause: offene Rückfrage schließen, sonst weiterspielen. */
+  backInPause(resume: () => void): void {
+    const panel = this.root.querySelector<HTMLElement>('.panel.pause');
+    if (panel?.dataset.screen === 'confirm') panel.querySelector<HTMLButtonElement>('button:last-of-type')?.click();
+    else resume();
+  }
+
+  /** Welche Ansicht gerade offen ist (für die Zurück-Taste). */
+  get screen(): string | undefined {
+    return (this.root.firstElementChild as HTMLElement | null)?.dataset.screen;
+  }
+
   showResult(info: ResultInfo, handlers: { next(): void; retry(): void; menu(): void }, xp?: XpSummaryInfo): void {
-    const panel = el('div', 'panel');
+    const panel = el('div', 'panel result');
+    panel.dataset.screen = 'result';
     panel.append(el('h2', `result-title ${info.won ? 'won' : 'lost'}`, info.won ? 'Gewonnen!' : 'Verloren'));
+    if (info.stars) panel.append(starsBlock(info.stars));
     const stats = el('div', 'stats');
     const stat = (value: string, label: string): HTMLElement => {
       const d = el('div');
@@ -241,13 +315,17 @@ export class Screens {
     };
     stats.append(stat(formatTime(info.seconds), 'Zeit'), stat(`${info.cellsOwned}/${info.cellsTotal}`, 'Zellen'));
     panel.append(stats);
-    if (info.stars) panel.append(starsBlock(info.stars));
     if (info.won && info.newBest) panel.append(el('p', 'new-best', 'Neue Bestzeit!'));
-    if (xp) panel.append(xpSummary(xp));
     if (info.tip) panel.append(lossTipEl(info.tip));
-    if (info.won && info.hasNext) panel.append(button('Nächstes Level', handlers.next, true));
-    panel.append(button(info.won ? 'Nochmal' : 'Nochmal versuchen', handlers.retry, !info.won));
-    panel.append(button('Levelauswahl', handlers.menu));
+    if (xp) panel.append(xpSummary(xp, true));
+    // Aktionen fest am unteren Rand: Der Hauptknopf ist immer ohne Scrollen erreichbar.
+    const actions = el('div', 'result-actions');
+    if (info.won && info.hasNext) actions.append(button('Nächstes Level', handlers.next, true));
+    const row = el('div', 'result-row');
+    row.append(button(info.won ? 'Nochmal' : 'Nochmal versuchen', handlers.retry, !info.won || !info.hasNext), button('Levelauswahl', handlers.menu));
+    actions.append(row);
+    if (xp?.bonus) actions.append(bonusChip(xp.bonus));
+    panel.append(actions);
     this.open(panel, true);
   }
 
@@ -339,6 +417,7 @@ export class Screens {
    * Die Scrollposition bleibt erhalten, wenn `keepScroll` gesetzt ist (Neuzeichnen im selben Tab).
    */
   showPanel(panel: HTMLElement, opts: { home?: boolean; keepScroll?: boolean } = {}): void {
+    if (opts.home) panel.dataset.screen ??= 'home';
     const top = opts.keepScroll ? this.root.scrollTop : 0;
     this.root.classList.toggle('is-home', !!opts.home);
     this.open(panel, false);
@@ -383,8 +462,28 @@ function ownedList(owned: readonly OwnedAbility[], tagCounts?: Record<AbilityTag
 }
 
 /** XP-Zeilen, Balken (der nächste an 100 % hervorgehoben) und Neuigkeiten. */
-function xpSummary(info: XpSummaryInfo): HTMLElement {
-  const box = el('div', 'xp');
+function xpSummary(info: XpSummaryInfo, compact = false): HTMLElement {
+  const box = el('div', `xp${compact ? ' compact' : ''}`);
+  if (compact) {
+    // Eine Zeile mit der Summe; die Aufschlüsselung klappt bei Bedarf auf.
+    const total = info.lines.reduce((n, l) => n + l.amount, 0);
+    const details = el('details', 'xp-details');
+    const summary = el('summary', 'xp-total');
+    summary.append(el('strong', undefined, `+${total} XP`));
+    if (info.currency) summary.append(el('strong', 'xp-spores', `+${info.currency.amount} Sporen`));
+    summary.append(el('span', 'xp-more', 'Details'));
+    const lines = el('div', 'xp-lines');
+    for (const l of info.lines) {
+      const row = el('div', 'xp-line');
+      row.append(el('span', undefined, l.label), el('strong', undefined, `+${l.amount} XP`));
+      lines.append(row);
+    }
+    details.append(summary, lines);
+    box.append(details);
+    for (const bar of info.bars) box.append(xpBar(bar, bar.id === info.focus));
+    for (const n of info.news) box.append(el('div', 'xp-news', n));
+    return box;
+  }
   const lines = el('div', 'xp-lines');
   for (const l of info.lines) {
     const row = el('div', 'xp-line');
@@ -401,6 +500,13 @@ function xpSummary(info: XpSummaryInfo): HTMLElement {
   for (const n of info.news) box.append(el('div', 'xp-news', n));
   if (info.bonus) box.append(bonusButton(info.bonus));
   return box;
+}
+
+/** Kleiner Bonus-Knopf (Werbung) unter den Hauptaktionen – nicht lauter als „Weiter“. */
+function bonusChip(offer: BonusOffer): HTMLElement {
+  const b = bonusButton(offer);
+  b.classList.add('chip');
+  return b;
 }
 
 /** Bonus-Knopf: nach dem Einlösen ersetzt ihn der Ergebnistext. */

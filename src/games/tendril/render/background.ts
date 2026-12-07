@@ -10,6 +10,8 @@ export const COLORS: {
   readonly enemy2: string;
   readonly enemy3: string;
   readonly neutral: string;
+  /** Füllung neutraler Zellen: hell („ungefärbt“), damit sie sich nicht nur über den Farbton abheben. */
+  readonly neutralFill: string;
   readonly ink: string;
   readonly shield: string;
 } = {
@@ -20,6 +22,7 @@ export const COLORS: {
   enemy2: '#ea580c',
   enemy3: '#9333ea',
   neutral: '#64748b',
+  neutralFill: '#eef2f6',
   ink: '#0f172a',
   /** Schild-Farbe (Abwehr-Fähigkeiten). */
   shield: '#0ea5e9',

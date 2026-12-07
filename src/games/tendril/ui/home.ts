@@ -12,6 +12,7 @@ import {
   el,
   formatTime,
   runCard,
+  settingsList,
   shopItem,
   skinPicker,
   starString,
@@ -53,6 +54,9 @@ export interface HomeInfo {
   shop?: ShopTabInfo | undefined;
   stats: { completed: number; total: number; bestStage: number };
 }
+
+/** Ab diesem Konto-Level zeigt die Sporen-Anzeige ein „+“ zum Kaufen. */
+const SHOP_PLUS_LEVEL = 3;
 
 const TAB_LABEL: Record<HomeTab, string> = { start: 'Start', levels: 'Level', shop: 'Shop', profile: 'Profil', settings: 'Einstellungen' };
 
@@ -113,7 +117,9 @@ function header(h: HomeInfo, tab: HomeTab): HTMLElement {
       h.onTab('shop');
     });
     wallet.className = 'home-wallet';
-    wallet.append(`${a.shop.icon} ${a.shop.currency}`, el('span', 'home-plus', '+'));
+    wallet.append(`${a.shop.icon} ${a.shop.currency}`);
+    // Das Kauf-Plus erst ab Konto-Level 3 – in den ersten Minuten zählt das Spiel, nicht der Shop.
+    if (a.level >= SHOP_PLUS_LEVEL) wallet.append(el('span', 'home-plus', '+'));
     wallet.setAttribute('aria-label', `${a.shop.currency} Sporen – Sporen holen`);
     top.append(wallet);
   }
@@ -359,6 +365,14 @@ function levelsTab(body: HTMLElement, h: HomeInfo): void {
   jump.append(icon('target'), current ? 'Zum aktuellen Level' : 'Zum letzten Level');
   dock.append(jump, sheet);
   body.append(dock);
+  // Den Sprung-Knopf nur zeigen, wenn das aktuelle Level aus dem Bild gescrollt ist.
+  const target = buttons.get(focusTarget.entry.level.id);
+  if (target && typeof IntersectionObserver !== 'undefined') {
+    jump.hidden = true;
+    new IntersectionObserver((entries) => {
+      for (const e of entries) jump.hidden = e.isIntersecting;
+    }, { rootMargin: '-80px 0px -200px 0px' }).observe(target);
+  }
   select(focusTarget);
 
   if (!h.keepScroll) {
@@ -461,7 +475,7 @@ function shopTab(body: HTMLElement, s: ShopTabInfo): void {
 
   const vip = el('div', `vip-card${info.vip ? ' active' : ''}`);
   const text = el('div', 'vip-text');
-  text.append(el('span', 'vip-flag', info.vip ? 'AKTIV' : 'TOP-ANGEBOT'), el('span', 'vip-title', 'VIP-Pass'));
+  text.append(el('span', 'vip-flag', info.vip ? 'AKTIV' : 'ABO'), el('span', 'vip-title', 'VIP-Pass'));
   const list = el('ul', 'vip-list');
   for (const b of info.vipBenefits) list.append(el('li', undefined, b));
   text.append(list);
@@ -474,7 +488,6 @@ function shopTab(body: HTMLElement, s: ShopTabInfo): void {
   const orb = el('span', 'vip-orb');
   orb.setAttribute('aria-hidden', 'true');
   vip.append(text, orb);
-  body.append(vip);
 
   const tabs = el('div', 'seg');
   tabs.setAttribute('role', 'tablist');
@@ -499,7 +512,8 @@ function shopTab(body: HTMLElement, s: ShopTabInfo): void {
       grid.append(card);
     }
   }
-  body.append(grid, el('p', 'shop-note', 'Testmodus: Käufe und Werbung sind simuliert, es wird nichts berechnet.'));
+  // VIP steht am Ende statt als erstes Angebot: Zuerst sieht man, was es zu holen gibt.
+  body.append(grid, vip, el('p', 'shop-note', 'Testmodus: Käufe und Werbung sind simuliert, es wird nichts berechnet.'));
 }
 
 function packTile(p: ShopInfo['packs'][number], s: ShopTabInfo, info: ShopInfo, h: ShopTabInfo['handlers']): HTMLElement {
@@ -564,27 +578,9 @@ function profileTab(body: HTMLElement, h: HomeInfo): void {
 // -------------------------------------------------------------------------- Einstellungen
 
 function settingsTab(body: HTMLElement, h: HomeInfo): void {
-  body.append(el('h2', 'home-h2', 'Einstellungen'));
-  const list = el('div', 'settings-list');
-  const row = (key: 'sound' | 'haptics', label: string, detail: string, on: boolean): HTMLElement => {
-    const b = el('button', 'setting-row') as HTMLButtonElement;
-    b.type = 'button';
-    b.setAttribute('aria-pressed', String(on));
-    const text = el('span', 'setting-text');
-    text.append(el('strong', undefined, label), el('span', undefined, detail));
-    const sw = el('span', 'setting-switch');
-    sw.setAttribute('aria-hidden', 'true');
-    b.append(text, sw);
-    b.setAttribute('aria-label', label);
-    b.addEventListener('click', () => {
-      h.settings.onToggle(key);
-      b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true'));
-    });
-    return b;
-  };
-  list.append(row('sound', 'Sound', 'Klänge bei Treffern, Eroberungen und Knöpfen', h.settings.sound));
-  if (h.settings.hapticsSupported) {
-    list.append(row('haptics', 'Vibration', 'Kurzes Feedback beim Verbinden und Erobern', h.settings.haptics));
-  }
-  body.append(list, el('p', 'settings-note', 'Dein Spielstand und alle Einstellungen bleiben auf diesem Gerät.'))
+  body.append(
+    el('h2', 'home-h2', 'Einstellungen'),
+    settingsList(h.settings),
+    el('p', 'settings-note', 'Dein Spielstand und alle Einstellungen bleiben auf diesem Gerät.'),
+  );
 }

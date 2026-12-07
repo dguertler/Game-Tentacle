@@ -162,6 +162,14 @@ Aus sieben Mockups (Menü A–D, Shop A–C) gewählt: **Menü A** und **Shop A*
 - Shop: VIP als Top-Angebot, Bereiche Farben / Ranken / Sporen, Kacheln mit Vorschau im Spielstil; Sporen-Pakete mit Preis-Anker „Bester Wert · +20 %“.
 - Profil: Konto-Level, Statistik (Level, Sterne, Run-Rekord), Farbwahl.
 
+### 7.2c Expertenrunde Menü & Look (Dezember 2026)
+
+Drei Agents (UX, Visual, Markt/Retention) haben Menü und Look analysiert und diskutiert. Beschlossen: Paket 1 + 2 zuerst, danach Umbau auf die Tabs **Kampagne · Run · Sammlung**; Parteifarben bleiben vorerst Teal/Rot; Telemetrie bleibt lokal.
+
+- ✅ **Paket 1 – Navigation:** Im Spiel nur noch der Pause-Knopf (kein Menü/Neustart im HUD). Pause mit Weiter, Neustart und „Zur Levelauswahl“ (beides mit Rückfrage) sowie Sound/Vibration. Zurück-Taste/-Geste: Rückfrage schließen → Pause → Startseite (verlässt nicht mehr die App). Ergebnis: Sterne oben, XP als Summe mit aufklappbaren Details, Aktionen fest unten (Nächstes Level; Nochmal + Levelauswahl), Werbung nur als kleiner Chip darunter. „Levelauswahl“ führt überall in den Level-Tab. Sporen-„+“ erst ab Konto-Level 3, VIP-Pass am Ende des Shops. Kopfzeile deckend; „Zum aktuellen Level“ nur, wenn es aus dem Bild ist.
+- ✅ **Paket 2 – Lesbarkeit:** Besitz auch ohne Farbe erkennbar: neutrale Zellen hell mit gestrichelter Kontur, Gegner mit gezackter Membran, Spieler glatt. Energiezahlen größer mit Kontur. Alle Spielerfarben liegen im kühlen Band (Grün–Blau), weit weg von den Gegnerfarben (Indigo → Blau, Bernstein → Eisblau, Pflaume → Lagune, Gold → Saphir; per Test abgesichert).
+- Offen: Ergebnis-Belohnungssequenz, Tages-Run + Serie + Tagesziele, Tabs Kampagne · Run · Sammlung (inkl. Shop), Erststart direkt ins Match, Webfont/SVG-Icons/Buttons, später neue Palette.
+
 ### 7.3 Weitere offene Punkte
 
 | Punkt | Beschreibung |

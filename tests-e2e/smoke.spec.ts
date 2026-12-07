@@ -57,7 +57,7 @@ test('Startseite: Weiter-Karte mit Spielen-Knopf; Level-Tab zeigt 5 Kapitel mit 
   await page.getByRole('button', { name: /Level 2: Zange/ }).click({ force: true });
   await expect(page.locator('.path-sheet')).toContainText('Schaffe zuerst das vorherige Level.');
   await expect(page.getByRole('button', { name: 'Level 2 gesperrt' })).toBeDisabled();
-  await page.getByRole('button', { name: 'Zum aktuellen Level' }).click();
+  await page.getByRole('button', { name: /Level 1: Erster Kontakt/ }).click();
   await page.getByRole('button', { name: 'Level 1 spielen' }).click();
   await expect(page.locator('#tutorial')).toBeVisible();
 });
@@ -103,6 +103,20 @@ test('Level 1: Tutorial, Verbinden per Ziehen, Pause', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Pause' })).toBeVisible();
   await page.getByRole('button', { name: 'Weiter' }).click();
   await expect(page.getByRole('heading', { name: 'Pause' })).toBeHidden();
+  // Nur noch ein Knopf im HUD; Verlassen geht über die Pause und fragt nach.
+  await expect(page.locator('#hud button')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByRole('button', { name: 'Sound' })).toBeVisible();
+  await page.getByRole('button', { name: 'Zur Levelauswahl' }).click();
+  await expect(page.getByRole('heading', { name: 'Zur Levelauswahl?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(page.getByRole('heading', { name: 'Pause' })).toBeVisible();
+  // Zurück-Taste: schließt die Pause, im Spiel öffnet sie sie wieder.
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Pause' })).toBeHidden();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Pause' })).toBeVisible();
+  await page.getByRole('button', { name: 'Weiter' }).click();
 });
 
 test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({ page }) => {
@@ -116,6 +130,8 @@ test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({
   await expect(page.getByText('Neue Bestzeit!')).toBeVisible();
   // Schneller Sieg ohne Verluste: 3 Sterne, als neue Sterne mit XP.
   await expect(page.locator('.star-row')).toHaveAttribute('aria-label', '3 von 3 Sternen');
+  await expect(page.locator('.xp-total')).toContainText('+110 XP');
+  await page.locator('.xp-total').click();
   await expect(page.locator('.xp-line', { hasText: 'Neue Sterne ×3' })).toBeVisible();
   // XP-Auswertung: Sieg und Erstabschluss, Konto-Balken hervorgehoben.
   await expect(page.locator('.xp-line').first()).toHaveText(/^Sieg\s*\+40 XP$/);
@@ -188,9 +204,9 @@ test('Konto-Level schaltet Farben frei; die Wahl bleibt gespeichert', async ({ p
   await expect(page.getByRole('button', { name: 'Moos, ab Konto-Level 6' })).toBeDisabled();
   await page.getByRole('button', { name: 'Indigo', exact: true }).click();
   const color = () => page.evaluate(() => document.documentElement.style.getPropertyValue('--player'));
-  expect(await color()).toBe('#4f46e5');
+  expect(await color()).toBe('#2563eb');
   await page.reload();
-  expect(await color()).toBe('#4f46e5');
+  expect(await color()).toBe('#2563eb');
   await openTab(page, 'Profil');
   await expect(page.getByRole('button', { name: 'Indigo', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
@@ -285,7 +301,7 @@ test('Monetarisierung (simuliert): Werbe-Bonus, Shop, VIP und zweite Chance', as
     for (const c of t.state.cells) if (c.owner === 'enemy') c.owner = 'player';
   });
   await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
-  await expect(page.locator('.xp-currency')).toContainText('Sporen');
+  await expect(page.locator('.xp-spores')).toContainText('Sporen');
   await page.getByRole('button', { name: /Werbung ansehen/ }).click();
   await expect(page.getByRole('dialog', { name: 'Werbung (Test)' })).toBeVisible();
   await expect(page.getByText(/XP Bonus erhalten/)).toBeVisible({ timeout: 4000 });
@@ -378,8 +394,10 @@ test('Tutorial: Überspringen beendet es dauerhaft, die Abbruch-Messung zählt m
       .map((r) => `${r.p.step}:${r.p.result}`),
   );
   expect(steps).toEqual(['connect:started', 'connect:skipped']);
-  // Neustart: kein Tutorial mehr (ein einmaliger Tipp darf erscheinen, aber kein Tutorial-Schritt)
+  // Neustart über die Pause (mit Rückfrage): kein Tutorial mehr (ein Tipp darf erscheinen, kein Tutorial-Schritt)
+  await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Neustart' }).click();
+  await page.getByRole('button', { name: 'Neu starten' }).click();
   await expect(hint.getByRole('button', { name: 'Überspringen' })).toBeHidden();
   await expect(hint).not.toContainText('Ziehe');
 });
