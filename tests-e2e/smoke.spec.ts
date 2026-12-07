@@ -63,6 +63,10 @@ test('Erststart: direkt Level 1 mit Tutorial; Kampagne zeigt 5 Kapitel mit 40 Le
   await expect(nav.getByRole('button')).toHaveText(['Kampagne', 'Sammlung']);
   await expect(page.locator('.today')).toBeVisible();
   await expect(page.locator('.today-goals li')).toHaveCount(3);
+  // Eigene Symbole statt Emoji (das Zeichen bleibt unsichtbar im Text) und die gebündelte Schrift.
+  await expect(page.locator('.today-streak .ico-flame svg')).toBeVisible();
+  await expect(page.locator('.today-streak')).toHaveText('🔥 0');
+  await expect.poll(() => page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Tendril Display') && f.status === 'loaded'))).toBe(true);
   await expect(page.getByRole('heading', { name: 'Kapitel 1: Grundlagen, 0 von 24 Sternen' })).toBeVisible();
   await expect(page.locator('.path-node')).toHaveCount(40);
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt/ })).toBeEnabled();

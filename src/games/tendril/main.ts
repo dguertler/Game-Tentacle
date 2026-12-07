@@ -68,6 +68,8 @@ import { HintBar } from './ui/hint-bar';
 import { enemyAnnouncement, withPersonality } from './personalities';
 import { PowerBar } from './ui/power-bar';
 import { chapterEntries, isLevelUnlocked, nextLevel } from './campaign';
+import { richText } from './ui/icons';
+import { loadFonts } from './ui/fonts';
 import { renderHome, type AtlasInfo, type DailyRunInfo, type HomeTab, type ShopSection, type ShopTabInfo, type TodayInfo } from './ui/home';
 import {
   DAILY_ALL_BONUS,
@@ -368,7 +370,7 @@ function updateGoal(): void {
   goalShown = key;
   hudGoal.hidden = !g;
   if (g) {
-    hudGoal.textContent = g.text;
+    richText(hudGoal, g.text);
     hudGoal.classList.toggle('is-done', g.done);
   }
 }
@@ -1149,6 +1151,7 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+void loadFonts();
 loop.start();
 // Erststart: direkt ins erste Level (mit Tutorial) statt auf die Startseite.
 if (progress.data.completed.length === 0 && !progress.data.tutorialDone && !runMode.active) startLevel(LEVELS[0]!);

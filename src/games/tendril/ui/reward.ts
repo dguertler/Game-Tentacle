@@ -1,3 +1,4 @@
+import { richText } from './icons';
 /**
  * Belohnungsmoment auf dem Ergebnisbildschirm: Sterne schlagen nacheinander ein (mit Klang),
  * XP und Sporen zählen hoch, Sporen fliegen in die Geldbörse oben rechts. Bei
@@ -65,14 +66,18 @@ export function playReward(parts: RewardParts, fx: RewardFx | undefined): void {
   }
   const w = parts.wallet;
   if (!w) return;
-  const label = (n: number): string => `${w.icon} ${n}`;
+  // Symbol einmal setzen, gezählt wird nur die Zahl daneben.
+  richText(w.el, `${w.icon} `);
+  const num = document.createElement('span');
+  num.className = 'wallet-num';
+  w.el.append(num);
   if (reduced || !parts.sporesEl || w.after <= w.before) {
-    w.el.textContent = label(w.after);
+    num.textContent = String(w.after);
     return;
   }
-  w.el.textContent = label(w.before);
+  num.textContent = String(w.before);
   later(FLY_START, () => flySpores(parts.sporesEl!, w.el, w.icon, () => fx?.coin()));
-  countUp(w.el, w.before, w.after, FLY_START + FLY_TIME * 0.6, 0.5, label);
+  countUp(num, w.before, w.after, FLY_START + FLY_TIME * 0.6, 0.5, String);
   later(FLY_START + FLY_TIME, () => {
     w.el.classList.remove('bump');
     void w.el.offsetWidth;
@@ -88,7 +93,7 @@ function flySpores(from: HTMLElement, to: HTMLElement, icon: string, onLand: () 
   for (let i = 0; i < count; i++) {
     const s = document.createElement('span');
     s.className = 'spore-fly';
-    s.textContent = icon;
+    richText(s, icon);
     s.setAttribute('aria-hidden', 'true');
     const x0 = a.left + a.width / 2 + (i - count / 2) * 6;
     const y0 = a.top + a.height / 2;

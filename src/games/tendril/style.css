@@ -554,7 +554,15 @@ body {
 }
 
 .tutorial-hint.is-tip .hint-text::before {
-  content: '💡 ';
+  content: '';
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 6px;
+  vertical-align: -0.22em;
+  background: #d97706;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* Strategie-Tipp nach Niederlagen auf dem Ergebnisbildschirm */
@@ -569,7 +577,15 @@ body {
 }
 
 .loss-tip::before {
-  content: '💡 ';
+  content: '';
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  margin-right: 6px;
+  vertical-align: -0.22em;
+  background: #d97706;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 @keyframes hint-in {
@@ -2450,4 +2466,115 @@ body {
 .atlas-row.unseen {
   background: rgba(15, 23, 42, 0.03);
   border-style: dashed;
+}
+
+/* ---------------------------------------------------------------- Schrift, Symbole, Knöpfe */
+
+:root {
+  --display: 'Tendril Display', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Display-Schrift für Überschriften, Knöpfe, Zahlen; Fließtext bleibt in der Systemschrift. */
+h1,
+h2,
+h3,
+strong,
+.btn,
+.hud-level,
+.hud-goal,
+.home-nav button,
+.path-node,
+.path-stars,
+.star-row,
+.xp-total,
+.today-streak,
+.today-count,
+.daily-kicker,
+.daily-mod,
+.home-stat strong,
+.home-wallet,
+.seg-btn {
+  font-family: var(--display);
+}
+
+/* Baloo hat hohe Ober-/Unterlängen: Zeilen etwas enger, damit Knöpfe nicht wachsen. */
+.btn,
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+}
+
+.ico {
+  display: inline-flex;
+  width: 1.1em;
+  height: 1.1em;
+  vertical-align: -0.2em;
+  flex: none;
+}
+
+.ico svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* Das ersetzte Zeichen bleibt für Vorlesen und Suchen im Text. */
+.ico-alt {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ico-flame {
+  color: #ea580c;
+}
+
+.ico-spore {
+  color: #7c3aed;
+}
+
+.spore-fly .ico {
+  color: inherit;
+}
+
+.btn.primary .ico,
+.vip-card .ico,
+.tutorial-hint .ico {
+  color: inherit;
+}
+
+/* Griffige Knöpfe: feste Unterkante, beim Drücken sinkt der Knopf ein. */
+.btn {
+  box-shadow: 0 3px 0 rgba(15, 23, 42, 0.13);
+  transition:
+    transform 0.08s ease-out,
+    box-shadow 0.08s ease-out;
+}
+
+.btn.primary {
+  box-shadow: 0 4px 0 color-mix(in srgb, var(--player) 62%, #000);
+}
+
+.btn.bonus {
+  box-shadow: 0 3px 0 color-mix(in srgb, #fbbf24 70%, #000);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 transparent;
+}
+
+.btn:disabled,
+.btn.bonus.chip,
+.seg-btn {
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
 }

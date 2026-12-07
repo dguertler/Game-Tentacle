@@ -2,6 +2,7 @@
  * Hinweisleiste am unteren Rand: Tutorial-Schritte (mit „Überspringen“) und kurze Tipps.
  * Das Spielfeld rückt darüber, solange sie sichtbar ist (siehe main.ts).
  */
+import { richText } from './icons';
 export interface HintOptions {
   /** Zeigt „Überspringen“ und ruft das hier beim Antippen auf. */
   onSkip?(): void;
@@ -31,7 +32,7 @@ export class HintBar {
 
   show(text: string, options: HintOptions = {}): void {
     this.clearTimer();
-    this.text.textContent = text;
+    richText(this.text, text);
     this.onSkip = options.onSkip ?? null;
     this.skip.hidden = !options.onSkip;
     this.element.classList.toggle('is-tip', !options.onSkip);

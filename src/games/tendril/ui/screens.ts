@@ -1,3 +1,4 @@
+import { richText } from './icons';
 import { playReward, STAR_DELAY, type RewardFx, type RewardParts } from './reward';
 import { RARITY_LABEL, type Rarity } from '../../../core-framework/inventory/inventory';
 import { SYNERGY_TEXT, TAG_LABEL, TAGS, type AbilityTag, type TendrilAbility } from '../abilities';
@@ -666,7 +667,7 @@ export function runCard(run: RunMenuInfo): HTMLElement {
 export function el(tag: string, className?: string, text?: string): HTMLElement {
   const e = document.createElement(tag);
   if (className) e.className = className;
-  if (text !== undefined) e.textContent = text;
+  if (text !== undefined) richText(e, text);
   return e;
 }
 

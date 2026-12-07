@@ -1,3 +1,4 @@
+import { DISPLAY_STACK } from '../ui/fonts';
 import { curvePoint, tentacleCurve, type Curve, type Vec } from '../geometry';
 import { RULES, cellRadius } from '../rules';
 import type { Cell, Faction, GameEvent, GameState, Tentacle } from '../types';
@@ -443,7 +444,7 @@ export class Renderer {
       ctx.fill();
       // Wie viel Energie der Stoß ins Ziel trägt
       ctx.fillStyle = '#ffffff';
-      ctx.font = `700 ${Math.round(Math.max(16, r * 1.05))}px system-ui, -apple-system, sans-serif`;
+      ctx.font = `700 ${Math.round(Math.max(16, r * 1.05))}px ${DISPLAY_STACK}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(Math.round(b.amount)), head.x, head.y + 1);
@@ -520,7 +521,7 @@ export class Renderer {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = 'rgba(71, 85, 105, 0.85)';
-    ctx.font = '700 30px system-ui, -apple-system, sans-serif';
+    ctx.font = `700 30px ${DISPLAY_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('?', c.x, c.y + 1);
@@ -827,7 +828,7 @@ export class Renderer {
 
     // Energie-Anzeige: groß genug fürs Handy, mit Kontur, damit Symbole darunter nicht stören.
     const label = String(Math.floor(c.energy));
-    ctx.font = `800 ${Math.round(Math.max(32, r * 0.7))}px system-ui, -apple-system, sans-serif`;
+    ctx.font = `800 ${Math.round(Math.max(32, r * 0.7))}px ${DISPLAY_STACK}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';

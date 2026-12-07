@@ -172,7 +172,8 @@ Drei Agents (UX, Visual, Markt/Retention) haben Menü und Look analysiert und di
 - ✅ **Tages-Inhalte (Speicherstand v9):** Tages-Run mit festem Seed und einem Modifikator des Tages für alle Parteien, beliebig oft spielbar, +100 Sporen einmal pro Tag für den ersten geschafften Lauf. Drei Tagesziele (z. B. „Erobere 30 Zellen“, „Schaffe 1 Stufe im Tages-Run“) mit Sporen und +50 Bonus für alle drei. Serie zählt ab dem ersten geschafften Ziel des Tages; ein verpasster Tag wird verziehen (Schutztag), erst zwei verpasste Tage beenden sie. Alles lokal nach Gerätedatum.
 - ✅ **Tabs Kampagne · Run · Sammlung:** Kampagne ist die Startseite (Heute-Leiste mit Serie und Zielen, nächste Freischaltung, Levelpfad). Run-Tab erst ab Konto-Level 3 (oder wenn schon ein Run lief) mit Tages-Run und freiem Run. Sammlung: Konto, Statistik und Bereiche Kosmetik / Shop / Atlas (Zelltypen und Gegner werden mit der ersten Begegnung aufgedeckt). Einstellungen über das Zahnrad.
 - ✅ **Erststart:** Ohne Fortschritt startet die App direkt in Level 1 mit Tutorial.
-- Offen: Webfont/SVG-Icons/Buttons, später neue Palette.
+- ✅ **Look-Grundlage:** Display-Schrift Baloo 2 (OFL, im Bundle, nur lateinischer Zeichensatz, ~33 kB) für Überschriften, Knöpfe, Zahlen und die Energiezahlen auf dem Spielfeld; Fließtext bleibt in der Systemschrift. Eigene SVG-Symbole im Strichstil statt Emoji (Gegner-Typen, Ziele, Serie, Sporen, Reroll, Werbung, Tipp) – das Zeichen bleibt unsichtbar im Text für Vorlesen und Tests. Knöpfe mit fester Unterkante, die beim Drücken einsinkt.
+- Offen: neue Farbpalette (später).
 
 ### 7.3 Weitere offene Punkte
 
