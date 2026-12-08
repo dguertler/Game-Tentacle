@@ -67,7 +67,7 @@ import { Tutorial, TUTORIAL_STEPS } from './ui/tutorial';
 import { HintBar } from './ui/hint-bar';
 import { enemyAnnouncement, withPersonality } from './personalities';
 import { PowerBar } from './ui/power-bar';
-import { chapterEntries, isLevelUnlocked, nextLevel } from './campaign';
+import { chapterEntries, INTRO_TIP_LEVEL, isLevelUnlocked, nextLevel } from './campaign';
 import { richText } from './ui/icons';
 import { loadFonts } from './ui/fonts';
 import { renderHome, type AtlasInfo, type DailyRunInfo, type HomeTab, type ShopSection, type ShopTabInfo, type TodayInfo } from './ui/home';
@@ -86,7 +86,8 @@ import {
 import { RUN_STAGES } from './run-levels';
 import { levelPersonalities, PERSONALITIES, PERSONALITY_IDS } from './personalities';
 import { goalStatus, starsFor } from './objectives';
-import { lossTip, TIPS, tipsAtStart, tipsFor, type TipId } from './tips';
+import { lossTip, OBJECT_TIPS, TIPS, tipParts, tipsAtStart, tipsFor, tipTargets, type TipId } from './tips';
+import { IntroCard } from './ui/intro-card';
 
 function byId<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
@@ -110,6 +111,9 @@ const tutorialHint = byId<HTMLElement>('tutorial');
 const hudGoal = byId<HTMLElement>('hud-goal');
 /** Hinweisleiste unten: Tutorial-Schritte und einmalige Tipps. */
 const hintBar = new HintBar(tutorialHint);
+const introCard = new IntroCard(tutorialHint.parentElement!);
+/** Erklärkarten, die in diesem Match noch kommen. */
+let introQueue: TipId[] = [];
 /** Übermacht-Balken unter dem HUD. */
 const powerBar = new PowerBar(byId<HTMLElement>('power-bar'));
 
@@ -318,7 +322,10 @@ function startMatch(
   tutorial?.finish();
   tutorial = null;
   hintBar.hide();
-  if (mode === 'campaign' && def.id === LEVELS[0]!.id && !progress.data.tutorialDone) {
+  introCard.dismiss();
+  introQueue = [];
+  // Das Tutorial läuft bei jedem Start von Level 1 (nicht nur beim ersten Mal).
+  if (mode === 'campaign' && def.id === LEVELS[0]!.id) {
     tutorial = new Tutorial(
       hintBar,
       () => progress.set('tutorialDone', true),
@@ -332,10 +339,11 @@ function startMatch(
   surface.resize();
   setPaused(false);
   matchOpen = true;
-  if (!tutorial) offerTip(tipsAtStart(state));
-  // Gegner-Persönlichkeit kurz ansagen, wenn kein Tipp und kein Tutorial die Leiste belegt.
-  const announcement = enemyAnnouncement(def);
-  if (!tutorial && !hintBar.visible && announcement) hintBar.show(announcement, { seconds: 5 });
+  // Neue Objekte erklären: im Einführungs-Level bei jedem Start, sonst beim ersten Kontakt.
+  introQueue = tipsAtStart(state).filter(
+    (id) => OBJECT_TIPS.includes(id) && (!progress.data.tipsSeen.includes(id) || (mode === 'campaign' && INTRO_TIP_LEVEL[id] === def.id)),
+  );
+  if (!tutorial) showNextIntro();
   bus.emit('match_started', { gameId: GAME_ID, levelId: matchLevelId(), mode });
   if (matchDifficulty) {
     bus.emit('difficulty_applied', {
@@ -345,6 +353,23 @@ function startMatch(
       phase: matchDifficulty.phase,
     });
   }
+}
+
+/** Nächste Erklärkarte; danach die Ansage der Gegner-Persönlichkeit. */
+function showNextIntro(): void {
+  const id = introQueue.shift();
+  if (!id) {
+    // Gegner-Persönlichkeit kurz ansagen, wenn kein Tipp und kein Tutorial die Leiste belegt.
+    const announcement = enemyAnnouncement(level);
+    if (matchOpen && !tutorial && !hintBar.visible && announcement) hintBar.show(announcement, { seconds: 5 });
+    return;
+  }
+  progress.markTip(id);
+  bus.emit('tip_shown', { id });
+  const { title, text } = tipParts(id);
+  introTip = id;
+  input.cancelAll();
+  introCard.open(title, text, 'Neu', showNextIntro);
 }
 
 /**
@@ -384,6 +409,8 @@ function matchLevelId(): string {
 function endMatch(result: 'won' | 'lost' | 'aborted'): void {
   if (!matchOpen) return;
   matchOpen = false;
+  introCard.dismiss();
+  introQueue = [];
   // Spielstärke-Schätzung lernt aus jedem entschiedenen Match (auch wenn DDA gerade aus ist).
   if (result !== 'aborted') {
     progress.set(
@@ -1006,15 +1033,37 @@ function showRunResult(): void {
   }
 }
 
+/** Hebt die Objekte der offenen Erklärkarte mit einem pulsierenden, gestrichelten Ring hervor. */
+let introTip: TipId | null = null;
+function drawIntroTargets(ctx: CanvasRenderingContext2D, now: number): void {
+  if (!introTip) return;
+  const pulse = (Math.sin(now * 4) + 1) / 2;
+  ctx.save();
+  ctx.strokeStyle = COLORS.player;
+  ctx.lineWidth = 6;
+  ctx.setLineDash([16, 12]);
+  ctx.lineDashOffset = -now * 30;
+  ctx.globalAlpha = 0.55 + pulse * 0.35;
+  for (const t of tipTargets(state, introTip)) {
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, t.r + pulse * 10, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // ---------------------------------------------------------------- Loop
 
 let fps = 60;
 
 const loop = new GameLoop({
   update(dt) {
-    if (!tutorial?.holdEnemy) for (const a of ais) a.update(state, dt);
-    step(state, dt);
-    renderer.update(state, dt);
+    // Erklärkarte offen oder Tutorial wartet auf eine Handlung: Die Zeit steht still,
+    // Eingaben des Tutorials werden trotzdem verarbeitet (Schritt mit dt = 0).
+    const frozen = introCard.isOpen || (tutorial?.frozen(state) ?? false);
+    if (!frozen && !tutorial?.holdEnemy) for (const a of ais) a.update(state, dt);
+    step(state, frozen ? 0 : dt);
+    renderer.update(state, frozen ? 0 : dt);
     pulse.update(dt);
     tutorial?.update(state);
     if (matchOpen && !tutorial?.active) offerTip(tipsFor(state, state.events));
@@ -1034,6 +1083,7 @@ const loop = new GameLoop({
     surface.applyWorldTransform();
     renderer.draw(ctx, state, input, state.time, now);
     if (tutorial?.active && !screens.isOpen) tutorial.draw(ctx, state, now);
+    if (introCard.isOpen) drawIntroTargets(ctx, now);
     updateGoal();
     powerBar.update(factionPower(state));
     if (pulse.active) {

@@ -144,6 +144,9 @@ test('Level 1: Tutorial, Verbinden per Ziehen, Pause', async ({ page }) => {
 });
 
 test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({ page }) => {
+  // Tutorial überspringen, damit die Spielzeit läuft (sonst steht sie bis zur ersten Verbindung).
+  await page.locator('#tutorial').getByRole('button', { name: 'Überspringen' }).click();
+  await page.waitForTimeout(400);
   // Sieg erzwingen: alle Gegnerzellen umfärben, die Engine erkennt das Spielende.
   await page.evaluate(() => {
     const s = (window as unknown as { tendril: { state: { cells: { owner: string }[] } } }).tendril.state;
@@ -455,12 +458,36 @@ test('Tutorial: Überspringen beendet es dauerhaft, die Abbruch-Messung zählt m
       .map((r) => `${r.p.step}:${r.p.result}`),
   );
   expect(steps).toEqual(['connect:started', 'connect:skipped']);
-  // Neustart über die Pause (mit Rückfrage): kein Tutorial mehr (ein Tipp darf erscheinen, kein Tutorial-Schritt)
+  // Neustart über die Pause (mit Rückfrage): Level 1 zeigt die Hilfen wieder.
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Neustart' }).click();
   await page.getByRole('button', { name: 'Neu starten' }).click();
-  await expect(hint.getByRole('button', { name: 'Überspringen' })).toBeHidden();
-  await expect(hint).not.toContainText('Ziehe');
+  await expect(hint.getByRole('button', { name: 'Überspringen' })).toBeVisible();
+  await expect(hint).toContainText('Ziehe');
+});
+
+test('Tutorial hält das Spiel an, bis verbunden wird', async ({ page }) => {
+  type T = { tendril: { state: { time: number } } };
+  const time = () => page.evaluate(() => (window as unknown as T).tendril.state.time);
+  await page.waitForTimeout(600);
+  expect(await time()).toBe(0);
+  await drag(page, await toScreen(page, 500, 1330), await toScreen(page, 750, 1000));
+  await expect.poll(time).toBeGreaterThan(0.3);
+});
+
+test('Neues Objekt: Erklärkarte hält das Spiel an, bis „Verstanden“ getippt wird – im Einführungs-Level jedes Mal', async ({ page }) => {
+  type T = { tendril: { state: { time: number }; startLevel(id: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(9));
+  const card = page.getByRole('dialog', { name: 'Zellwand' });
+  await expect(card).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as T).tendril.state.time)).toBe(0);
+  await card.getByRole('button', { name: 'Verstanden' }).click();
+  await expect(card).toBeHidden();
+  await expect.poll(() => page.evaluate(() => (window as unknown as T).tendril.state.time)).toBeGreaterThan(0.3);
+  // Erneut gewählt: Die Erklärung erscheint wieder.
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(9));
+  await expect(page.getByRole('dialog', { name: 'Zellwand' })).toBeVisible();
 });
 
 test('Nach 2 Niederlagen in Folge zeigt der Ergebnisbildschirm einen Strategie-Tipp', async ({ page }) => {
@@ -518,6 +545,7 @@ test('Kapitel 2: Zellwand blockiert die Verbindung und erklärt warum', async ({
   type T = { tendril: { state: { tentacles: unknown[]; walls: unknown[] }; startLevel(id: number): void } };
   await page.evaluate(() => (window as unknown as T).tendril.startLevel(9));
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.walls.length)).toBe(1);
+  await page.getByRole('button', { name: 'Verstanden' }).click();
   // Von der Spielerzelle (500,1350) zur Zelle hinter der Wand (500,560).
   await drag(page, await toScreen(page, 500, 1350), await toScreen(page, 500, 560));
   await expect(page.locator('#tutorial .hint-text')).toHaveText('Eine Zellwand ist im Weg – geh außen herum.');
@@ -528,7 +556,8 @@ test('Kapitel 3: Säure zersetzt Punkte, der Tipp erklärt sie', async ({ page }
   type T = { tendril: { state: { acid: unknown[]; tentacles: { acidLoss: number }[] }; startLevel(id: number): void } };
   await page.evaluate(() => (window as unknown as T).tendril.startLevel(17));
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.acid.length)).toBe(1);
-  await expect(page.locator('#tutorial .hint-text')).toContainText('Säure');
+  await expect(page.getByRole('dialog', { name: /Säure/ })).toContainText('Verbindungen hindurch verlieren');
+  await page.getByRole('button', { name: 'Verstanden' }).click();
   // Quer durch den Säuresee: von der Spielerzelle (500,1350) zur Zelle oben (500,520).
   await drag(page, await toScreen(page, 500, 1350), await toScreen(page, 500, 520));
   await expect
@@ -540,6 +569,7 @@ test('Kapitel 4: Membran lässt nur in Pfeilrichtung durch und erklärt warum', 
   type T = { tendril: { state: { membranes: unknown[]; tentacles: unknown[] }; startLevel(id: number): void } };
   await page.evaluate(() => (window as unknown as T).tendril.startLevel(27));
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.membranes.length)).toBe(2);
+  await page.getByRole('button', { name: 'Verstanden' }).click();
   // Rechte Membran lässt nur nach unten durch: von unten (500,1380) nach oben rechts (750,550) geht nicht.
   await drag(page, await toScreen(page, 500, 1380), await toScreen(page, 750, 550));
   await expect(page.locator('#tutorial .hint-text')).toHaveText('Die Membran lässt nur in Pfeilrichtung durch.');

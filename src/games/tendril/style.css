@@ -2767,3 +2767,67 @@ h3 {
     padding-top: var(--sp-2);
   }
 }
+
+/* ---------------------------------------------------------- Erklärkarte (neue Objekte) */
+.intro-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: var(--sp-4) var(--sp-4) calc(var(--sp-6) + env(safe-area-inset-bottom));
+  /* Leicht abgedunkelt: das Feld mit dem hervorgehobenen Objekt bleibt sichtbar. */
+  background: rgb(43 38 34 / 0.18);
+}
+
+.intro-backdrop[hidden] {
+  display: none;
+}
+
+.intro-card {
+  width: min(100%, 420px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-5);
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 32px rgb(43 38 34 / 0.2);
+  animation: intro-in 220ms ease-out;
+}
+
+.intro-kicker {
+  font-family: var(--display);
+  font-size: var(--text-2xs);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--player);
+}
+
+.intro-title {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+
+.intro-text {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--text-base);
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+
+@keyframes intro-in {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro-card {
+    animation: none;
+  }
+}

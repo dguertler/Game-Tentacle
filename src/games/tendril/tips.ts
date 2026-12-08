@@ -23,6 +23,31 @@ export const TIPS: Record<TipId, string> = {
   acid: 'Säure (gelbgrüner Fleck): Verbindungen hindurch verlieren unterwegs Energie – je länger der Weg durch die Säure, desto mehr.',
 };
 
+/** Tipps zu Objekten auf der Karte: erscheinen als Erklärkarte, das Spiel wartet. */
+export const OBJECT_TIPS: readonly TipId[] = ['wall', 'acid', 'membrane', 'fog', 'kind-nursery', 'kind-bulwark', 'kind-mito', 'kind-synapse', 'kind-lysosome', 'kind-nucleus'];
+
+/** Überschrift und Text einer Erklärkarte (Teil vor bzw. nach dem ersten Doppelpunkt). */
+export function tipParts(id: TipId): { title: string; text: string } {
+  const full = TIPS[id];
+  const i = full.indexOf(':');
+  return i < 0 ? { title: full, text: '' } : { title: full.slice(0, i), text: full.slice(i + 1).trim() };
+}
+
+/** Stellen auf der Karte, die eine Erklärkarte hervorhebt (Weltkoordinaten, Radius). */
+export function tipTargets(state: GameState, id: TipId): { x: number; y: number; r: number }[] {
+  const seg = (w: { x1: number; y1: number; x2: number; y2: number }) => ({
+    x: (w.x1 + w.x2) / 2,
+    y: (w.y1 + w.y2) / 2,
+    r: Math.hypot(w.x2 - w.x1, w.y2 - w.y1) / 2 + 30,
+  });
+  if (id === 'wall') return state.walls.map(seg);
+  if (id === 'membrane') return state.membranes.map(seg);
+  if (id === 'acid') return state.acid.map((a) => ({ x: a.x, y: a.y, r: a.r + 20 }));
+  if (id === 'fog') return state.fog.map((f) => ({ x: f.x, y: f.y, r: f.r }));
+  const kind = (Object.keys(KIND_TIP) as CellKind[]).find((k) => KIND_TIP[k] === id);
+  return kind ? state.cells.filter((c) => c.kind === kind).map((c) => ({ x: c.x, y: c.y, r: 90 })) : [];
+}
+
 /** Strategie-Tipps nach Niederlagen, der Reihe nach. */
 export const LOSS_TIPS: readonly string[] = [
   'Erobere zuerst nahe, schwache graue Zellen – sie kosten wenig und bringen schnell Nachschub.',

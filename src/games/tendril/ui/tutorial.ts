@@ -5,11 +5,13 @@ import { COLORS } from '../render/background';
 import type { HintBar } from './hint-bar';
 
 /*
- * Geführtes Tutorial in Level 1, in Mini-Schritten ohne Textfenster. Jeder Schritt endet, sobald
- * der Spieler die Handlung selbst ausführt; eine animierte Hand zeigt, was zu tun ist.
+ * Geführtes Tutorial in Level 1 (bei jedem Start von Level 1), in Mini-Schritten. Jeder Schritt
+ * endet, sobald der Spieler die Handlung selbst ausführt; eine animierte Hand und eine
+ * gestrichelte Linie zeigen, was zu tun ist.
  *   1. verbinden  2. erobern  3. schneiden  4. angreifen
- * Solange die Grundlagen geübt werden (1–3), wartet der Gegner. Jeder Schritt hat eine Zeitgrenze,
- * damit niemand festhängt. Über `report` wird jeder Schritt für die Abbruch-Messung gemeldet.
+ * Bei Verbinden, Schneiden und Angreifen steht das Spiel still (`frozen`), bis der Spieler
+ * handelt; beim Erobern läuft es, damit die Energie fließt. Solange die Grundlagen geübt werden
+ * (1–3), wartet der Gegner. Über `report` wird jeder Schritt für die Abbruch-Messung gemeldet.
  */
 
 export const TUTORIAL_STEPS = ['connect', 'capture', 'cut', 'attack'] as const;
@@ -17,11 +19,14 @@ export type TutorialStep = (typeof TUTORIAL_STEPS)[number] | 'done';
 export type StepResult = 'started' | 'completed' | 'skipped' | 'timeout';
 
 const TEXT: Record<Exclude<TutorialStep, 'done'>, string> = {
-  connect: 'Ziehe von deiner Zelle zu einer grauen Zelle.',
+  connect: 'Das Spiel wartet auf dich: Ziehe entlang der gestrichelten Linie von deiner blauen Zelle zu einer grauen Zelle.',
   capture: 'Gut! Deine Energie fließt hinüber – warte, bis die Zelle dir gehört.',
-  cut: 'Wische quer über deine Verbindung: Der vordere Teil schießt als Energiestoß ins Ziel.',
-  attack: 'Jetzt angreifen: Verbinde dich mit einer roten Zelle. Erobere alle roten Zellen, um zu gewinnen.',
+  cut: 'Verbindung kappen: Wische entlang der gestrichelten Linie quer über deine Verbindung. Der vordere Teil schießt als Energiestoß ins Ziel.',
+  attack: 'Jetzt angreifen: Verbinde dich mit der roten Zelle. Erobere alle roten Zellen, um zu gewinnen.',
 };
+
+/** Nach dem Schneiden läuft das Spiel so lange weiter, bis der Energiestoß angekommen ist. */
+const BURST_GRACE = 1.2;
 
 /** Zeitgrenze je Schritt in Sekunden (Spielzeit); danach geht es mit dem nächsten weiter. */
 const TIMEOUT: Record<Exclude<TutorialStep, 'done'>, number> = { connect: 60, capture: 30, cut: 25, attack: 25 };
@@ -48,6 +53,12 @@ export class Tutorial {
 
   get index(): number {
     return TUTORIAL_STEPS.indexOf(this.step as (typeof TUTORIAL_STEPS)[number]);
+  }
+
+  /** Das Spiel steht still, bis der Spieler die gezeigte Handlung ausführt. */
+  frozen(state: GameState): boolean {
+    if (this.step === 'connect' || this.step === 'cut') return true;
+    return this.step === 'attack' && state.time - this.stepStarted >= BURST_GRACE;
   }
 
   /** Solange die Grundlagen geübt werden, wartet der Gegner. */
@@ -143,19 +154,27 @@ export class Tutorial {
     const alpha = k < 0.8 ? Math.min(1, k / 0.08) : 1 - (k - 0.8) / 0.2;
     const pressed = k > 0.1 && k < 0.7;
 
+    // Gestrichelte Führungslinie: immer sichtbar, der gezogene Teil kräftiger.
+    ctx.save();
+    ctx.strokeStyle = target === 'enemy' ? COLORS.enemy : COLORS.player;
+    ctx.lineWidth = 7;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([14, 14]);
+    ctx.lineDashOffset = -time * 40;
+    ctx.globalAlpha = 0.6;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x, to.y);
+    ctx.stroke();
     if (drag > 0 && pressed) {
-      ctx.save();
-      ctx.globalAlpha = 0.45 * alpha;
-      ctx.strokeStyle = COLORS.player;
-      ctx.lineWidth = 9;
-      ctx.lineCap = 'round';
-      ctx.setLineDash([16, 12]);
+      ctx.globalAlpha = 0.6 * alpha;
+      ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.moveTo(from.x, from.y);
       ctx.lineTo(x, y);
       ctx.stroke();
-      ctx.restore();
     }
+    ctx.restore();
     drawHand(ctx, x, y, pressed, alpha, time);
   }
 
@@ -172,7 +191,7 @@ export class Tutorial {
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len;
     const ny = dx / len;
-    const reach = 130;
+    const reach = 150;
 
     const period = 2;
     const k = (time % period) / period;
@@ -182,18 +201,27 @@ export class Tutorial {
     const alpha = k < 0.75 ? Math.min(1, k / 0.1) : 1 - (k - 0.75) / 0.25;
     const pressed = k > 0.12 && k < 0.65;
 
+    // Gestrichelte Schnittlinie quer über die Verbindung: immer sichtbar.
+    ctx.save();
+    ctx.strokeStyle = COLORS.ink;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 7;
+    ctx.setLineDash([12, 12]);
+    ctx.lineDashOffset = -time * 40;
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(mid.x - nx * reach, mid.y - ny * reach);
+    ctx.lineTo(mid.x + nx * reach, mid.y + ny * reach);
+    ctx.stroke();
     if (pressed && s > 0) {
-      ctx.save();
-      ctx.globalAlpha = 0.5 * alpha;
-      ctx.strokeStyle = COLORS.ink;
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.55 * alpha;
       ctx.beginPath();
       ctx.moveTo(mid.x - nx * reach, mid.y - ny * reach);
       ctx.lineTo(x, y);
       ctx.stroke();
-      ctx.restore();
     }
+    ctx.restore();
     drawHand(ctx, x, y, pressed, alpha, time);
   }
 }

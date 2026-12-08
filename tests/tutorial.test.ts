@@ -93,6 +93,22 @@ describe('Tutorial in Mini-Schritten', () => {
     expect(reports.filter((r) => r[2] === 'started')).toHaveLength(4);
   });
 
+  it('Spiel steht still, bis der Spieler verbindet, schneidet und angreift', () => {
+    const { state, tut, act, run } = setup();
+    expect(tut.frozen(state)).toBe(true);
+    act((s) => connect(s, player(s), nearestNeutral(s)));
+    // Erobern: Das Spiel läuft, damit die Energie fließt.
+    expect(tut.frozen(state)).toBe(false);
+    run(30);
+    expect(tut.step).toBe('cut');
+    expect(tut.frozen(state)).toBe(true);
+    act((s) => cutTentacle(s, s.tentacles.find((x) => x.owner === 'player')!.id, 0.5));
+    // Kurz weiterlaufen, damit der Energiestoß ankommt, dann wieder warten.
+    expect(tut.frozen(state)).toBe(false);
+    for (let i = 0; i < 90; i++) step(state, 1 / 60);
+    expect(tut.frozen(state)).toBe(true);
+  });
+
   it('Zeitgrenze: niemand hängt fest', () => {
     const { tut, reports, run, act, state } = setup();
     act((s) => connect(s, player(s), nearestNeutral(s)));
@@ -110,6 +126,24 @@ describe('Tutorial in Mini-Schritten', () => {
     expect(tut.active).toBe(false);
     expect(hint.bar.visible).toBe(false);
     expect(reports.at(-1)).toEqual(['connect', 0, 'skipped']);
+  });
+});
+
+describe('Erklärkarten für neue Objekte', () => {
+  it('Titel und Text aus dem Tipp, Hervorhebung zeigt auf die Objekte', async () => {
+    const { tipParts, tipTargets, OBJECT_TIPS } = await import('../src/games/tendril/tips');
+    const { INTRO_TIP_LEVEL } = await import('../src/games/tendril/campaign');
+    expect(tipParts('wall')).toEqual({ title: 'Zellwand', text: expect.stringContaining('Keine Verbindung') });
+    const wallLevel = createGame(LEVELS.find((l) => l.id === INTRO_TIP_LEVEL.wall)!);
+    expect(tipTargets(wallLevel, 'wall').length).toBe(wallLevel.walls.length);
+    const mitoLevel = createGame(LEVELS.find((l) => l.id === INTRO_TIP_LEVEL['kind-mito'])!);
+    expect(tipTargets(mitoLevel, 'kind-mito').length).toBeGreaterThan(0);
+    // Jedes Einführungs-Level enthält sein Objekt, und jedes Kampagnen-Objekt hat ein Einführungs-Level.
+    for (const [id, levelId] of Object.entries(INTRO_TIP_LEVEL)) {
+      const st = createGame(LEVELS.find((l) => l.id === levelId)!);
+      expect(tipsAtStart(st), `${id} in Level ${levelId}`).toContain(id);
+    }
+    expect(OBJECT_TIPS.filter((id) => id !== 'kind-nursery' && id !== 'kind-bulwark').every((id) => id in INTRO_TIP_LEVEL)).toBe(true);
   });
 });
 

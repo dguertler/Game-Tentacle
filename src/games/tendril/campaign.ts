@@ -6,6 +6,7 @@ import { CHAPTERS, LEVELS, chapterOf } from './levels';
 import { goalIcon, goalText } from './objectives';
 import { enemyLabel } from './personalities';
 import type { ProgressStore } from './progress';
+import type { TipId } from './tips';
 import type { LevelDef } from './types';
 import type { ChapterEntry, LevelEntry } from './ui/screens';
 
@@ -86,7 +87,19 @@ export function nextLevel(chapters: readonly ChapterEntry[]): { entry: LevelEntr
  * Level, die ein neues Element einführen. Ist es geschafft, erscheint das Element auch auf
  * Run-Karten (immer gespiegelt, damit es fair bleibt).
  */
-export const INTRO_LEVEL = { walls: 9, mito: 10, acid: 17, synapse: 18, membranes: 25, lysosome: 26, fog: 33 } as const;
+export const INTRO_LEVEL = { walls: 9, mito: 10, acid: 17, synapse: 18, membranes: 25, lysosome: 26, fog: 33, nucleus: 34 } as const;
+
+/** Level, in dem eine Objekt-Erklärung bei jedem Start erscheint (sonst nur beim ersten Kontakt). */
+export const INTRO_TIP_LEVEL: Partial<Record<TipId, number>> = {
+  wall: INTRO_LEVEL.walls,
+  'kind-mito': INTRO_LEVEL.mito,
+  acid: INTRO_LEVEL.acid,
+  'kind-synapse': INTRO_LEVEL.synapse,
+  membrane: INTRO_LEVEL.membranes,
+  'kind-lysosome': INTRO_LEVEL.lysosome,
+  fog: INTRO_LEVEL.fog,
+  'kind-nucleus': INTRO_LEVEL.nucleus,
+};
 
 /** Kampagnen-Elemente für Run-Karten nach dem Stand der Kampagne. */
 export type RunKind = 'mito' | 'synapse' | 'lysosome';
