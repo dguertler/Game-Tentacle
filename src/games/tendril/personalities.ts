@@ -69,7 +69,7 @@ export function personalityLine(id: PersonalityId): string {
 }
 
 /** Farbnamen der Gegner-Fraktionen (wie im Spiel). */
-const COLOR_NAME: Record<EnemyFaction, string> = { enemy: 'Rot', enemy2: 'Orange', enemy3: 'Violett' };
+const COLOR_NAME: Record<EnemyFaction, string> = { enemy: 'Rot', enemy2: 'Orange', enemy3: 'Braun' };
 
 /** Gegner auf der Karte mit ihrer Persönlichkeit; leer ohne Angabe im Level. */
 export function levelEnemies(def: LevelDef): { faction: EnemyFaction; id: PersonalityId }[] {

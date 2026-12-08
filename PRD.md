@@ -150,7 +150,7 @@ gespiegelt, damit es fair bleibt.
 
 **Nachträge aus dem Feedback zu Etappe 2:**
 - ✅ Ruhiges Bild: feste Reserve unten für Hinweise, das Spielfeld springt nicht mehr.
-- ✅ Getrennte Gegner: bis zu 3 Gegnerfraktionen (Rot, Orange, Violett), je mit eigener KI; sie kämpfen auch gegeneinander (aber lieber gegen den Spieler). Zange und Gabelung nutzen zwei Gegner (per Simulation auf ~70 % Siegquote abgestimmt).
+- ✅ Getrennte Gegner: bis zu 3 Gegnerfraktionen (Rot, Orange, Braun), je mit eigener KI; sie kämpfen auch gegeneinander (aber lieber gegen den Spieler). Zange und Gabelung nutzen zwei Gegner (per Simulation auf ~70 % Siegquote abgestimmt).
 - ✅ Übermacht-Balken unter dem HUD: ein farbiges Segment je Partei, Breite = Anteil an allen Punkten (Energie in Zellen + Tentakeln; neutrale Zellen zählen nicht).
 
 ### 7.2b Menü und Shop (Variante A gewählt) ✅

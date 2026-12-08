@@ -9,7 +9,7 @@ const NAMES: Record<ActiveFaction, string> = {
   player: 'Du',
   enemy: 'Rot',
   enemy2: 'Orange',
-  enemy3: 'Violett',
+  enemy3: 'Braun',
 };
 
 /** Anteile in Prozent (Summe 100), Parteien mit 0 Punkten bekommen 0. */
