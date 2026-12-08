@@ -646,6 +646,9 @@ function itemPreview(kind: 'skin' | 'trail', color: string | undefined, id: stri
   return svg;
 }
 
+/** Build-Kennung (Commit · Datum), von Vite eingesetzt. */
+declare const __BUILD__: string;
+
 // -------------------------------------------------------------------------- Einstellungen
 
 function settingsTab(body: HTMLElement, h: HomeInfo): void {
@@ -653,5 +656,6 @@ function settingsTab(body: HTMLElement, h: HomeInfo): void {
     el('h2', 'home-h2', 'Einstellungen'),
     settingsList(h.settings),
     el('p', 'settings-note', 'Dein Spielstand und alle Einstellungen bleiben auf diesem Gerät.'),
+    el('p', 'settings-note settings-version', `Version ${typeof __BUILD__ === 'string' ? __BUILD__ : 'dev'}`),
   );
 }
