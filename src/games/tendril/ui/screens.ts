@@ -33,6 +33,8 @@ export interface ChapterEntry {
   theme: string;
   stars: number;
   maxStars: number;
+  /** Sterne aus den übrigen Leveln, die den Boss öffnen. */
+  bossStars: number;
   levels: LevelEntry[];
 }
 

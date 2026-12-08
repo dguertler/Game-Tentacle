@@ -104,9 +104,13 @@ describe('Level-Balance (Simulation)', () => {
     }
   });
 
-  it('Zellanzahl steigt von Level zu Level', () => {
-    const counts = LEVELS.map((l) => l.cells.length);
-    expect(counts[0]!).toBeLessThan(counts[1]!);
-    expect(counts[1]!).toBeLessThan(counts[2]!);
+  it('Karten werden im Kapitel 1 von Block zu Block größer', () => {
+    const avg = (from: number) => {
+      const block = LEVELS.slice(from, from + 6);
+      return block.reduce((n, l) => n + l.cells.length, 0) / block.length;
+    };
+    expect(avg(0)).toBeLessThan(avg(6));
+    expect(avg(0)).toBeLessThan(avg(18));
+    expect(LEVELS[0]!.cells.length).toBeLessThanOrEqual(Math.min(...LEVELS.slice(0, 24).map((l) => l.cells.length)));
   });
 });

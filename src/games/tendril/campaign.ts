@@ -2,7 +2,7 @@
  * Kampagne: Freischaltung (vorheriges Level geschafft; Boss zusätzlich genug Sterne im Kapitel)
  * und die Einträge der Levelauswahl.
  */
-import { BOSS_STARS, CHAPTERS, LEVELS, chapterOf } from './levels';
+import { CHAPTERS, LEVELS, chapterOf } from './levels';
 import { goalIcon, goalText } from './objectives';
 import { enemyLabel } from './personalities';
 import type { ProgressStore } from './progress';
@@ -17,6 +17,8 @@ export function chapterStars(progress: ProgressStore, chapterId: number, include
 }
 
 export function levelLock(progress: ProgressStore, def: LevelDef): { unlocked: boolean; reason?: string } {
+  // Einmal geschafft bleibt offen – auch wenn davor später neue Level eingefügt wurden.
+  if (progress.isCompleted(def.id)) return { unlocked: true };
   const i = LEVELS.indexOf(def);
   const previous = LEVELS[i - 1];
   if (previous && !progress.isCompleted(previous.id)) {
@@ -29,7 +31,8 @@ export function levelLock(progress: ProgressStore, def: LevelDef): { unlocked: b
   if (def.boss) {
     const chapter = chapterOf(def.id);
     const have = chapter ? chapterStars(progress, chapter.id) : 0;
-    if (have < BOSS_STARS) return { unlocked: false, reason: `Boss: ★ ${BOSS_STARS} im Kapitel nötig (du hast ${have}). Hol dir Sterne in früheren Leveln.` };
+    const need = chapter?.bossStars ?? 0;
+    if (have < need) return { unlocked: false, reason: `Boss: ★ ${need} im Kapitel nötig (du hast ${have}). Hol dir Sterne in früheren Leveln.` };
   }
   return { unlocked: true };
 }
@@ -60,6 +63,7 @@ export function chapterEntries(progress: ProgressStore): ChapterEntry[] {
     theme: c.theme,
     stars: chapterStars(progress, c.id, true),
     maxStars: c.levels.length * 3,
+    bossStars: c.bossStars,
     levels: c.levels.map((l) => levelEntry(progress, l)),
   }));
 }
@@ -71,7 +75,8 @@ export function chapterEntries(progress: ProgressStore): ChapterEntry[] {
 export function nextLevel(chapters: readonly ChapterEntry[]): { entry: LevelEntry; chapterName: string; replay: boolean } | null {
   const all = chapters.flatMap((c) => c.levels.map((entry) => ({ entry, chapterName: c.name })));
   const open = all.filter((x) => x.entry.unlocked);
-  const fresh = open.find((x) => !x.entry.completed);
+  // Die vorderste Front: Kamen in früheren Kapiteln neue Level dazu, bleibt der Spieler trotzdem vorn.
+  const fresh = open.filter((x) => !x.entry.completed).at(-1);
   if (fresh) return { ...fresh, replay: false };
   const missing = open.find((x) => x.entry.stars < 3) ?? open[open.length - 1];
   return missing ? { ...missing, replay: true } : null;

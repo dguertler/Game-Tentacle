@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { memoryStore } from '../src/core-framework/storage/key-value';
 import { chapterEntries, chapterStars, levelLock } from '../src/games/tendril/campaign';
 import { clearEvents, connect, createGame, step } from '../src/games/tendril/engine';
-import { BOSS_STARS, CHAPTERS, LEVELS } from '../src/games/tendril/levels';
+import { BOSS_STARS, CHAPTERS, LEVELS, levelNumber } from '../src/games/tendril/levels';
 import { goalStatus, goalText, starsFor } from '../src/games/tendril/objectives';
 import { ProgressStore } from '../src/games/tendril/progress';
 import type { GameState, LevelDef } from '../src/games/tendril/types';
@@ -17,13 +17,31 @@ const run = (state: GameState, seconds: number) => {
 };
 
 describe('Kapitel 1', () => {
-  it('hat 8 Level mit eindeutigen IDs, das letzte ist der Boss', () => {
+  it('hat 24 Level mit eindeutigen IDs, das letzte ist der Boss', () => {
     const c = CHAPTERS[0]!;
-    expect(c.levels).toHaveLength(8);
-    expect(new Set(c.levels.map((l) => l.id)).size).toBe(8);
+    expect(c.levels).toHaveLength(24);
+    expect(new Set(LEVELS.map((l) => l.id)).size).toBe(LEVELS.length);
     expect(c.levels.at(-1)!.boss).toBe(true);
     expect(c.levels.filter((l) => l.boss)).toHaveLength(1);
     for (const l of c.levels) expect(l.stars, `Level ${l.id}`).toBeDefined();
+    // Die alten Level behalten ihre IDs (Speicherstände), angezeigt wird die Position.
+    expect(c.levels[0]!.id).toBe(1);
+    expect(levelNumber(8)).toBe(24);
+    expect(levelNumber(9)).toBe(25);
+  });
+
+  it('Sägezahn: vier Blöcke à 6, jeder mit einer Prüfung und einer Verschnaufpause danach', () => {
+    const c = CHAPTERS[0]!.levels;
+    for (let b = 0; b < 4; b++) {
+      const block = c.slice(b * 6, b * 6 + 6);
+      const peak = block.findIndex((l) => l.boss || l.difficulty === 'hard' || (b === 0 && l.difficulty === 'medium'));
+      expect(peak, `Block ${b + 1}`).toBeGreaterThanOrEqual(0);
+      if (b < 3) expect(block.some((l, i) => i > peak && l.difficulty === 'easy'), `Block ${b + 1}`).toBe(true);
+    }
+    // Block A nur mit einem Gegner, drei Gegner erst in der zweiten Hälfte.
+    const enemies = (l: LevelDef) => new Set(l.cells.filter((x) => x.owner !== 'player' && x.owner !== 'neutral').map((x) => x.owner)).size;
+    expect(c.slice(0, 6).every((l) => enemies(l) === 1)).toBe(true);
+    expect(c.findIndex((l) => enemies(l) === 3)).toBeGreaterThanOrEqual(12);
   });
 
   it('Halten-Ziele zeigen auf neutrale Zellen', () => {
@@ -126,23 +144,38 @@ describe('Sterne', () => {
 describe('Freischaltung', () => {
   it('nächstes Level nach dem vorherigen, Boss erst mit genug Sternen', () => {
     const p = new ProgressStore(memoryStore());
-    expect(levelLock(p, level(1)).unlocked).toBe(true);
-    expect(levelLock(p, level(2)).unlocked).toBe(false);
-    for (let id = 1; id <= 7; id++) {
-      p.recordWin(id, 999);
-      p.recordStars(id, 1);
+    const c1 = CHAPTERS[0]!;
+    expect(levelLock(p, c1.levels[0]!).unlocked).toBe(true);
+    expect(levelLock(p, c1.levels[1]!).unlocked).toBe(false);
+    for (const l of c1.levels.slice(0, -1)) {
+      p.recordWin(l.id, 999);
+      p.recordStars(l.id, 1);
     }
-    expect(chapterStars(p, 1)).toBe(7);
+    expect(chapterStars(p, 1)).toBe(23);
     const boss = levelLock(p, level(8));
     expect(boss.unlocked).toBe(false);
-    expect(boss.reason).toContain(String(BOSS_STARS));
-    p.recordStars(2, 3);
-    p.recordStars(3, 3);
-    expect(chapterStars(p, 1)).toBeGreaterThanOrEqual(BOSS_STARS);
+    expect(boss.reason).toContain(String(c1.bossStars));
+    for (const l of c1.levels.slice(0, 4)) p.recordStars(l.id, 3);
+    expect(chapterStars(p, 1)).toBe(31);
     expect(levelLock(p, level(8)).unlocked).toBe(true);
     const entry = chapterEntries(p)[0]!;
-    expect(entry.maxStars).toBe(24);
+    expect(entry.maxStars).toBe(72);
+    expect(entry.bossStars).toBe(30);
     expect(entry.levels[1]!.stars).toBe(3);
+    // Kapitel 2 bleibt bei 8 Leveln und 10 Boss-Sternen.
+    expect(CHAPTERS[1]!.bossStars).toBe(BOSS_STARS);
+  });
+
+  it('alter Speicherstand: geschaffte Level bleiben offen, neue erscheinen, weiter geht es vorn', async () => {
+    const { nextLevel } = await import('../src/games/tendril/campaign');
+    const p = new ProgressStore(memoryStore());
+    for (let id = 1; id <= 10; id++) p.recordWin(id, 999);
+    // Level 2 liegt jetzt hinter neuen, noch offenen Leveln – bleibt aber spielbar.
+    expect(levelLock(p, level(2)).unlocked).toBe(true);
+    expect(levelLock(p, level(1001)).unlocked).toBe(true);
+    expect(levelLock(p, level(1002)).unlocked).toBe(false);
+    expect(levelLock(p, level(11)).unlocked).toBe(true);
+    expect(nextLevel(chapterEntries(p))?.entry.level.id).toBe(11);
   });
 });
 
@@ -151,12 +184,14 @@ describe('Startseite: Weiter-Karte und Sporen-Preisanker', () => {
     const { nextLevel } = await import('../src/games/tendril/campaign');
     const entry = (id: number, unlocked: boolean, completed: boolean, stars: number) =>
       ({ level: { id, name: `L${id}` }, unlocked, completed, stars, goal: '', goalIcon: '' }) as never;
-    const chapter = (levels: never[]) => [{ id: 1, name: 'K1', theme: '', stars: 0, maxStars: 9, levels }];
+    const chapter = (levels: never[]) => [{ id: 1, name: 'K1', theme: '', stars: 0, maxStars: 9, bossStars: 3, levels }];
     expect(nextLevel(chapter([entry(1, true, true, 3), entry(2, true, false, 0), entry(3, false, false, 0)]))?.entry).toMatchObject({ level: { id: 2 } });
     const replay = nextLevel(chapter([entry(1, true, true, 3), entry(2, true, true, 1)]));
     expect(replay?.replay).toBe(true);
     expect(replay?.entry).toMatchObject({ level: { id: 2 } });
     expect(nextLevel(chapter([entry(1, true, true, 3)]))?.entry).toMatchObject({ level: { id: 1 } });
+    // Zwei offene Stellen (neues Level weiter vorn eingefügt): die vorderste gewinnt.
+    expect(nextLevel(chapter([entry(1, true, true, 3), entry(9, true, false, 0), entry(2, true, true, 3), entry(3, true, false, 0)]))?.entry).toMatchObject({ level: { id: 3 } });
   });
 
   it('markiert das Paket mit den meisten Sporen pro Euro als besten Wert', async () => {

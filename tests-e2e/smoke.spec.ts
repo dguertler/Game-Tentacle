@@ -54,7 +54,7 @@ test.afterEach(() => {
   expect(errors, 'Konsolenfehler').toEqual([]);
 });
 
-test('Erststart: direkt Level 1 mit Tutorial; Kampagne zeigt 5 Kapitel mit 40 Leveln', async ({ page }) => {
+test('Erststart: direkt Level 1 mit Tutorial; Kampagne zeigt 5 Kapitel mit 56 Leveln', async ({ page }) => {
   await expect(page.locator('#tutorial')).toBeVisible();
   await expect(page.locator('#hud-level')).toContainText('Erster Kontakt');
   await leaveMatch(page);
@@ -67,15 +67,17 @@ test('Erststart: direkt Level 1 mit Tutorial; Kampagne zeigt 5 Kapitel mit 40 Le
   await expect(page.locator('.today-streak .ico-flame svg')).toBeVisible();
   await expect(page.locator('.today-streak')).toHaveText('🔥 0');
   await expect.poll(() => page.evaluate(() => [...document.fonts].some((f) => f.family.includes('Tendril Display') && f.status === 'loaded'))).toBe(true);
-  await expect(page.getByRole('heading', { name: 'Kapitel 1: Grundlagen, 0 von 24 Sternen' })).toBeVisible();
-  await expect(page.locator('.path-node')).toHaveCount(40);
+  await expect(page.getByRole('heading', { name: 'Kapitel 1: Grundlagen, 0 von 72 Sternen' })).toBeVisible();
+  await expect(page.locator('.path-node')).toHaveCount(56);
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt/ })).toBeEnabled();
-  await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeDisabled();
-  await expect(page.getByRole('button', { name: /Level 8: Mutterzelle, Boss/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Level 2: Kurze Wege/ })).toBeDisabled();
+  await expect(page.getByRole('button', { name: /Level 24: Mutterzelle, Boss/ })).toBeDisabled();
+  // Der Boss nennt die nötigen Sterne des Kapitels.
+  await expect(page.locator('.path-boss-need').first()).toHaveText(/ab ★ \d+/);
   // Aktuelles Level ist im Blatt unten gewählt; ein gesperrtes nennt seinen Grund.
   await expect(page.locator('.path-sheet')).toContainText('Erster Kontakt');
   // Gesperrte Knoten sind aria-disabled, aber antippbar (zeigen den Grund).
-  await page.getByRole('button', { name: /Level 2: Zange/ }).click({ force: true });
+  await page.getByRole('button', { name: /Level 2: Kurze Wege/ }).click({ force: true });
   await expect(page.locator('.path-sheet')).toContainText('Schaffe zuerst das vorherige Level.');
   await expect(page.getByRole('button', { name: 'Level 2 gesperrt' })).toBeDisabled();
   await page.getByRole('button', { name: /Level 1: Erster Kontakt/ }).click();
@@ -159,17 +161,17 @@ test('Sieg schaltet Level 2 frei und bleibt nach Neuladen gespeichert', async ({
   await expect(page.locator('.xp-line', { hasText: 'Erstes Mal geschafft' })).toBeVisible();
   await expect(page.locator('.xp-bar.focus[data-track="account"]')).toContainText(/Nur noch \d+ XP bis Level/);
   await page.getByRole('button', { name: 'Levelauswahl' }).last().click();
-  await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
+  await expect(page.getByRole('button', { name: /Level 2: Kurze Wege/ })).toBeEnabled();
   // 40 Sieg + 15 schnell + 25 Erstabschluss + 30 Sterne = 110 XP → Konto-Level 2
   await expect(page.locator('.home-account')).toContainText('Konto-Level 2');
 
   await page.reload();
   // Kein Erststart mehr: Kampagne, das Blatt schlägt Level 2 vor.
-  await expect(page.getByRole('button', { name: 'Spielen: Level 2 Zange' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Spielen: Level 2 Kurze Wege' })).toBeVisible();
   await openTab(page, 'Kampagne');
   await expect(page.getByRole('button', { name: /Level 1: Erster Kontakt.*geschafft, 3 von 3 Sternen/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Kapitel 1: Grundlagen, 3 von 24 Sternen' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Level 2: Zange/ })).toBeEnabled();
+  await expect(page.getByRole('heading', { name: 'Kapitel 1: Grundlagen, 3 von 72 Sternen' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Level 2: Kurze Wege/ })).toBeEnabled();
   await page.getByRole('button', { name: /Level 1: Erster Kontakt/ }).click();
   await expect(page.locator('.path-sheet')).toContainText(/Bestzeit/);
 
@@ -298,7 +300,7 @@ test('Debug-Dashboard: Drei-Finger-Tipp, Cheats und Regeln live ändern', async 
   expect(await page.evaluate(() => localStorage.getItem('tendril:config'))).toBe('{}');
 
   // Laufendes Match sofort gewinnen; das Dashboard bleibt dabei offen.
-  await page.evaluate(() => (window as unknown as { tendril: { startLevel(i: number): void } }).tendril.startLevel(0));
+  await page.evaluate(() => (window as unknown as { tendril: { startLevel(id: number): void } }).tendril.startLevel(1));
   await dash.getByRole('tab', { name: 'Config & Cheats' }).click();
   await dash.getByRole('button', { name: 'Sofort gewinnen' }).click();
   await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
@@ -316,18 +318,18 @@ test('Ohne Testmodus öffnet der Drei-Finger-Tipp nichts', async ({ page }) => {
 });
 
 test('Schwierigkeit: nach 2 Niederlagen startet das nächste Match mit langsamerem Gegner', async ({ page }) => {
-  type T = { tendril: { state: { cells: { owner: string }[] }; startLevel(i: number): void } };
+  type T = { tendril: { state: { cells: { owner: string }[] }; startLevel(id: number): void } };
   const lose = async () => {
     await page.evaluate(() => {
       const t = (window as unknown as T).tendril;
-      t.startLevel(0);
+      t.startLevel(1);
       for (const c of t.state.cells) if (c.owner === 'player') c.owner = 'enemy';
     });
     await expect(page.getByRole('heading', { name: 'Verloren' })).toBeVisible({ timeout: 5000 });
   };
   await lose();
   await lose();
-  await page.evaluate(() => (window as unknown as T).tendril.startLevel(0));
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(1));
   const applied = await page.evaluate(() => {
     const t = (window as unknown as { tendril: { telemetry: { all: { type: string; p: { slowdown?: number } }[] } } }).tendril;
     return t.telemetry.all.filter((r) => r.type === 'difficulty_applied').map((r) => r.p.slowdown);
@@ -342,7 +344,7 @@ test('Monetarisierung (simuliert): Werbe-Bonus, Shop, VIP und zweite Chance', as
   type T = {
     tendril: {
       state: { cells: { owner: string }[] };
-      startLevel(i: number): void;
+      startLevel(id: number): void;
       startRun(seed?: number): void;
       ads: { seconds: number };
     };
@@ -356,7 +358,7 @@ test('Monetarisierung (simuliert): Werbe-Bonus, Shop, VIP und zweite Chance', as
   // +50 % XP per Werbung nach einem Sieg; Sporen werden gutgeschrieben.
   await page.evaluate(() => {
     const t = (window as unknown as T).tendril;
-    t.startLevel(0);
+    t.startLevel(1);
     for (const c of t.state.cells) if (c.owner === 'enemy') c.owner = 'player';
   });
   await expect(page.getByRole('heading', { name: 'Gewonnen!' })).toBeVisible({ timeout: 5000 });
@@ -423,11 +425,11 @@ test('AutoBalancer: Simulation, Vorschlag anwenden (neue Version) und zurückneh
   await expect(dash.locator('.dbg-section', { hasText: 'Angewendet' })).toContainText(saved.configVersion);
 
   // Nächstes Match nutzt die neuen Werte.
-  type T = { tendril: { state: { cells: { owner: string; energy: number }[] }; startLevel(i: number): void } };
+  type T = { tendril: { state: { cells: { owner: string; energy: number }[] }; startLevel(id: number): void } };
   const enemyEnergy = () =>
     page.evaluate(() => {
       const t = (window as unknown as T).tendril;
-      t.startLevel(0);
+      t.startLevel(1);
       return t.state.cells.find((c) => c.owner === 'enemy')!.energy;
     });
   expect(await enemyEnergy()).toBe(Math.round(30 * saved.game.balance.levels['1'].enemyEnergy));
@@ -462,11 +464,11 @@ test('Tutorial: Überspringen beendet es dauerhaft, die Abbruch-Messung zählt m
 });
 
 test('Nach 2 Niederlagen in Folge zeigt der Ergebnisbildschirm einen Strategie-Tipp', async ({ page }) => {
-  type T = { tendril: { state: { cells: { owner: string }[] }; startLevel(i: number): void } };
+  type T = { tendril: { state: { cells: { owner: string }[] }; startLevel(id: number): void } };
   const lose = async () => {
     await page.evaluate(() => {
       const t = (window as unknown as T).tendril;
-      t.startLevel(0);
+      t.startLevel(1);
       for (const c of t.state.cells) if (c.owner === 'player') c.owner = 'enemy';
     });
     await expect(page.getByRole('heading', { name: 'Verloren' })).toBeVisible({ timeout: 5000 });
@@ -478,8 +480,8 @@ test('Nach 2 Niederlagen in Folge zeigt der Ergebnisbildschirm einen Strategie-T
 });
 
 test('Halten-Ziel: Markierung, Anzeige im HUD und Sieg nach der Haltezeit', async ({ page }) => {
-  type T = { tendril: { state: { cells: { owner: string }[]; holdTime: number; goal: { cells: number[] } }; startLevel(i: number): void } };
-  await page.evaluate(() => (window as unknown as T).tendril.startLevel(3));
+  type T = { tendril: { state: { cells: { owner: string }[]; holdTime: number; goal: { cells: number[] } }; startLevel(id: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(4));
   const goal = page.locator('#hud-goal');
   await expect(goal).toHaveText('◎ Halten: 0/1 Zellen');
   await page.evaluate(() => {
@@ -496,9 +498,9 @@ test('Halten-Ziel: Markierung, Anzeige im HUD und Sieg nach der Haltezeit', asyn
 });
 
 test('Übermacht-Balken: ein Segment je Partei, Breite nach Punkten, Feld bleibt ruhig', async ({ page }) => {
-  type T = { tendril: { state: { cells: { owner: string; energy: number }[] }; startLevel(i: number): void } };
+  type T = { tendril: { state: { cells: { owner: string; energy: number }[] }; startLevel(id: number): void } };
   const hudHeight = () => page.locator('#hud').evaluate((el) => el.getBoundingClientRect().height);
-  await page.evaluate(() => (window as unknown as T).tendril.startLevel(1));
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(2));
   const bar = page.locator('#power-bar');
   await expect(bar.locator('.power-seg')).toHaveCount(3);
   await expect(bar.locator('.power-enemy2')).toHaveCount(1);
@@ -513,8 +515,8 @@ test('Übermacht-Balken: ein Segment je Partei, Breite nach Punkten, Feld bleibt
 });
 
 test('Kapitel 2: Zellwand blockiert die Verbindung und erklärt warum', async ({ page }) => {
-  type T = { tendril: { state: { tentacles: unknown[]; walls: unknown[] }; startLevel(i: number): void } };
-  await page.evaluate(() => (window as unknown as T).tendril.startLevel(8));
+  type T = { tendril: { state: { tentacles: unknown[]; walls: unknown[] }; startLevel(id: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(9));
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.walls.length)).toBe(1);
   // Von der Spielerzelle (500,1350) zur Zelle hinter der Wand (500,560).
   await drag(page, await toScreen(page, 500, 1350), await toScreen(page, 500, 560));
@@ -523,8 +525,8 @@ test('Kapitel 2: Zellwand blockiert die Verbindung und erklärt warum', async ({
 });
 
 test('Kapitel 3: Säure zersetzt Punkte, der Tipp erklärt sie', async ({ page }) => {
-  type T = { tendril: { state: { acid: unknown[]; tentacles: { acidLoss: number }[] }; startLevel(i: number): void } };
-  await page.evaluate(() => (window as unknown as T).tendril.startLevel(16));
+  type T = { tendril: { state: { acid: unknown[]; tentacles: { acidLoss: number }[] }; startLevel(id: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(17));
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.acid.length)).toBe(1);
   await expect(page.locator('#tutorial .hint-text')).toContainText('Säure');
   // Quer durch den Säuresee: von der Spielerzelle (500,1350) zur Zelle oben (500,520).
@@ -535,8 +537,8 @@ test('Kapitel 3: Säure zersetzt Punkte, der Tipp erklärt sie', async ({ page }
 });
 
 test('Kapitel 4: Membran lässt nur in Pfeilrichtung durch und erklärt warum', async ({ page }) => {
-  type T = { tendril: { state: { membranes: unknown[]; tentacles: unknown[] }; startLevel(i: number): void } };
-  await page.evaluate(() => (window as unknown as T).tendril.startLevel(26));
+  type T = { tendril: { state: { membranes: unknown[]; tentacles: unknown[] }; startLevel(id: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(27));
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.membranes.length)).toBe(2);
   // Rechte Membran lässt nur nach unten durch: von unten (500,1380) nach oben rechts (750,550) geht nicht.
   await drag(page, await toScreen(page, 500, 1380), await toScreen(page, 750, 550));
@@ -545,17 +547,17 @@ test('Kapitel 4: Membran lässt nur in Pfeilrichtung durch und erklärt warum', 
 });
 
 test('Kapitel 5: Zellkern-Ziel im HUD, Nebelfelder im Nebel-Level', async ({ page }) => {
-  type T = { tendril: { state: { cells: { owner: string; kind: string; energy: number }[]; fog: unknown[] }; startLevel(i: number): void } };
-  await page.evaluate(() => (window as unknown as T).tendril.startLevel(33));
+  type T = { tendril: { state: { cells: { owner: string; kind: string; energy: number }[]; fog: unknown[] }; startLevel(id: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(34));
   await expect(page.locator('#hud-goal')).toContainText('🛡 Zellkern');
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.cells[0]!.kind)).toBe('nucleus');
   // Nebel-Level davor hat Nebelfelder.
-  await page.evaluate(() => (window as unknown as T).tendril.startLevel(32));
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(33));
   expect(await page.evaluate(() => (window as unknown as T).tendril.state.fog.length)).toBe(1);
 });
 
 test('Gegner-Persönlichkeit wird beim Matchstart angesagt', async ({ page }) => {
-  await page.evaluate(() => (window as unknown as { tendril: { startLevel(i: number): void } }).tendril.startLevel(1));
+  await page.evaluate(() => (window as unknown as { tendril: { startLevel(id: number): void } }).tendril.startLevel(2));
   await expect(page.locator('#tutorial .hint-text')).toHaveText(
     'Rot: ✂ Schlitzer – kappt Verbindungen für plötzliche Energiestöße · Orange: 🌱 Sammler – erobert erst neutrale Zellen und greift spät an',
   );

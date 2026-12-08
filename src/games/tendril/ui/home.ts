@@ -5,7 +5,7 @@ import { formatAmount } from '../shop';
  * freier Run) oder Sammlung (Kosmetik, Shop, Zellatlas). Unten eine feste Tab-Leiste.
  * Gebaut aus echten Buttons (Tastatur, Screenreader, 44-px-Ziele).
  */
-import { BOSS_STARS } from '../levels';
+import { levelNumber } from '../levels';
 import type { LevelDef, LevelGoal } from '../types';
 import {
   accountCard,
@@ -236,7 +236,8 @@ function campaignTab(body: HTMLElement, h: HomeInfo): void {
   }
   const height = y + PAD_BOTTOM;
   nodes.reverse(); // ab jetzt Level 1 zuerst
-  const current = nodes.find((n) => n.entry.unlocked && !n.entry.completed) ?? null;
+  // Vorderste offene Stelle (wie nextLevel): neue Level in früheren Kapiteln ziehen nicht zurück.
+  const current = nodes.filter((n) => n.entry.unlocked && !n.entry.completed).at(-1) ?? null;
   const lastOpen = nodes.reduce((k, n, i) => (n.entry.unlocked || n.entry.completed ? i : k), 0);
 
   const map = el('div', 'path-map');
@@ -297,7 +298,7 @@ function campaignTab(body: HTMLElement, h: HomeInfo): void {
       map.append(s);
     }
     if (entry.level.boss && !entry.completed) {
-      const need = el('span', `path-boss-need${node.x > 50 ? ' left' : ''}`, `ab ★ ${BOSS_STARS}`);
+      const need = el('span', `path-boss-need${node.x > 50 ? ' left' : ''}`, `ab ★ ${node.chapter.bossStars}`);
       need.setAttribute('aria-hidden', 'true');
       need.style.left = `${node.x}%`;
       need.style.top = `${node.y}px`;
@@ -379,15 +380,15 @@ function pathNode(node: PathNode, isCurrent: boolean): HTMLButtonElement {
   b.style.left = `${node.x}%`;
   b.style.top = `${node.y}px`;
   if (level.boss) {
-    b.append(el('span', 'path-node-boss', 'Boss'), el('span', 'path-node-num', String(level.id)));
+    b.append(el('span', 'path-node-boss', 'Boss'), el('span', 'path-node-num', String(levelNumber(level.id))));
   } else {
-    b.textContent = String(level.id);
+    b.textContent = String(levelNumber(level.id));
     if (!entry.unlocked) b.append(icon('lock'));
   }
   if (!entry.unlocked) b.setAttribute('aria-disabled', 'true');
   b.setAttribute(
     'aria-label',
-    `Level ${level.id}: ${level.name}, ${level.boss ? 'Boss' : DIFFICULTY_LABEL[level.difficulty]}${entry.completed ? `, geschafft, ${entry.stars} von 3 Sternen` : ''}${entry.unlocked ? '' : ', gesperrt'}${isCurrent ? ', aktuell' : ''}`,
+    `Level ${levelNumber(level.id)}: ${level.name}, ${level.boss ? 'Boss' : DIFFICULTY_LABEL[level.difficulty]}${entry.completed ? `, geschafft, ${entry.stars} von 3 Sternen` : ''}${entry.unlocked ? '' : ', gesperrt'}${isCurrent ? ', aktuell' : ''}`,
   );
   return b;
 }
@@ -413,14 +414,14 @@ function fillSheet(sheet: HTMLElement, entry: LevelEntry, onSelect: (level: Leve
   const { level } = entry;
   const info = el('div', 'path-sheet-info');
   info.append(
-    el('span', 'path-sheet-kicker', `Level ${level.id} · ${entry.unlocked ? starString(entry.stars) : 'gesperrt'}${entry.bestTime !== undefined ? ` · Bestzeit ${formatTime(entry.bestTime)}` : ''}`),
+    el('span', 'path-sheet-kicker', `Level ${levelNumber(level.id)} · ${entry.unlocked ? starString(entry.stars) : 'gesperrt'}${entry.bestTime !== undefined ? ` · Bestzeit ${formatTime(entry.bestTime)}` : ''}`),
     el('strong', 'path-sheet-name', level.name),
     el('span', 'path-sheet-line', entry.unlocked ? levelFacts(entry) : entry.lockReason ?? 'Schaffe zuerst das vorherige Level.'),
   );
   const play = button(entry.unlocked ? 'Spielen' : 'Gesperrt', () => onSelect(level), true);
   play.className = 'path-play';
   play.disabled = !entry.unlocked;
-  play.setAttribute('aria-label', entry.unlocked ? `Spielen: Level ${level.id} ${level.name}` : `Level ${level.id} gesperrt`);
+  play.setAttribute('aria-label', entry.unlocked ? `Spielen: Level ${levelNumber(level.id)} ${level.name}` : `Level ${levelNumber(level.id)} gesperrt`);
   sheet.replaceChildren(info, play);
   sheet.classList.toggle('locked', !entry.unlocked);
 }

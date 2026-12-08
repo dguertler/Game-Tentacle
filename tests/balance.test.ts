@@ -25,7 +25,7 @@ const matches = (levelId: string, won: number, lost: number, v = V): TelemetryRe
 
 describe('Balancing-Stellschrauben', () => {
   it('Schlüssel entsprechen den Telemetrie-Level-IDs', () => {
-    expect(balanceKey(LEVELS[1]!, 'campaign')).toBe('2');
+    expect(balanceKey(LEVELS.find((l) => l.id === 2)!, 'campaign')).toBe('2');
     expect(balanceKey(generateRunLevel(1, 2), 'run')).toBe('run-3');
     expect(Object.keys(CONFIG_DEFAULTS.game.balance.levels).sort()).toEqual(levelTargets().map((x) => x.key).sort());
   });

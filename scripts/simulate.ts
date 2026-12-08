@@ -4,7 +4,8 @@
  * Ausgabe: Siege/Niederlagen/Unentschieden und mittlere Dauer.
  *   npm run simulate
  * Optionen (Umgebungsvariablen): ONLY=campaign|run, PROXIES=easy,medium, SEEDS=16,
- *   DDA=-0.2 (Stärke-Anpassung der Level-KI wie im Spiel), SLOW=0.12 (Schutz nach Niederlagen).
+ *   DDA=-0.2 (Stärke-Anpassung der Level-KI wie im Spiel), SLOW=0.12 (Schutz nach Niederlagen),
+ *   IDS=1001,1002 (nur diese Level).
  */
 import { AI_PRESETS } from '../src/games/tendril/ai';
 import { balancedAi, balancedLevel } from '../src/games/tendril/balance';
@@ -15,11 +16,13 @@ import { playMatch, simulationKeys, type Proxy } from '../src/games/tendril/simu
 
 const SEEDS = Number(process.env.SEEDS ?? 12);
 const DDA = { strength: Number(process.env.DDA ?? 0), slowdown: Number(process.env.SLOW ?? 0), phase: 'normal' as const };
+const IDS = process.env.IDS?.split(',');
 const proxies: Proxy[] = (process.env.PROXIES?.split(',') as Proxy[]) ?? ['passive', 'easy', 'medium', 'hard'];
 
 for (const k of simulationKeys()) {
   const run = k.key.startsWith('run-');
   if ((process.env.ONLY === 'run' && !run) || (process.env.ONLY === 'campaign' && run)) continue;
+  if (IDS && !IDS.includes(k.key)) continue;
   const sample = k.level(1);
   const title = run
     ? `Run-Stufe ${k.key.slice(4)} (${STAGE_PROFILES[Number(k.key.slice(4)) - 1]!.kind}, Gegner: ${sample.difficulty})`

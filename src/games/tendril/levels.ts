@@ -1,15 +1,23 @@
 import type { CellDef, LevelDef } from './types';
 
-/** Kapitel der Kampagne: je 8 Level mit einem Thema, das letzte ist ein Boss-Level. */
+/** Kapitel der Kampagne mit einem Thema; das letzte Level ist ein Boss-Level. */
 export interface Chapter {
   id: number;
   name: string;
   theme: string;
   levels: readonly LevelDef[];
+  /** Sterne aus den übrigen Leveln des Kapitels, die das Boss-Level öffnen. */
+  bossStars: number;
 }
 
-/** Sterne aus den übrigen Leveln eines Kapitels, die das Boss-Level öffnen. */
+/** Boss-Sterne eines Kapitels mit 8 Leveln (7 + Boss, höchstens 21 Sterne davor). */
 export const BOSS_STARS = 10;
+
+/*
+ * Level-IDs sind stabil (Speicherstand, Telemetrie, Balancing hängen daran). Neue Level
+ * bekommen eigene IDs (Kapitel 1: 1001 ff.) und werden zwischen die alten einsortiert.
+ * Angezeigt wird die Position in der Kampagne (`levelNumber`).
+ */
 
 /*
  * Handgebaute Levels in Weltkoordinaten (1000 × 1600, Hochformat).
@@ -46,7 +54,7 @@ const acid = (x: number, y: number, r: number) => ({ x, y, r });
 /** Zellwand von (x1, y1) nach (x2, y2). */
 const wall = (x1: number, y1: number, x2: number, y2: number) => ({ x1, y1, x2, y2 });
 
-const CHAPTER_1: readonly LevelDef[] = [
+const CHAPTER_1_BASE: readonly LevelDef[] = [
   {
     id: 1,
     name: 'Erster Kontakt',
@@ -216,6 +224,350 @@ const CHAPTER_1: readonly LevelDef[] = [
     ],
   },
 ];
+
+/*
+ * Kapitel 1, neue Level (IDs 1001–1016). Nur normale Zellen – Abwechslung entsteht über
+ * Zellgrößen (Energie = Größe und Zahl der Ranken), Abstände, Anordnung, 1–3 Gegner,
+ * Gegner-Persönlichkeit und Ziel. Pro Level ändert sich möglichst nur ein Hebel.
+ */
+const CHAPTER_1_NEW: readonly LevelDef[] = [
+  // ---- Block A: Einführen – Grundlagen in kleinen, freundlichen Karten
+  {
+    id: 1001,
+    name: 'Kurze Wege',
+    hint: 'Alles liegt dicht beieinander – kurze Ranken sind schnell gezogen und billig.',
+    difficulty: 'easy',
+    stars: { time: 80, maxLost: 0 },
+    cells: [
+      p(500, 1250, 40),
+      e(500, 560, 22),
+      n(330, 1100, 8),
+      n(670, 1100, 8),
+      n(500, 940, 12),
+      n(330, 790, 10),
+      n(670, 790, 10),
+    ],
+  },
+  {
+    id: 1002,
+    name: 'Großer Brocken',
+    hint: 'In der Mitte wartet eine dicke Zelle: teuer zu erobern, aber mit ihr ziehst du mehr Ranken auf einmal.',
+    difficulty: 'easy',
+    stars: { time: 90, maxLost: 0 },
+    cells: [
+      p(500, 1350, 45),
+      e(500, 250, 28),
+      n(500, 800, 55),
+      n(250, 1100, 8),
+      n(750, 1100, 8),
+      n(250, 500, 8),
+      n(750, 500, 8),
+    ],
+  },
+  {
+    id: 1003,
+    name: 'Weite Wege',
+    hint: 'Die Zellen liegen weit auseinander. Lange Ranken brauchen Zeit – überleg, wohin du wächst.',
+    difficulty: 'easy',
+    stars: { time: 100, maxLost: 0 },
+    cells: [
+      p(500, 1470, 50),
+      e(500, 130, 30),
+      n(130, 1120, 12),
+      n(870, 1120, 12),
+      n(500, 800, 16),
+      n(130, 480, 12),
+      n(870, 480, 12),
+    ],
+  },
+  {
+    id: 1004,
+    name: 'Zwei Fronten',
+    hint: 'Ein Gegner mit zwei Zellen an den Flanken. Greif eine Seite an, bevor die andere hilft.',
+    difficulty: 'medium',
+    stars: { time: 120, maxLost: 1 },
+    cells: [
+      p(500, 1350, 62),
+      e(170, 300, 30),
+      e(830, 300, 30),
+      n(300, 1060, 12),
+      n(700, 1060, 12),
+      n(500, 860, 20),
+      n(190, 700, 14),
+      n(810, 700, 14),
+      n(500, 560, 16),
+    ],
+  },
+  {
+    id: 1005,
+    name: 'Sporenregen',
+    hint: 'Viele winzige Zellen – sammle sie schneller ein als der Gegner.',
+    difficulty: 'easy',
+    stars: { time: 100, maxLost: 0 },
+    cells: [
+      p(500, 1380, 70),
+      e(500, 200, 18),
+      n(220, 1180, 6),
+      n(780, 1180, 6),
+      n(500, 1040, 8),
+      n(200, 860, 6),
+      n(800, 860, 6),
+      n(500, 760, 10),
+      n(300, 560, 6),
+      n(700, 560, 6),
+      n(500, 420, 8),
+    ],
+  },
+  // ---- Block B: Entwickeln – Größen und Abstände ungleich verteilt
+  {
+    id: 1006,
+    name: 'Kleiner Start',
+    hint: 'Du startest winzig, der Gegner groß und weit weg. Wachse erst an den kleinen Zellen um dich herum.',
+    difficulty: 'medium',
+    ai: { enemy: 'gatherer' },
+    stars: { time: 180, maxLost: 1 },
+    cells: [
+      p(500, 1420, 18),
+      e(500, 180, 42),
+      n(330, 1300, 5),
+      n(670, 1300, 5),
+      n(500, 1180, 7),
+      n(250, 1060, 8),
+      n(750, 1060, 8),
+      n(500, 880, 22),
+      n(220, 640, 16),
+      n(780, 640, 16),
+      n(500, 450, 14),
+    ],
+  },
+  {
+    id: 1007,
+    name: 'Inselreich',
+    hint: 'Die Zellen bilden Inseln. Halte eine Insel ganz, dann versorgst du sie auf kurzem Weg.',
+    difficulty: 'medium',
+    stars: { time: 170, maxLost: 1 },
+    cells: [
+      // Insel unten (Spieler)
+      p(500, 1400, 48),
+      n(330, 1270, 8),
+      n(670, 1270, 8),
+      // Insel links
+      n(130, 920, 14),
+      n(330, 820, 10),
+      n(140, 680, 12),
+      // Insel rechts
+      n(870, 920, 12),
+      n(670, 820, 10),
+      n(860, 680, 14),
+      // Insel oben (Gegner)
+      e(500, 200, 36),
+      n(340, 320, 8),
+      n(660, 320, 8),
+    ],
+  },
+  {
+    id: 1008,
+    name: 'Wachposten',
+    hint: 'Halte den Posten in der Mitte 25 Sekunden lang – er liegt näher am Gegner als an dir.',
+    difficulty: 'medium',
+    goal: { type: 'hold', cells: [2], seconds: 25 },
+    stars: { time: 80, maxLost: 1 },
+    cells: [
+      p(500, 1380, 52),
+      e(500, 200, 40),
+      n(500, 700, 24),
+      n(260, 1120, 10),
+      n(740, 1120, 10),
+      n(300, 900, 12),
+      n(700, 900, 12),
+      n(250, 480, 12),
+      n(750, 480, 12),
+    ],
+  },
+  {
+    id: 1009,
+    name: 'Riesen am Rand',
+    hint: 'Zwei Riesenzellen am Rand. Wer eine hält, greift mit mehr Ranken an – der Gegner weiß das auch.',
+    difficulty: 'hard',
+    ai: { enemy: 'fortress' },
+    stars: { time: 160, maxLost: 1 },
+    cells: [
+      p(500, 1400, 55),
+      p(300, 1300, 25),
+      e(500, 200, 50),
+      e(700, 300, 25),
+      n(120, 800, 62),
+      n(880, 800, 62),
+      n(500, 1050, 14),
+      n(500, 800, 16),
+      n(500, 550, 14),
+      n(300, 950, 10),
+      n(700, 650, 10),
+    ],
+  },
+  {
+    id: 1010,
+    name: 'Rückenwind',
+    hint: 'Drei eigene Zellen gegen einen schwachen Gegner – probier lange Versorgungsketten aus.',
+    difficulty: 'easy',
+    stars: { time: 70, maxLost: 0 },
+    cells: [
+      p(250, 1350, 35),
+      p(500, 1420, 35),
+      p(750, 1350, 35),
+      e(500, 220, 30),
+      n(200, 1000, 12),
+      n(500, 1050, 14),
+      n(800, 1000, 12),
+      n(330, 720, 16),
+      n(670, 720, 16),
+      n(500, 480, 18),
+    ],
+  },
+  // ---- Block C: Wendung – mehr Gegner, ungewohnte Startpositionen
+  {
+    id: 1011,
+    name: 'Umzingelt',
+    hint: 'Rot links, Orange rechts – und du dazwischen. Weich nach oben aus und lass die beiden sich bekämpfen.',
+    difficulty: 'medium',
+    ai: { enemy: 'balanced', enemy2: 'balanced' },
+    stars: { time: 110, maxLost: 1 },
+    cells: [
+      p(500, 1330, 62),
+      e(110, 1050, 32),
+      e2(890, 1050, 32),
+      n(500, 1080, 14),
+      n(300, 860, 12),
+      n(700, 860, 12),
+      n(500, 700, 20),
+      n(220, 500, 14),
+      n(780, 500, 14),
+      n(500, 330, 24),
+    ],
+  },
+  {
+    id: 1012,
+    name: 'Dreikampf',
+    hint: 'Zum ersten Mal drei Gegner. Jeder kämpft gegen jeden – halt dich anfangs raus und schnapp dir die Reste.',
+    difficulty: 'hard',
+    ai: { enemy: 'striker', enemy2: 'slicer', enemy3: 'gatherer' },
+    stars: { time: 140, maxLost: 2 },
+    cells: [
+      p(500, 1400, 60),
+      e(150, 300, 54),
+      e2(850, 300, 54),
+      { x: 500, y: 140, owner: 'enemy3', energy: 54 },
+      n(300, 1150, 12),
+      n(700, 1150, 12),
+      n(500, 950, 18),
+      n(250, 750, 16),
+      n(750, 750, 16),
+      n(500, 600, 26),
+      n(330, 420, 12),
+      n(670, 420, 12),
+    ],
+  },
+  {
+    id: 1013,
+    name: 'Lichtung',
+    hint: 'Zwei schwache Gegner weit weg. Zeit, dich breit aufzustellen.',
+    difficulty: 'easy',
+    ai: { enemy: 'gatherer', enemy2: 'gatherer' },
+    stars: { time: 110, maxLost: 0 },
+    cells: [
+      p(500, 1380, 60),
+      e(160, 180, 22),
+      e2(840, 180, 22),
+      n(250, 1180, 10),
+      n(750, 1180, 10),
+      n(500, 1000, 14),
+      n(200, 860, 12),
+      n(800, 860, 12),
+      n(500, 700, 18),
+      n(300, 500, 10),
+      n(700, 500, 10),
+    ],
+  },
+  // ---- Block D: Meisterschaft – alles Gelernte, größere Karten
+  {
+    id: 1014,
+    name: 'Fernduell',
+    hint: 'Der Gegner ist weit weg. Wer die lange Mitte zuerst besetzt, gewinnt das Duell.',
+    difficulty: 'medium',
+    ai: { enemy: 'striker' },
+    stars: { time: 160, maxLost: 1 },
+    cells: [
+      p(500, 1490, 60),
+      e(500, 110, 54),
+      n(500, 1250, 12),
+      n(500, 1010, 18),
+      n(500, 800, 26),
+      n(500, 590, 18),
+      n(500, 350, 12),
+      n(130, 1150, 8),
+      n(870, 1150, 8),
+      n(130, 450, 8),
+      n(870, 450, 8),
+    ],
+  },
+  {
+    id: 1015,
+    name: 'Ring',
+    hint: 'Ein Ring um eine Riesenzelle. Die Mitte lockt – aber wer sie zu früh nimmt, wird von allen Seiten angegriffen.',
+    difficulty: 'hard',
+    ai: { enemy: 'striker', enemy2: 'fortress' },
+    stars: { time: 120, maxLost: 2 },
+    cells: [
+      p(500, 1420, 60),
+      e(140, 170, 54),
+      e2(860, 170, 54),
+      n(500, 800, 70),
+      n(500, 1100, 12),
+      n(712, 1012, 12),
+      n(800, 800, 12),
+      n(712, 588, 12),
+      n(500, 500, 12),
+      n(288, 588, 12),
+      n(200, 800, 12),
+      n(288, 1012, 12),
+    ],
+  },
+  {
+    id: 1016,
+    name: 'Generalprobe',
+    hint: 'Kurz vor der Mutterzelle: große und kleine Zellen, zwei Gegner – alles, was du gelernt hast.',
+    difficulty: 'medium',
+    ai: { enemy: 'slicer', enemy2: 'gatherer' },
+    stars: { time: 140, maxLost: 1 },
+    cells: [
+      p(400, 1400, 50),
+      p(650, 1350, 30),
+      e(200, 230, 40),
+      e2(800, 230, 40),
+      n(150, 1150, 6),
+      n(850, 1150, 6),
+      n(500, 1080, 30),
+      n(250, 850, 10),
+      n(750, 850, 10),
+      n(500, 700, 45),
+      n(250, 500, 8),
+      n(750, 500, 8),
+    ],
+  },
+];
+
+/**
+ * Reihenfolge von Kapitel 1 (24 Level, vier Blöcke à 6): Einführen · Entwickeln · Wendung ·
+ * Meisterschaft. Sägezahn: Jeder Block endet mit einer Prüfung, danach eine Verschnaufpause.
+ */
+const CHAPTER_1_ORDER = [
+  1, 1001, 1002, 1003, 1004, 1005,
+  4, 1006, 1007, 1008, 1009, 1010,
+  2, 1011, 5, 1012, 6, 1013,
+  3, 1014, 7, 1015, 1016, 8,
+] as const;
+
+const CHAPTER_1: readonly LevelDef[] = CHAPTER_1_ORDER.map((id) => [...CHAPTER_1_BASE, ...CHAPTER_1_NEW].find((l) => l.id === id)!);
 
 /*
  * Kapitel 2: Zellwände & Mitochondrien. Erst jedes Element gefahrlos einführen (9, 10),
@@ -926,32 +1278,43 @@ export const CHAPTERS: readonly Chapter[] = [
     name: 'Grundlagen',
     theme: 'Verbinden, erobern, schneiden – und die ersten Sonderziele.',
     levels: CHAPTER_1,
+    // 23 Level davor, also höchstens 69 Sterne: gut die Hälfte reicht.
+    bossStars: 30,
   },
   {
     id: 2,
     name: 'Zellwände & Mitochondrien',
     theme: 'Wände erzwingen Umwege, Mitochondrien liefern schnellen Nachschub.',
     levels: CHAPTER_2,
+    bossStars: BOSS_STARS,
   },
   {
     id: 3,
     name: 'Säure & Synapsen',
     theme: 'Säure zehrt an langen Wegen, Synapsen sind schnelle Bahnen für Nachschub.',
     levels: CHAPTER_3,
+    bossStars: BOSS_STARS,
   },
   {
     id: 4,
     name: 'Membran & Lysosom',
     theme: 'Membranen lassen nur in eine Richtung durch, Lysosomen platzen bei der Übernahme.',
     levels: CHAPTER_4,
+    bossStars: BOSS_STARS,
   },
   {
     id: 5,
     name: 'Nebel & Zellkern',
     theme: 'Nebel verbirgt den Gegner, der Zellkern entscheidet das Match.',
     levels: CHAPTER_5,
+    bossStars: BOSS_STARS,
   },
 ];
+
+/** Nummer eines Kampagnen-Levels, wie sie der Spieler sieht (Position, ab 1). */
+export function levelNumber(levelId: number): number {
+  return LEVELS.findIndex((l) => l.id === levelId) + 1;
+}
 
 /** Kapitel eines Kampagnen-Levels. */
 export function chapterOf(levelId: number): Chapter | undefined {

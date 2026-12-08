@@ -2,7 +2,7 @@ import './style.css';
 import { GameLoop } from '../../core-framework/loop/loop';
 import { AI_PRESETS, AiController } from './ai';
 import { clearEvents, connect, createGame, factionPower, step } from './engine';
-import { LEVELS } from './levels';
+import { LEVELS, levelNumber } from './levels';
 import { ENEMY_FACTIONS, isEnemy, type ActiveFaction, type ConnectError, type GameState, type LevelDef, type Modifiers } from './types';
 import { InputController } from './input/controller';
 import { bindPointer } from '../../core-framework/input/pointer';
@@ -276,7 +276,7 @@ bindPointer(canvas, input, () => surface.viewport, realTime);
 
 /** Startet ein Kampagnen-Level. */
 function startLevel(def: LevelDef): void {
-  startMatch(def, 'campaign', {}, `Level ${def.id} · ${def.name}`);
+  startMatch(def, 'campaign', {}, `Level ${levelNumber(def.id)} · ${def.name}`);
 }
 
 /** Startet die aktuelle Stufe des laufenden Runs (oder zeigt das offene Angebot). */
@@ -1216,7 +1216,8 @@ if (debug || import.meta.env.DEV) {
     config,
     telemetry,
     metrics: () => computeMetrics(telemetry.all),
-    startLevel: (i: number) => startLevel(LEVELS[i]!),
+    /** Startet das Kampagnen-Level mit dieser (stabilen) ID. */
+    startLevel: (id: number) => startLevel(LEVELS.find((l) => l.id === id)!),
     runMode,
     get dashboard() {
       return dashboard;
