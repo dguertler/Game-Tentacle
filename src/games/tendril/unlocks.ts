@@ -56,7 +56,7 @@ export const CELL_KIND_TEXT: Record<Exclude<CellKind, 'normal'>, string> = {
  * sind von Anfang an frei. Neue Dinge eröffnen Möglichkeiten, statt nur stärker zu machen.
  */
 export const UNLOCKS: readonly Unlock<UnlockKind>[] = [
-  { level: 2, kind: 'skin', id: 'indigo', label: 'Farbe Indigo' },
+  { level: 2, kind: 'skin', id: 'indigo', label: 'Farbe Petrol' },
   { level: 3, kind: 'ability', id: 'sabotage', label: 'Sabotage' },
   { level: 4, kind: 'cell', id: 'nursery', label: 'Brutzelle' },
   { level: 5, kind: 'ability', id: 'vampire', label: 'Energie-Vampir' },
