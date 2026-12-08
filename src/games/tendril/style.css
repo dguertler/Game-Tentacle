@@ -1765,13 +1765,56 @@ body {
 
 .path-line {
   fill: none;
-  stroke: var(--line);
-  stroke-width: 14px;
+  /* Vor dir: ungefärbte Perlenkette */
+  stroke: color-mix(in srgb, var(--surface) 85%, var(--line-strong));
+  stroke-width: 10px;
   stroke-linecap: round;
+  stroke-dasharray: 0.1 14;
 }
 
 .path-line.done {
+  /* Geschafft: angefärbte Ranke */
   stroke: var(--player);
+  stroke-width: 7px;
+  stroke-dasharray: none;
+  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--player) 55%, transparent));
+}
+
+/* ---------------------------------------------- Gewebe je Kapitel ("Präparat") */
+.path-zone {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background-repeat: repeat-y;
+  background-size: 100% auto;
+  background-position: center top;
+}
+
+.path-zone.z1 { background-image: url('./assets/tissue-1.webp'); }
+.path-zone.z2 { background-image: url('./assets/tissue-2.webp'); }
+.path-zone.z3 { background-image: url('./assets/tissue-3.webp'); }
+.path-zone.z4 { background-image: url('./assets/tissue-4.webp'); }
+.path-zone.z5 {
+  background-image: url('./assets/tissue-5.webp');
+  mask-image: linear-gradient(to bottom, transparent, #000 120px);
+}
+
+.path-zone.z1 {
+  mask-image: linear-gradient(to top, transparent, #000 80px);
+}
+
+/* Zellmembran an jedem Kapitelwechsel: Doppelschicht aus Kopfgruppen */
+.path-membrane {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 22px;
+  transform: translateY(-50%);
+  background:
+    radial-gradient(circle at 5px 4px, var(--surface) 2.6px, color-mix(in srgb, var(--gold) 45%, var(--line-strong)) 3.4px, transparent 4px) 0 0 / 10px 22px repeat-x,
+    radial-gradient(circle at 5px 18px, var(--surface) 2.6px, color-mix(in srgb, var(--gold) 45%, var(--line-strong)) 3.4px, transparent 4px) 0 0 / 10px 22px repeat-x,
+    linear-gradient(to bottom, transparent 6px, color-mix(in srgb, var(--gold-soft) 80%, var(--surface)) 6px 16px, transparent 16px);
+  filter: drop-shadow(0 1px 2px rgb(43 38 34 / 0.12));
 }
 
 .path-node {
@@ -1780,8 +1823,12 @@ body {
   height: 48px;
   transform: translate(-50%, -50%);
   border-radius: 50%;
-  border: 2px solid var(--line-strong);
-  background: var(--surface);
+  /* Ungefärbte Zelle: durchscheinende Membran, heller Kern */
+  border: 2px solid color-mix(in srgb, var(--line-strong) 80%, transparent);
+  background:
+    radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--line) 70%, transparent) 0 30%, transparent 46%),
+    radial-gradient(circle at 36% 30%, rgb(255 253 247 / 0.98), rgb(248 243 232 / 0.9) 70%);
+  box-shadow: inset 0 0 0 3px rgb(255 253 247 / 0.6), 0 2px 6px rgb(43 38 34 / 0.1);
   color: var(--neutral);
   font: inherit;
   font-size: var(--text-md);
@@ -1800,8 +1847,16 @@ body {
   width: 56px;
   height: 56px;
   border: 0;
-  background: var(--player);
+  /* Mit Methylenblau angefärbte Zelle */
+  background:
+    radial-gradient(circle at 50% 54%, color-mix(in srgb, var(--player) 70%, var(--ink)) 0 24%, transparent 42%),
+    radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--player) 45%, white), var(--player) 55%, color-mix(in srgb, var(--player) 75%, var(--ink)));
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.35),
+    0 0 0 4px color-mix(in srgb, var(--player) 16%, transparent),
+    0 3px 8px rgb(43 38 34 / 0.18);
   color: var(--on-player);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
   font-size: var(--text-xl);
   font-weight: 800;
 }
@@ -1818,21 +1873,54 @@ body {
 .path-node.current {
   width: 72px;
   height: 72px;
-  border: 5px solid var(--surface);
-  background: var(--player);
+  border: 4px solid var(--surface);
+  background:
+    radial-gradient(circle at 50% 54%, color-mix(in srgb, var(--player) 70%, var(--ink)) 0 22%, transparent 40%),
+    radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--player) 45%, white), var(--player) 55%, color-mix(in srgb, var(--player) 75%, var(--ink)));
   color: var(--on-player);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
   font-size: var(--text-2xl);
   font-weight: 800;
   box-shadow:
     0 0 0 6px color-mix(in srgb, var(--player) 25%, transparent),
+    0 0 24px 6px color-mix(in srgb, var(--player) 35%, transparent),
     0 8px 18px rgb(43 38 34 / 0.2);
+  animation: cell-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes cell-pulse {
+  50% {
+    box-shadow:
+      0 0 0 10px color-mix(in srgb, var(--player) 14%, transparent),
+      0 0 32px 10px color-mix(in srgb, var(--player) 28%, transparent),
+      0 8px 18px rgb(43 38 34 / 0.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .path-node.current {
+    animation: none;
+  }
+}
+
+.path-node.locked .home-ico {
+  width: 12px;
+  height: 12px;
+  margin-top: var(--sp-0-5);
+}
+
+.path-node.locked {
+  font-size: var(--text-md);
 }
 
 .path-node.boss {
   width: 68px;
   height: 68px;
   border: 3px dashed var(--enemy);
-  background: var(--enemy-soft);
+  /* Gegnerzelle: magenta Membran, dunkler Kern */
+  background:
+    radial-gradient(circle at 50% 56%, color-mix(in srgb, var(--enemy) 30%, transparent) 0 26%, transparent 44%),
+    radial-gradient(circle at 36% 30%, var(--surface), var(--enemy-soft) 65%, color-mix(in srgb, var(--enemy) 22%, var(--enemy-soft)));
   color: var(--enemy-deep);
   box-shadow: none;
   gap: var(--sp-0-5);
@@ -1840,7 +1928,11 @@ body {
 
 .path-node.boss.done {
   border-style: solid;
-  background: var(--enemy);
+  border-color: color-mix(in srgb, var(--player) 60%, var(--surface));
+  /* Besiegter Boss: vom Spieler übernommen, also blau gefärbt */
+  background:
+    radial-gradient(circle at 50% 54%, color-mix(in srgb, var(--player) 70%, var(--ink)) 0 24%, transparent 42%),
+    radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--player) 45%, white), var(--player) 55%, color-mix(in srgb, var(--player) 75%, var(--ink)));
   color: var(--on-player);
 }
 
@@ -1888,12 +1980,18 @@ body {
   color: var(--gold-text);
   white-space: nowrap;
   pointer-events: none;
+  /* Lesbar auf dem Gewebe */
+  text-shadow: 0 0 2px var(--surface), 0 0 4px var(--surface), 0 0 6px var(--surface);
 }
 
 .path-boss-need {
   transform: translate(44px, -50%);
+  padding: var(--sp-0-5) var(--sp-2);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
   font-size: var(--text-xs);
   color: var(--enemy-deep);
+  text-shadow: none;
 }
 
 .path-boss-need.left {

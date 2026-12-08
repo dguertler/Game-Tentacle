@@ -103,13 +103,14 @@ const SHOP_PLUS_LEVEL = 3;
 const TAB_LABEL: Record<HomeTab, string> = { campaign: 'Kampagne', run: 'Run', collection: 'Sammlung', settings: 'Einstellungen' };
 
 /** Stroke-Icons (feste Zeichenketten, keine Nutzerdaten). */
-const ICON: Record<Exclude<HomeTab, 'settings'> | 'gear' | 'play' | 'target', string> = {
+const ICON: Record<Exclude<HomeTab, 'settings'> | 'gear' | 'play' | 'target' | 'lock', string> = {
   campaign: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18c6 0 2-12 8-12"/>',
   run: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
   collection: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><circle cx="16.5" cy="16.5" r="3.5"/>',
   gear: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   play: '<path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/>',
   target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 };
 
 function icon(name: keyof typeof ICON): HTMLElement {
@@ -195,7 +196,8 @@ const BANNER = 84;
 const PAD_TOP = 48;
 const PAD_BOTTOM = 40;
 /** Schlangenlinie: x-Position (Prozent der Breite) je Level im Kapitel, von unten nach oben. */
-const ZIGZAG = [26, 58, 76, 52, 24, 40, 70, 50];
+// Schmaler Korridor in der Mitte, damit links und rechts das Gewebe sichtbar bleibt.
+const ZIGZAG = [36, 54, 64, 52, 36, 44, 62, 50];
 
 interface PathNode {
   entry: LevelEntry;
@@ -219,15 +221,17 @@ function campaignTab(body: HTMLElement, h: HomeInfo): void {
 
   // Positionen: von oben nach unten das letzte Kapitel zuerst, im Kapitel der Boss oben.
   const nodes: PathNode[] = [];
-  const banners: { chapter: ChapterEntry; y: number }[] = [];
+  const banners: { chapter: ChapterEntry; y: number; top: number }[] = [];
   let y = PAD_TOP;
+  let zoneTop = 0;
   for (const chapter of [...h.chapters].reverse()) {
     const levels = chapter.levels;
     for (let i = levels.length - 1; i >= 0; i--) {
       nodes.push({ entry: levels[i]!, chapter, x: ZIGZAG[i % ZIGZAG.length]!, y: y + STEP / 2 });
       y += STEP;
     }
-    banners.push({ chapter, y: y + BANNER / 2 });
+    banners.push({ chapter, y: y + BANNER / 2, top: zoneTop });
+    zoneTop = y + BANNER / 2;
     y += BANNER;
   }
   const height = y + PAD_BOTTOM;
@@ -237,6 +241,21 @@ function campaignTab(body: HTMLElement, h: HomeInfo): void {
 
   const map = el('div', 'path-map');
   map.style.height = `${height}px`;
+  // Gewebe je Kapitel (Kapitel 1 unten = Zellkultur … Kapitel 5 oben = Gehirn), getrennt durch eine Membran.
+  for (const b of banners) {
+    const zone = el('div', `path-zone z${b.chapter.id}`);
+    zone.setAttribute('aria-hidden', 'true');
+    zone.style.top = `${b.top}px`;
+    zone.style.height = `${(b.chapter.id === 1 ? height : b.y) - b.top}px`;
+    map.append(zone);
+  }
+  for (const b of banners) {
+    if (b.chapter.id === 1) continue;
+    const membrane = el('div', 'path-membrane');
+    membrane.setAttribute('aria-hidden', 'true');
+    membrane.style.top = `${b.y}px`;
+    map.append(membrane);
+  }
   map.append(pathSvg(nodes, lastOpen, height));
 
   for (const b of banners) {
@@ -363,6 +382,7 @@ function pathNode(node: PathNode, isCurrent: boolean): HTMLButtonElement {
     b.append(el('span', 'path-node-boss', 'Boss'), el('span', 'path-node-num', String(level.id)));
   } else {
     b.textContent = String(level.id);
+    if (!entry.unlocked) b.append(icon('lock'));
   }
   if (!entry.unlocked) b.setAttribute('aria-disabled', 'true');
   b.setAttribute(

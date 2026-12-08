@@ -29,6 +29,14 @@ Text ≥ 4,5:1, weißer Text auf Skin/Gegner ≥ 3:1, und Unterscheidbarkeit
 bei Protan/Deutan/Tritan (Spieler gegen Gegner ΔE > 18, Gegner
 untereinander ΔE > 20). Skins bleiben im Blau-/Türkis-Bereich.
 
+### Kampagnenkarte
+Jedes Kapitel hat ein Gewebe (`assets/tissue-1…5.webp`, Kapitel 1 unten
+Zellkultur bis Kapitel 5 oben Gehirn). Die Bilder sind vertikal gespiegelt
+kachelbar, sehr blass und lassen die Mitte frei; Knoten bleiben im Korridor
+(`ZIGZAG` 36–64 %). Text auf dem Gewebe braucht Kachel oder Lichthof.
+Geschaffte Zellen und besiegte Bosse sind blau gefärbt, Magenta nur für
+noch offene Bosse.
+
 ## 2. Abstände: Raster `--sp-*`
 
 `--sp-0-5` 2 · `--sp-1` 4 · `--sp-1-5` 6 · `--sp-2` 8 · `--sp-3` 12 ·
