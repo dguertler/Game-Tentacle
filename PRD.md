@@ -206,7 +206,7 @@ Drei Agents (UX, Visual, Markt/Retention) haben Menü und Look analysiert und di
 
 ## 9. Design
 
-- Heller Hintergrund `#fcfbfc` mit Punkt-Raster; Spieler Türkis `#0d9488` (Skins wählbar), Gegner `#e11d48`,
-  Neutral `#64748b`
+- Spielfeld: ruhige, helle Fläche `#f7f4ee` ohne Raster, Muster oder Gegenstände; Spieler Methylenblau `#2563a8`
+  (Skins wählbar), Gegner Rot `#b8235a`, Orange `#d9622b`, Braun `#7c4a1e`, Neutral `#857966`
 - Pulsierende Zellen, gerade Tentakel mit sichtbaren Energiepunkten, Partikel bei Übernahmen und Cuts
 - HUD oben: Level, Neustart, Pause; Menüs mit Konto-Level, Shop und Run-Einstieg

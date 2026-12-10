@@ -874,7 +874,7 @@ export class Renderer {
       const free = Math.max(0, slots - used);
       const y = c.y + r + 26;
       const pulse = 0.5 + 0.5 * Math.sin(time * 4);
-      // Heller Untergrund, damit die Punkte auch über Tentakeln und dem Raster lesbar bleiben
+      // Heller Untergrund, damit die Punkte auch über Tentakeln lesbar bleiben
       ctx.fillStyle = 'rgba(255, 253, 247, 0.92)';
       ctx.beginPath();
       ctx.roundRect(c.x - 18 - (shown - 1) * 16, y - 16, 36 + (shown - 1) * 32, 32, 16);
