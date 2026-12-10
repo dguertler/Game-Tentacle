@@ -60,7 +60,7 @@ test('Erststart: direkt Level 1 mit Tutorial; Kampagne zeigt 5 Kapitel mit 56 Le
   await leaveMatch(page);
   // Run-Tab erst ab Konto-Level 3.
   const nav = page.getByRole('navigation', { name: 'Hauptmenü' });
-  await expect(nav.getByRole('button')).toHaveText(['Kampagne', 'Sammlung']);
+  await expect(nav.getByRole('button')).toHaveText(['Kampagne', 'Evolution', 'Sammlung']);
   await expect(page.locator('.today')).toBeVisible();
   await expect(page.locator('.today-goals li')).toHaveCount(3);
   // Eigene Symbole statt Emoji (das Zeichen bleibt unsichtbar im Text) und die gebündelte Schrift.
@@ -609,4 +609,29 @@ test('Gegner-Persönlichkeit wird beim Matchstart angesagt', async ({ page }) =>
   await expect(page.locator('#tutorial .hint-text')).toHaveText(
     'Rot: ✂ Schlitzer – kappt Verbindungen für plötzliche Energiestöße · Orange: 🌱 Sammler – erobert erst neutrale Zellen und greift spät an',
   );
+});
+
+test('Evolution: freie Punkte verteilen, Levelauswahl zeigt die empfohlene Stufe', async ({ page }) => {
+  // Konto-Level 3 = 2 Evolutionspunkte.
+  await seed(page, { completed: [1], tutorialDone: true, accountXp: 230 });
+  await page.evaluate(() => ((window as unknown as { tendril: { ads: { seconds: number } } }).tendril.ads.seconds = 0));
+  const nav = page.getByRole('navigation', { name: 'Hauptmenü' });
+  await expect(nav.locator('.home-badge')).toHaveText('2');
+  await nav.getByRole('button', { name: /Evolution/ }).click();
+  await expect(page.getByRole('heading', { name: 'Evolution' })).toBeVisible();
+  await expect(page.locator('.evo-stat')).toHaveCount(6);
+  await page.getByRole('button', { name: /Regeneration verbessern/ }).click();
+  await page.getByRole('button', { name: /Regeneration verbessern/ }).click();
+  await expect(page.locator('.evo-stat').first().locator('.evo-pips .on')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: /Schlagkraft verbessern/ })).toBeDisabled();
+  await expect(nav.locator('.home-badge')).toHaveCount(0);
+  // Neu verteilen (simulierte Werbung) gibt die Punkte zurück.
+  await page.locator('.evo-reset').click();
+  await expect(nav.locator('.home-badge')).toHaveText('2');
+  // Levelauswahl: Level 2 empfiehlt Evolution 1 – mit 2 Punkten erfüllt.
+  await nav.getByRole('button', { name: 'Kampagne', exact: true }).click();
+  await page.locator('.path-node').nth(1).click();
+  await expect(page.locator('.path-sheet .evo-req')).toHaveText('Empfohlen: Evolution 1 ✓');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('tendril:save') ?? '{}').data.evolution);
+  expect(saved.regen).toBe(0);
 });

@@ -4,12 +4,15 @@
 import type { FrameworkConfig } from '../../core-framework/config/config-store';
 import raw from './game.config.json';
 import type { BalanceConfig } from './balance';
+import type { EvolutionConfig } from './evolution';
 import type { Rules } from './rules';
 
 export interface TendrilGameConfig {
   rules: Rules;
   /** Stellschrauben des AutoBalancers. */
   balance: BalanceConfig;
+  /** Evolution: Wirkung je Stufe und Härte der Kampagne. */
+  evolution: EvolutionConfig;
 }
 
 export type TendrilConfig = FrameworkConfig<TendrilGameConfig>;
@@ -40,6 +43,10 @@ function validate(json: unknown): TendrilConfig {
   }
   for (const [k, v] of Object.entries(b.abilities)) {
     if (typeof v !== 'number' || !(v >= 0)) throw new Error(`game.config.json: balance.abilities.${k} ist ungültig`);
+  }
+  const e = c.game.evolution;
+  if (!e || !(e.maxRank > 0) || !(e.hardness >= 1) || typeof e.perRank !== 'object') {
+    throw new Error('game.config.json: evolution fehlt oder ist ungültig');
   }
   return c;
 }

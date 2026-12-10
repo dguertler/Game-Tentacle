@@ -7,6 +7,8 @@ import { SaveStore, type SaveSchema } from '../../core-framework/storage/save-st
 import { sanitizeRun, type RunSnapshot } from '../../core-framework/run/run';
 import { gainXp, type XpGain } from '../../core-framework/progression/progression';
 import { ACCOUNT_CURVE } from './unlocks';
+import { levelInfo } from '../../core-framework/progression/progression';
+import { EVO_STATS, EVOLUTION, emptyRanks, pointsForLevel, spentPoints, type EvoRanks, type EvoStat } from './evolution';
 import { LEVELS } from './levels';
 import { defaultDaily, sanitizeDaily, type DailyState } from './daily';
 import { defaultDda, sanitizeDda, type DdaState } from '../../core-framework/difficulty/difficulty';
@@ -43,6 +45,10 @@ export interface Progress {
   stars: Record<string, number>;
   /** Tagesziele, Serie und Tages-Run. */
   daily: DailyState;
+  /** Verteilte Evolutionsstufen je Wert. */
+  evolution: EvoRanks;
+  /** Doppelte XP: so viele beendete Matches noch. */
+  xpBoost: number;
 }
 
 export interface RunStats {
@@ -71,6 +77,8 @@ export function defaultProgress(): Progress {
     tipsSeen: [],
     stars: {},
     daily: defaultDaily(),
+    evolution: emptyRanks(),
+    xpBoost: 0,
   };
 }
 
@@ -111,6 +119,16 @@ export function sanitize(raw: unknown): Progress {
   }
   p.daily = sanitizeDaily(r.daily);
   if (Array.isArray(r.tipsSeen)) p.tipsSeen = [...new Set(r.tipsSeen.filter((x): x is string => typeof x === 'string'))];
+  if (r.evolution && typeof r.evolution === 'object') {
+    const e = r.evolution as Record<string, unknown>;
+    for (const k of EVO_STATS) {
+      const v = e[k];
+      if (Number.isInteger(v) && (v as number) >= 0) p.evolution[k] = Math.min(v as number, EVOLUTION.maxRank);
+    }
+    // Mehr verteilt, als das Konto-Level hergibt (manipuliert oder alte Kurve): neu verteilen lassen.
+    if (spentPoints(p.evolution) > pointsForLevel(levelInfo(ACCOUNT_CURVE, p.accountXp).level)) p.evolution = emptyRanks();
+  }
+  if (Number.isInteger(r.xpBoost) && (r.xpBoost as number) >= 0) p.xpBoost = Math.min(r.xpBoost as number, 999);
   return p;
 }
 
@@ -147,14 +165,15 @@ function addStars(data: unknown): unknown {
 
 export const PROGRESS_SCHEMA: SaveSchema<Progress> = {
   key: 'tendril:save',
-  version: 9,
+  version: 10,
   defaults: defaultProgress,
   sanitize,
   // Version 1 hatte dasselbe Datenformat, nur ohne Umschlag.
   // v4 → v5: DDA-Schätzung, v5 → v6: Geldbörse und Muster, v6 → v7: gezeigte Tipps (ergänzt sanitize),
-  // v7 → v8: Sterne (geschaffte Level bekommen rückwirkend Sterne nach Bestzeit), v8 → v9: Tagesziele (ergänzt sanitize).
+  // v7 → v8: Sterne (geschaffte Level bekommen rückwirkend Sterne nach Bestzeit), v8 → v9: Tagesziele (ergänzt sanitize),
+  // v9 → v10: Evolution und Doppel-XP (ergänzt sanitize; bisherige Aufstiege stehen als freie Punkte bereit).
   // v2 → v3: Run-Modus (fehlende Felder ergänzt sanitize mit Standardwerten).
-  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data, 5: (data) => data, 6: (data) => data, 7: addStars, 8: (data) => data },
+  migrations: { 1: (data) => data, 2: (data) => data, 3: addAccountXp, 4: (data) => data, 5: (data) => data, 6: (data) => data, 7: addStars, 8: (data) => data, 9: (data) => data },
   legacy: [{ key: 'tendril:v1', version: 1 }],
 };
 
@@ -224,6 +243,41 @@ export class ProgressStore {
     this.data.accountXp += gain.amount;
     this.save.save();
     return gain;
+  }
+
+  /** Evolutionspunkte: gesamt (aus dem Konto-Level), verteilt und frei. */
+  evoPoints(): { total: number; spent: number; free: number } {
+    const total = pointsForLevel(levelInfo(ACCOUNT_CURVE, this.data.accountXp).level);
+    const spent = spentPoints(this.data.evolution);
+    return { total, spent, free: Math.max(0, total - spent) };
+  }
+
+  /** Hebt einen Wert um eine Stufe, wenn ein Punkt frei ist. */
+  raiseStat(stat: EvoStat): boolean {
+    if (this.evoPoints().free <= 0 || this.data.evolution[stat] >= EVOLUTION.maxRank) return false;
+    this.data.evolution[stat]++;
+    this.save.save();
+    return true;
+  }
+
+  /** Alle Punkte zurück (neu verteilen). */
+  resetEvolution(): void {
+    this.data.evolution = emptyRanks();
+    this.save.save();
+  }
+
+  /** Doppelte XP für weitere `matches` Matches. */
+  addXpBoost(matches: number): void {
+    this.data.xpBoost += Math.max(0, Math.floor(matches));
+    this.save.save();
+  }
+
+  /** Verbraucht ein Match Doppel-XP. Gibt true zurück, wenn eines aktiv war. */
+  useXpBoost(): boolean {
+    if (this.data.xpBoost <= 0) return false;
+    this.data.xpBoost--;
+    this.save.save();
+    return true;
   }
 
   /** Speichert nach direkten Änderungen (z. B. an runStats). */

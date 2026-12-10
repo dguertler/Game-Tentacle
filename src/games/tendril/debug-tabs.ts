@@ -506,6 +506,7 @@ const PLACEMENT_LABEL: Record<string, string> = {
   xp_bonus: '+50 % XP',
   free_reroll: 'Gratis neu würfeln',
   second_chance: 'Zweite Chance',
+  evo_reset: 'Evolution neu verteilen',
 };
 
 function monetizationTab(root: HTMLElement, ctx: DebugContext, refresh: () => void): void {

@@ -98,6 +98,16 @@
         "vampire": 1,
         "chain": 1
       }
+    },
+    "evolution": {
+      "maxRank": 10,
+      "perRank": { "regen": 0.025, "strike": 0.08, "stream": 0.1, "growth": 0.08, "membrane": 0.06, "cut": 0.12 },
+      "growthCost": 0.04,
+      "streamFlow": 0.02,
+      "xpPerLevel": 110,
+      "hardness": 1.5,
+      "hardnessFrom": 6,
+      "hardnessSpan": 50
     }
   }
 }

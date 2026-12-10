@@ -61,6 +61,12 @@ export const LOSS_TIPS: readonly string[] = [
 export const HOLD_LOSS_TIP =
   'Der Gegner hat die markierte Zelle bis zum Ende gehalten. Greif sie an, sobald seine Uhr läuft – jede Eroberung setzt sie zurück.';
 
+/** Niederlage unter der empfohlenen Evolutionsstufe: wie man aufholt. */
+export function evolutionTip(missing: number): string | null {
+  if (missing <= 0) return null;
+  return `Dir ${missing === 1 ? 'fehlt 1 Evolutionspunkt' : `fehlen ${missing} Evolutionspunkte`}. Spiel einen Run oder wiederhole Level für mehr XP – und verteile neue Punkte im Tab Evolution.`;
+}
+
 /** Hat der Gegner das Match durch Halten gewonnen? */
 export function lostByHold(state: GameState): boolean {
   const g = state.goal;

@@ -1,7 +1,8 @@
 import './style.css';
 import { GameLoop } from '../../core-framework/loop/loop';
 import { AI_PRESETS, AiController } from './ai';
-import { clearEvents, connect, createGame, factionPower, step } from './engine';
+import { clearEvents, connect, createGame, defaultModifiers, factionPower, step } from './engine';
+import { applyEvolution, effectText, EVO_INFO, EVO_STATS, EVOLUTION, evenRanks, levelEvolution, spentPoints } from './evolution';
 import { LEVELS, levelNumber } from './levels';
 import { ENEMY_FACTIONS, isEnemy, type ActiveFaction, type ConnectError, type GameState, type LevelDef, type Modifiers } from './types';
 import { InputController } from './input/controller';
@@ -59,6 +60,7 @@ import {
   VIP_BENEFITS,
   VIP_DAILY,
   VIP_PRODUCT,
+  XP_OFFERS,
   type Placement,
   type Trail,
 } from './shop';
@@ -70,7 +72,7 @@ import { PowerBar } from './ui/power-bar';
 import { chapterEntries, INTRO_TIP_LEVEL, isLevelUnlocked, nextLevel } from './campaign';
 import { richText } from './ui/icons';
 import { loadFonts } from './ui/fonts';
-import { renderHome, type AtlasInfo, type DailyRunInfo, type HomeTab, type ShopSection, type ShopTabInfo, type TodayInfo } from './ui/home';
+import { renderHome, type AtlasInfo, type DailyRunInfo, type EvolutionInfo, type HomeTab, type ShopSection, type ShopTabInfo, type TodayInfo } from './ui/home';
 import {
   DAILY_ALL_BONUS,
   DAILY_RUN_REWARD,
@@ -86,7 +88,7 @@ import {
 import { RUN_STAGES } from './run-levels';
 import { levelPersonalities, PERSONALITIES, PERSONALITY_IDS } from './personalities';
 import { goalStatus, starsFor } from './objectives';
-import { HOLD_LOSS_TIP, lossTip, lostByHold, OBJECT_TIPS, TIPS, tipParts, tipsAtStart, tipsFor, tipTargets, type TipId } from './tips';
+import { evolutionTip, HOLD_LOSS_TIP, lossTip, lostByHold, OBJECT_TIPS, TIPS, tipParts, tipsAtStart, tipsFor, tipTargets, type TipId } from './tips';
 import { IntroCard } from './ui/intro-card';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -278,6 +280,15 @@ bindPointer(canvas, input, () => surface.viewport, realTime);
 
 // ---------------------------------------------------------------- Ablauf
 
+/** Regeln des Matches mit Evolution: deine verteilten Stufen, die Gegner gleichmäßig verteilt. */
+function evolvedMods(base: Partial<Record<ActiveFaction, Modifiers>>, enemyPoints: number): Partial<Record<ActiveFaction, Modifiers>> {
+  const out: Partial<Record<ActiveFaction, Modifiers>> = { ...base };
+  out.player = applyEvolution(base.player ?? defaultModifiers(), progress.data.evolution);
+  const enemy = evenRanks(enemyPoints);
+  for (const f of ENEMY_FACTIONS) out[f] = applyEvolution(base[f] ?? defaultModifiers(), enemy);
+  return out;
+}
+
 /** Startet ein Kampagnen-Level. */
 function startLevel(def: LevelDef): void {
   startMatch(def, 'campaign', {}, `Level ${levelNumber(def.id)} · ${def.name}`);
@@ -305,9 +316,15 @@ function startMatch(
   mode = matchMode;
   // AutoBalancer-Stellschrauben: Gegner-Startenergie und KI-Tempo je Level.
   const key = balanceKey(def, matchMode);
-  state = createGame(balancedLevel(def, key), mods);
+  // Evolution: Kampagnen-Gegner tragen die Stufe des Levels, Run-Gegner wachsen mit dir mit.
+  const enemyEvo = matchMode === 'campaign' ? levelEvolution(def.id) : progress.evoPoints().total;
+  state = createGame(balancedLevel(def, key), evolvedMods(mods, enemyEvo));
   // Anpassende Schwierigkeit: Wellen nur in der Kampagne (Runs haben ihren eigenen Sägezahn).
   matchDifficulty = feature('dda') ? adjustmentFor(progress.data.dda, matchMode === 'campaign') : null;
+  // Unter der empfohlenen Evolution gibt es keine Erleichterung: Dann hilft nur Weiterentwickeln.
+  if (matchDifficulty && matchMode === 'campaign' && progress.evoPoints().total < enemyEvo) {
+    matchDifficulty = { ...matchDifficulty, strength: Math.max(0, matchDifficulty.strength), slowdown: 0 };
+  }
   const baseAi = balancedAi(AI_PRESETS[def.difficulty], key);
   const aiConfig = matchDifficulty ? tuneAi(baseAi, matchDifficulty) : baseAi;
   const seed = (Math.random() * 2 ** 31) | 0;
@@ -531,6 +548,7 @@ function renderHomeTab(keepScroll: boolean): void {
       },
       settings: settingsInfo(),
       shop: monetization() ? shopTabInfo() : undefined,
+      evolution: evolutionInfo(),
       stats: {
         completed: LEVELS.filter((l) => progress.isCompleted(l.id)).length,
         total: LEVELS.length,
@@ -539,6 +557,85 @@ function renderHomeTab(keepScroll: boolean): void {
     }),
     { home: true, keepScroll },
   );
+}
+
+/** Tab Evolution: Punkte verteilen, per Werbung neu verteilen, XP gegen Sporen. */
+function evolutionInfo(): EvolutionInfo {
+  const points = progress.evoPoints();
+  const ranks = progress.data.evolution;
+  const wallet = progress.data.wallet;
+  const redraw = (): void => {
+    homeTab = 'evolution';
+    renderHomeTab(true);
+  };
+  const doReset = (): string => {
+    progress.resetEvolution();
+    bus.emit('evolution_reset', { points: points.total });
+    return 'Alle Punkte sind wieder frei.';
+  };
+  return {
+    total: points.total,
+    free: points.free,
+    stats: EVO_STATS.map((id) => ({
+      id,
+      label: EVO_INFO[id].label,
+      text: EVO_INFO[id].text,
+      rank: ranks[id],
+      max: EVOLUTION.maxRank,
+      effect: effectText(id, ranks[id]),
+      next: effectText(id, Math.min(EVOLUTION.maxRank, ranks[id] + 1)),
+    })),
+    onRaise: (id) => {
+      const stat = EVO_STATS.find((s) => s === id);
+      if (!stat || !progress.raiseStat(stat)) return;
+      bus.emit('evolution_raised', { stat, rank: progress.data.evolution[stat] });
+      sfx.play('capture-good');
+      haptics.pulse('capture');
+      redraw();
+    },
+    reset:
+      spentPoints(ranks) <= 0
+        ? undefined
+        : monetization()
+          ? (() => {
+              const offer = rewardOffer('evo_reset', 'Neu verteilen', doReset);
+              return {
+                label: offer.label,
+                onClick: () => {
+                  void offer.claim().then((done) => {
+                    if (done) redraw();
+                  });
+                },
+              };
+            })()
+          : {
+              label: 'Neu verteilen',
+              onClick: () => {
+                doReset();
+                redraw();
+              },
+            },
+    boost: progress.data.xpBoost,
+    offers: monetization()
+      ? XP_OFFERS.map((o) => ({
+          id: o.id,
+          label: o.label,
+          text: o.text,
+          price: `${o.price} ${CURRENCY_ICON}`,
+          affordable: wallet.currency >= o.price,
+          onBuy: () => {
+            if (!spend(wallet, o.price, o.id)) return;
+            progress.commit();
+            bus.emit('currency_spent', { amount: o.price, itemId: o.id });
+            if (o.xp) creditAccount(o.xp, 'shop');
+            if (o.matches) progress.addXpBoost(o.matches);
+            sfx.play('capture-good');
+            haptics.pulse('capture');
+            redraw();
+          },
+        }))
+      : undefined,
+  };
 }
 
 /** Run-Tab ab Konto-Level 3 bzw. sobald schon ein Run gespielt wurde. */
@@ -792,7 +889,7 @@ function creditAccount(amount: number, source: string): { gain: XpGain; news: st
   bus.emit('xp_gained', { track: 'account', amount: account.amount, level: account.after.level, source });
   for (const level of account.levelsGained) {
     bus.emit('level_up', { track: 'account', level });
-    news.push(`Konto-Level ${level} erreicht!`);
+    news.push(`Konto-Level ${level} erreicht! +1 Evolutionspunkt`);
   }
   for (const u of unlocksBetween(UNLOCKS, account.before.level, account.after.level)) {
     bus.emit('unlock_granted', { kind: u.kind, id: u.id, level: u.level });
@@ -807,6 +904,8 @@ function creditAccount(amount: number, source: string): { gain: XpGain; news: st
  */
 function awardXp(won: boolean, firstClear: boolean, showRunBar: boolean, newStars = 0): XpSummaryInfo {
   const lines = matchXp({ won, captures: matchCaptures, seconds: state.time, firstClear, newStars });
+  // Doppelte XP (Shop): zählt je beendetem Match, auch bei einer Niederlage.
+  if (progress.useXpBoost()) lines.push({ label: 'Doppelte XP', amount: total(lines) });
   const amount = total(lines);
   const news: string[] = [];
   const bars: (XpBarInfo & { after: LevelInfo })[] = [];
@@ -972,7 +1071,11 @@ function showResult(): void {
       hasNext: !!next && isLevelUnlocked(progress, next),
       newBest,
       stars: { ...stars, newStars },
-      tip: won ? null : lostByHold(state) ? HOLD_LOSS_TIP : lossTip(progress.data.dda.lossStreak),
+      tip: won
+        ? null
+        : lostByHold(state)
+          ? HOLD_LOSS_TIP
+          : (evolutionTip(levelEvolution(level.id) - progress.evoPoints().total) ?? lossTip(progress.data.dda.lossStreak)),
       wallet: monetization() ? { icon: CURRENCY_ICON, amount: progress.data.wallet.currency } : undefined,
     },
     {

@@ -76,6 +76,8 @@ export interface Modifiers {
   burst: number;
   /** Schaden, den eigene Zellen durch gegnerische Punkte und Stöße nehmen. */
   damageTaken: number;
+  /** Schaden, den eigene Punkte und Stöße an fremden Zellen anrichten (Evolution „Schlagkraft“). */
+  damageDealt: number;
   /** Zusätzlicher Schadens-Faktor für eigene Zellen ab 80 Energie. */
   fortress: number;
   /** So viele Sekunden nach Spielbeginn nehmen eigene Zellen keinen Schaden. */

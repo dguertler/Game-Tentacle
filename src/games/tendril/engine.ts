@@ -57,6 +57,7 @@ export function defaultModifiers(): Modifiers {
     cost: 1,
     burst: 1,
     damageTaken: 1,
+    damageDealt: 1,
     fortress: 1,
     shieldSeconds: 0,
     vampire: 0,
@@ -718,7 +719,7 @@ function damage(state: GameState, cell: Cell, attacker: ActiveFaction, amount: n
     state.events.push({ type: 'shielded', cellId: cell.id });
     return;
   }
-  const dealt = amount * factor;
+  const dealt = amount * factor * state.mods[attacker].damageDealt;
   const vampire = state.mods[attacker].vampire;
   if (vampire > 0) {
     const src = state.cells[sourceId];

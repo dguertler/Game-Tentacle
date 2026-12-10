@@ -80,10 +80,20 @@ Reihenfolge nach Priorität. ✅ = fertig, getestet und in der CI grün.
 | 4 | Doppelte Progression | ✅ | XP für Sieg, Niederlage, Übernahmen, schnellen Sieg, Erstabschluss. Run-Level (Aufstieg = Reroll-Marke) und Konto-Level (schaltet Farben, Fähigkeiten und Zelltypen frei). Endbildschirm hebt den Balken hervor, der am nächsten an 100 % ist |
 | 5 | Debug-Dashboard | ✅ | Nur im Testmodus (Entwickler-Build oder `?debug`); Drei-Finger-Tipp oder Taste `^`. Reiter: Telemetrie, AutoBalancer, Config & Cheats (Sieg/Niederlage erzwingen, XP, Freischaltungen, Regeln und Feature-Flags live), Monetarisierung |
 | 6 | Schwierigkeit (DDA) | ✅ | Unsichtbare Spielstärke-Schätzung aus Ergebnis, Matchdauer und APM; Gegner ±20 % (Bedenkzeit, Aggression); nach 2 Niederlagen Gegner 12 % langsamer; Wellen in der Kampagne (+10 % nach 3 Siegen, danach −8 %) |
-| 7 | Monetarisierung (simuliert) | ✅ | Belohnungs-Werbung (+50 % XP, Gratis-Reroll, zweite Chance im Run); Spielwährung „Sporen“ nur für Kosmetik (Farben, Ranken-Muster), Pakete 1,99 €/4,99 €; VIP-Pass 4,99 €/Monat (Belohnungen ohne Werbung, täglich 50 Sporen, Gold-Farbe, Abzeichen) – kein Stärkevorteil. Alles simuliert, keine echten Zahlungen |
+| 7 | Monetarisierung (simuliert) | ✅ | Belohnungs-Werbung (+50 % XP, Gratis-Reroll, zweite Chance im Run); Spielwährung „Sporen“ für Kosmetik (Farben, Ranken-Muster) und im Tab Evolution für XP (+100 XP für 60, doppelte XP für 5 Matches für 100), Pakete 1,99 €/4,99 €; VIP-Pass 4,99 €/Monat (Belohnungen ohne Werbung, täglich 50 Sporen, Gold-Farbe, Abzeichen). Alles simuliert, keine echten Zahlungen |
 | 8 | AutoBalancer | ✅ | Vergleicht Siegquoten mit den Zielquoten. Datenquellen: Telemetrie der aktuellen Config-Version (Vorrang), sonst Simulation im Browser mit Ersatzspieler-KI. Vorschläge erst ab 20 Matches und mehr als 5 Prozentpunkten Abweichung, in kleinen Schritten, mit Begründung, Unsicherheit und geschätzter Wirkung. Stellschrauben: Gegner-Startenergie und KI-Tempo je Level/Run-Stufe, Stärke je Fähigkeit; Grundregeln tabu. „Anwenden“ erzeugt eine neue A/B-Version, Zurücknehmen und Zurücksetzen jederzeit möglich |
 | 9 | KI, Arena, Ligen, Bestenliste | 🚧 Teil 1 (KI mit 6 Gewichten) fertig | siehe Abschnitt 7.1 |
 | 10 | Tutorial & Level-Vielfalt | ✅ alle 6 Etappen fertig | siehe Abschnitt 7.2 |
+| 11 | Evolution (Fähigkeiten verbessern) | ✅ | siehe Abschnitt 6.1 |
+
+### 6.1 Evolution
+
+- **Punkte:** Jeder Konto-Levelaufstieg gibt 1 Evolutionspunkt. Tab „Evolution“ (dritter von links, DNA-Symbol, Zähler bei freien Punkten) mit sechs Werten, je bis Stufe 10: Regeneration (+2,5 % Nachladen), Schlagkraft (+8 % Schaden), Strömung (+10 % Punkttempo, +2 % Fluss), Wachstum (+8 % Wachstum, −4 % Kosten), Membran (−6 % erlittener Schaden, höchstens −70 %), Schnitt (+12 % Stoß beim Kappen). Gleich viele Punkte in einem Wert wirken in der Simulation etwa gleich stark.
+- **Neu verteilen:** per Belohnungs-Werbung (VIP ohne Werbung), sobald etwas verteilt ist.
+- **Gegner wachsen mit:** Kampagnen-Gegner haben die Soll-Stufe E(n) des Levels, gleichmäßig auf alle Werte verteilt; Werte der Gegner werden nicht angezeigt. E(n) = Evolutionspunkte bei `xpPerLevel × (n−1) × Härte(n)` Konto-XP; Härte steigt ab Level 6 über 50 Level linear von 1 auf 1,5 (alles in `game.config.json` → `evolution`). Ergebnis: Level 2 Stufe 1, Level 8 Stufe 4, Level 16 Stufe 8, Level 24 Stufe 11 …
+- **Sperre:** Ohne Evolution sind die ersten Level schaffbar, spätere praktisch nicht (Simulation, mittlere Ersatzspieler, 8 Seeds: mit Soll-Stufe ab E ≥ 11 69 % Siege, 3 Punkte darunter 57 %, ganz ohne 16 %; E 6–10: 69 % / 53 % / 23 %). Die schwierigkeitsangepasste Erleichterung (DDA) greift nicht, solange der Spieler unter der Soll-Stufe liegt – Aufholen geht nur über XP.
+- **Mehr XP:** Level wiederholen, Runs (dort haben Gegner genau die Stufe des Spielers), Werbe-Bonus, XP gegen Sporen, doppelte XP für die nächsten 5 Matches (Niederlagen zählen mit, Käufe verlängern).
+- **Anzeige:** Levelauswahl „Empfohlen: Evolution N“ (rot, wenn darunter), Niederlagen-Tipp „Dir fehlen X Evolutionspunkte …“, Ergebnis meldet „Konto-Level N erreicht! +1 Evolutionspunkt“.
 
 ## 7. Ausstehende Punkte
 

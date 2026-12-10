@@ -11,7 +11,7 @@ import { withPersonality } from './personalities';
 import { clearEvents, createGame, step } from './engine';
 import { LEVELS } from './levels';
 import { generateRunLevel, RUN_STAGES } from './run-levels';
-import { ENEMY_FACTIONS, type LevelDef } from './types';
+import { ENEMY_FACTIONS, type ActiveFaction, type LevelDef, type Modifiers } from './types';
 
 const DT = 1 / 60;
 const MAX_TIME = 360;
@@ -24,8 +24,14 @@ export interface SimResult {
 }
 
 /** Ein Match ohne Grafik. `enemy`: KI des Levels (Standard: Preset mit Balancing). */
-export function playMatch(level: LevelDef, proxy: Proxy, seed: number, enemy?: AiConfig): SimResult {
-  const state = createGame(level);
+export function playMatch(
+  level: LevelDef,
+  proxy: Proxy,
+  seed: number,
+  enemy?: AiConfig,
+  mods: Partial<Record<ActiveFaction, Modifiers>> = {},
+): SimResult {
+  const state = createGame(level, mods);
   // Eine KI je Gegner-Fraktion auf der Karte.
   const enemies = ENEMY_FACTIONS.filter((f) => level.cells.some((c) => c.owner === f)).map(
     (f, i) => new AiController(f, withPersonality(enemy ?? AI_PRESETS[level.difficulty], level.ai?.[f]), seed + i * 104729),

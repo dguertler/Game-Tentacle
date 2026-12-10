@@ -19,6 +19,10 @@ export interface TendrilEvents extends CoreEvents {
   burst_hit: { owner: Faction; cellId: number; amount: number };
   /** Sterne eines gewonnenen Kampagnen-Levels; `newStars` = mehr als bisher. */
   stars_earned: { levelId: string; stars: number; newStars: number };
+  /** Ein Evolutionspunkt wurde verteilt. */
+  evolution_raised: { stat: string; rank: number };
+  /** Alle Evolutionspunkte wurden zurückgesetzt (per Werbung). */
+  evolution_reset: { points: number };
 }
 
 export type TendrilBus = EventBus<TendrilEvents>;

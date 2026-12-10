@@ -65,7 +65,22 @@ export const VIP_BENEFITS = [
 ];
 
 /** Belohnungs-Platzierungen (für Telemetrie und Anzeige). */
-export type Placement = 'xp_bonus' | 'free_reroll' | 'second_chance';
+export type Placement = 'xp_bonus' | 'free_reroll' | 'second_chance' | 'evo_reset';
+
+/** XP gegen Sporen (Tab Evolution): sofortige XP oder doppelte XP für die nächsten Matches. */
+export interface XpOffer {
+  id: 'xp_pack' | 'xp_boost';
+  label: string;
+  text: string;
+  price: number;
+  xp?: number;
+  matches?: number;
+}
+
+export const XP_OFFERS: readonly XpOffer[] = [
+  { id: 'xp_pack', label: '+100 XP', text: 'Sofort gutgeschrieben.', price: 60, xp: 100 },
+  { id: 'xp_boost', label: 'Doppelte XP', text: 'Für deine nächsten 5 Matches, auch bei Niederlagen.', price: 100, matches: 5 },
+];
 
 /** Preis aus einem Text wie „4,99 €“ (Euro als Zahl), NaN wenn unlesbar. */
 export function priceValue(price: string): number {

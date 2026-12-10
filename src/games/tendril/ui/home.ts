@@ -1,3 +1,4 @@
+import { levelEvolution } from '../evolution';
 import { formatAmount } from '../shop';
 /**
  * Hauptmenü: Kopfzeile mit Konto-Level, Sporen und Einstellungen, darunter je nach Tab
@@ -28,7 +29,7 @@ import {
 } from './screens';
 
 /** `settings` ist kein Tab der Leiste, sondern die Seite hinter dem Zahnrad oben rechts. */
-export type HomeTab = 'campaign' | 'run' | 'collection' | 'settings';
+export type HomeTab = 'campaign' | 'run' | 'evolution' | 'collection' | 'settings';
 /** Bereiche der Sammlung. */
 export type ShopSection = 'cosmetics' | 'shop' | 'atlas';
 
@@ -73,6 +74,20 @@ export interface ShopTabInfo {
   bestPack: string | null;
 }
 
+/** Tab Evolution: Punkte verteilen, neu verteilen (Werbung), XP gegen Sporen. */
+export interface EvolutionInfo {
+  /** Evolutionsstufe = alle Punkte aus Levelaufstiegen. */
+  total: number;
+  free: number;
+  stats: { id: string; label: string; text: string; rank: number; max: number; effect: string; next: string }[];
+  onRaise(id: string): void;
+  /** Neu verteilen (per Werbung); fehlt, wenn noch nichts verteilt ist. */
+  reset?: { label: string; onClick(): void } | undefined;
+  /** Noch so viele Matches doppelte XP. */
+  boost: number;
+  offers?: { id: string; label: string; text: string; price: string; affordable: boolean; onBuy(): void }[] | undefined;
+}
+
 export interface HomeInfo {
   tab: HomeTab;
   onTab(tab: HomeTab): void;
@@ -95,17 +110,19 @@ export interface HomeInfo {
   section: ShopSection;
   onSection(section: ShopSection): void;
   stats: { completed: number; total: number; bestStage: number };
+  evolution: EvolutionInfo;
 }
 
 /** Ab diesem Konto-Level zeigt die Sporen-Anzeige ein „+“ zum Kaufen. */
 const SHOP_PLUS_LEVEL = 3;
 
-const TAB_LABEL: Record<HomeTab, string> = { campaign: 'Kampagne', run: 'Run', collection: 'Sammlung', settings: 'Einstellungen' };
+const TAB_LABEL: Record<HomeTab, string> = { campaign: 'Kampagne', run: 'Run', evolution: 'Evolution', collection: 'Sammlung', settings: 'Einstellungen' };
 
 /** Stroke-Icons (feste Zeichenketten, keine Nutzerdaten). */
 const ICON: Record<Exclude<HomeTab, 'settings'> | 'gear' | 'play' | 'target' | 'lock', string> = {
   campaign: '<circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18c6 0 2-12 8-12"/>',
   run: '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+  evolution: '<path d="M7 3c0 6 10 6 10 12s-10 3-10 6M17 3c0 6-10 6-10 12s10 3 10 6"/><path d="M9 7h6M9 17h6"/>',
   collection: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><circle cx="16.5" cy="16.5" r="3.5"/>',
   gear: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
   play: '<path d="M7 4l13 8-13 8z" fill="currentColor" stroke="none"/>',
@@ -130,6 +147,7 @@ export function renderHome(h: HomeInfo): HTMLElement {
   if (tab === 'campaign') campaignTab(body, h);
   else if (tab === 'run') runTab(body, h);
   else if (tab === 'settings') settingsTab(body, h);
+  else if (tab === 'evolution') evolutionTab(body, h.evolution);
   else collectionTab(body, h);
   panel.append(body, nav(h, tab));
   return panel;
@@ -176,13 +194,19 @@ function header(h: HomeInfo, tab: HomeTab): HTMLElement {
 function nav(h: HomeInfo, active: HomeTab): HTMLElement {
   const bar = el('nav', 'home-nav');
   bar.setAttribute('aria-label', 'Hauptmenü');
-  const tabs: HomeTab[] = h.showRunTab ? ['campaign', 'run', 'collection'] : ['campaign', 'collection'];
+  const tabs: HomeTab[] = h.showRunTab ? ['campaign', 'run', 'evolution', 'collection'] : ['campaign', 'evolution', 'collection'];
   bar.style.setProperty('--tabs', String(tabs.length));
   for (const t of tabs) {
     const b = button('', () => h.onTab(t));
     b.className = `home-tab${t === active ? ' active' : ''}`;
     if (t === active) b.setAttribute('aria-current', 'page');
     b.append(icon(t as Exclude<HomeTab, 'settings'>), el('span', undefined, TAB_LABEL[t]));
+    // Freie Evolutionspunkte: kleiner Zähler am Tab.
+    if (t === 'evolution' && h.evolution.free > 0) {
+      const badge = el('span', 'home-badge', String(h.evolution.free));
+      badge.setAttribute('aria-label', `${h.evolution.free} freie Punkte`);
+      b.append(badge);
+    }
     bar.append(b);
   }
   return bar;
@@ -281,7 +305,7 @@ function campaignTab(body: HTMLElement, h: HomeInfo): void {
   const buttons = new Map<number, HTMLButtonElement>();
   const select = (node: PathNode): void => {
     for (const [id, b] of buttons) b.classList.toggle('selected', id === node.entry.level.id);
-    fillSheet(sheet, node.entry, h.onSelect);
+    fillSheet(sheet, node.entry, h.onSelect, h.evolution.total);
   };
 
   for (const node of nodes) {
@@ -410,7 +434,7 @@ function levelFacts(entry: LevelEntry, short = false): string {
 }
 
 /** Blatt unten: gewähltes Level mit Sternen, Ziel, Gegner und „Spielen“ (oder Sperrgrund). */
-function fillSheet(sheet: HTMLElement, entry: LevelEntry, onSelect: (level: LevelDef) => void): void {
+function fillSheet(sheet: HTMLElement, entry: LevelEntry, onSelect: (level: LevelDef) => void, evolution: number): void {
   const { level } = entry;
   const info = el('div', 'path-sheet-info');
   info.append(
@@ -418,6 +442,12 @@ function fillSheet(sheet: HTMLElement, entry: LevelEntry, onSelect: (level: Leve
     el('strong', 'path-sheet-name', level.name),
     el('span', 'path-sheet-line', entry.unlocked ? levelFacts(entry) : entry.lockReason ?? 'Schaffe zuerst das vorherige Level.'),
   );
+  // Gegner haben die empfohlene Evolutionsstufe; darunter wird es spürbar schwerer.
+  const need = levelEvolution(level.id);
+  if (need > 0) {
+    const low = evolution < need;
+    info.append(el('span', `evo-req${low ? ' is-low' : ''}`, `Empfohlen: Evolution ${need}${low ? ` · du hast ${evolution}` : ' ✓'}`));
+  }
   const play = button(entry.unlocked ? 'Spielen' : 'Gesperrt', () => onSelect(level), true);
   play.className = 'path-play';
   play.disabled = !entry.unlocked;
@@ -650,6 +680,64 @@ function itemPreview(kind: 'skin' | 'trail', color: string | undefined, id: stri
 declare const __BUILD__: string;
 
 // -------------------------------------------------------------------------- Einstellungen
+
+// -------------------------------------------------------------------------------- Evolution
+
+function evolutionTab(body: HTMLElement, e: EvolutionInfo): void {
+  body.append(el('h2', 'home-h2', 'Evolution'));
+  const head = el('div', 'evo-head');
+  const level = el('div', 'evo-level');
+  level.append(el('strong', undefined, String(e.total)), el('span', undefined, 'Evolutionsstufe'));
+  const free = el('p', 'evo-free');
+  free.textContent =
+    e.free > 0
+      ? `${e.free} ${e.free === 1 ? 'Punkt' : 'Punkte'} frei – tippe auf + bei einem Wert.`
+      : 'Jeder Levelaufstieg bringt 1 Punkt. Spätere Level verlangen eine höhere Evolutionsstufe.';
+  head.append(level, free);
+  body.append(head);
+
+  const list = el('ul', 'evo-list');
+  for (const st of e.stats) {
+    const li = el('li', 'evo-stat');
+    const info = el('div', 'evo-info');
+    const title = el('div', 'evo-title');
+    title.append(el('strong', undefined, st.label), el('span', 'evo-effect', st.rank > 0 ? st.effect : ''));
+    const pips = el('div', 'evo-pips');
+    pips.setAttribute('role', 'img');
+    pips.setAttribute('aria-label', `Stufe ${st.rank} von ${st.max}`);
+    for (let i = 0; i < st.max; i++) pips.append(el('span', i < st.rank ? 'on' : undefined));
+    info.append(title, el('p', 'evo-text', st.text), pips);
+    const plus = button('+', () => e.onRaise(st.id));
+    plus.className = 'evo-plus';
+    plus.disabled = e.free <= 0 || st.rank >= st.max;
+    plus.setAttribute('aria-label', `${st.label} verbessern (${st.next})`);
+    li.append(info, plus);
+    list.append(li);
+  }
+  body.append(list);
+
+  if (e.reset) {
+    const r = button(e.reset.label, e.reset.onClick);
+    r.className = 'btn evo-reset';
+    body.append(r);
+  }
+
+  const more = el('section', 'evo-more');
+  more.append(el('h3', undefined, 'Mehr XP'));
+  more.append(el('p', 'evo-text', 'Wiederhole Level für mehr Sterne, spiel einen Run – dessen Gegner wachsen mit dir mit – oder hol dir XP im Tausch gegen Sporen.'));
+  if (e.boost > 0) more.append(el('p', 'evo-boost', `Doppelte XP aktiv · noch ${e.boost} ${e.boost === 1 ? 'Match' : 'Matches'}`));
+  for (const o of e.offers ?? []) {
+    const row = el('div', 'evo-offer');
+    const txt = el('div');
+    txt.append(el('strong', undefined, o.label), el('p', 'evo-text', o.text));
+    const buy = button(o.price, o.onBuy);
+    buy.className = 'btn evo-buy';
+    buy.disabled = !o.affordable;
+    row.append(txt, buy);
+    more.append(row);
+  }
+  body.append(more);
+}
 
 function settingsTab(body: HTMLElement, h: HomeInfo): void {
   body.append(
