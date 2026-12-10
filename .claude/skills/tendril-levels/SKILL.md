@@ -68,3 +68,8 @@ den Besitzer – weniger, etwas größere Zellen. Sternzeit = Ø Siegzeit von
 
 `npm test` (Gültigkeit, Mindestabstand, Sägezahn, Freischaltung alter Stände),
 `npm run build`, `npx playwright test --trace off`, dann die Karte ansehen.
+
+
+## Halten-Level
+
+Die Haltezeit gilt für beide Seiten: Hält der Gegner die Zielzellen bis zum Ende, verliert der Spieler. Halten-Level sind deshalb ein Wettlauf um die Zielzelle. Liegt sie gleich weit von beiden Startzellen, kippt die Siegquote schon bei wenigen Energiepunkten Unterschied beim Gegner; mit 24 Seeds simulieren und in Schritten von 1–2 Energie abstimmen.

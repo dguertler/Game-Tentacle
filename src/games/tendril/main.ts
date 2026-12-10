@@ -86,7 +86,7 @@ import {
 import { RUN_STAGES } from './run-levels';
 import { levelPersonalities, PERSONALITIES, PERSONALITY_IDS } from './personalities';
 import { goalStatus, starsFor } from './objectives';
-import { lossTip, OBJECT_TIPS, TIPS, tipParts, tipsAtStart, tipsFor, tipTargets, type TipId } from './tips';
+import { HOLD_LOSS_TIP, lossTip, lostByHold, OBJECT_TIPS, TIPS, tipParts, tipsAtStart, tipsFor, tipTargets, type TipId } from './tips';
 import { IntroCard } from './ui/intro-card';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -390,13 +390,14 @@ function offerTip(ids: readonly TipId[]): void {
 let goalShown = '';
 function updateGoal(): void {
   const g = matchOpen ? goalStatus(state) : null;
-  const key = g ? `${g.text}|${g.done}` : '';
+  const key = g ? `${g.text}|${g.done}|${g.danger ?? false}` : '';
   if (key === goalShown) return;
   goalShown = key;
   hudGoal.hidden = !g;
   if (g) {
     richText(hudGoal, g.text);
     hudGoal.classList.toggle('is-done', g.done);
+    hudGoal.classList.toggle('is-danger', g.danger ?? false);
   }
 }
 
@@ -906,7 +907,7 @@ function showRunEnd(
       owned,
       newRecord: runMode.lastEnd?.newRecord ?? false,
       runLevel: runMode.lastEnd?.runLevel ?? 1,
-      tip: won ? null : lossTip(progress.data.dda.lossStreak),
+      tip: won ? null : lostByHold(state) ? HOLD_LOSS_TIP : lossTip(progress.data.dda.lossStreak),
     },
     {
       again: () => {
@@ -971,7 +972,7 @@ function showResult(): void {
       hasNext: !!next && isLevelUnlocked(progress, next),
       newBest,
       stars: { ...stars, newStars },
-      tip: won ? null : lossTip(progress.data.dda.lossStreak),
+      tip: won ? null : lostByHold(state) ? HOLD_LOSS_TIP : lossTip(progress.data.dda.lossStreak),
       wallet: monetization() ? { icon: CURRENCY_ICON, amount: progress.data.wallet.currency } : undefined,
     },
     {

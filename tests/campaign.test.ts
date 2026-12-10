@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryStore } from '../src/core-framework/storage/key-value';
 import { chapterEntries, chapterStars, levelLock } from '../src/games/tendril/campaign';
-import { clearEvents, connect, createGame, step } from '../src/games/tendril/engine';
+import { FINALE_DURATION, canConnect, clearEvents, connect, createGame, step } from '../src/games/tendril/engine';
 import { BOSS_STARS, CHAPTERS, LEVELS, levelNumber } from '../src/games/tendril/levels';
 import { goalStatus, goalText, starsFor } from '../src/games/tendril/objectives';
 import { ProgressStore } from '../src/games/tendril/progress';
@@ -66,9 +66,55 @@ describe('Level-Ziele in der Engine', () => {
     step(state, 1 / 60);
     expect(state.holdTime).toBe(0);
     target.owner = 'player';
-    // Gegner würde sonst angreifen – hier ohne KI
-    run(state, goal.seconds + 1);
+    // Gegner würde sonst angreifen – hier ohne KI. Nach der Haltezeit folgt die Explosion.
+    run(state, goal.seconds + FINALE_DURATION + 1);
     expect(state.status).toBe('won');
+  });
+
+  it('Halten: Die Uhr gilt auch für den Gegner, ein Besitzwechsel setzt sie zurück', () => {
+    const state = createGame(level(4));
+    const goal = state.goal;
+    if (goal.type !== 'hold') throw new Error('Level 4 sollte ein Halten-Level sein');
+    const target = state.cells[goal.cells[0]!]!;
+    target.owner = 'enemy';
+    run(state, 5);
+    expect(state.holdOwner).toBe('enemy');
+    expect(state.holdTime).toBeGreaterThan(4);
+    expect(goalStatus(state)).toMatchObject({ text: expect.stringContaining('Gegner hält: 4/20 s'), danger: true });
+    target.owner = 'player';
+    step(state, 1 / 60);
+    expect(state.holdOwner).toBe('player');
+    expect(state.holdTime).toBeLessThan(0.1);
+  });
+
+  it('Halten: Erreicht der Gegner die Zeit, explodiert die Zelle und löscht die eigenen Zellen aus', () => {
+    const state = createGame(level(4));
+    const goal = state.goal;
+    if (goal.type !== 'hold') throw new Error('Level 4 sollte ein Halten-Level sein');
+    state.cells[goal.cells[0]!]!.owner = 'enemy';
+    const mine = state.cells.filter((c) => c.owner === 'player').map((c) => c.id);
+    let detonated = false;
+    for (let i = 0; i < (goal.seconds + 0.5) * 60 && !state.finale; i++) {
+      step(state, 1 / 60);
+      detonated ||= state.events.some((e) => e.type === 'detonate');
+      state.events.length = 0;
+    }
+    expect(detonated).toBe(true);
+    expect(state.finale?.targets).toEqual(mine);
+    expect(state.status).toBe('playing');
+    const before = state.time;
+    // Während der Explosion ist keine Verbindung möglich und die Spielzeit steht.
+    expect(canConnect(state, mine[0]!, goal.cells[0]!)).toBe('game-over');
+    const erased: number[] = [];
+    for (let i = 0; i < (FINALE_DURATION + 0.5) * 60 && state.status === 'playing'; i++) {
+      step(state, 1 / 60);
+      for (const e of state.events) if (e.type === 'erase') erased.push(e.cellId);
+      state.events.length = 0;
+    }
+    expect(state.status).toBe('lost');
+    expect(state.time).toBe(before);
+    expect(erased).toEqual(mine);
+    for (const id of mine) expect(state.cells[id]!.owner).toBe('neutral');
   });
 
   it('Überleben: Sieg nach Ablauf der Zeit, solange eine eigene Zelle steht', () => {

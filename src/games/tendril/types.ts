@@ -162,7 +162,23 @@ export type GameEvent =
   | { type: 'lightning'; from: number; to: number; owner: ActiveFaction; amount: number }
   | { type: 'splinter'; from: number; to: number; owner: ActiveFaction; amount: number }
   | { type: 'shielded'; cellId: number }
+  /** Haltezeit erreicht: Die Zielzellen explodieren. */
+  | { type: 'detonate'; owner: ActiveFaction; cells: number[] }
+  /** Eine Zelle wird vom Geschoss der Explosion ausgelöscht. */
+  | { type: 'erase'; cellId: number; owner: ActiveFaction }
   | { type: 'game-over'; status: Exclude<GameStatus, 'playing'> };
+
+/**
+ * Explosion nach erreichter Haltezeit: Die Zielzellen (`sources`) schleudern Energie auf alle
+ * Zellen der Gegenseite (`targets`), die beim Aufschlag ausgelöscht werden.
+ */
+export interface Finale {
+  owner: ActiveFaction;
+  sources: number[];
+  targets: number[];
+  /** Verstrichene Zeit seit der Explosion in Sekunden. */
+  t: number;
+}
 
 export type RetractReason = 'manual' | 'cut' | 'no-energy' | 'capacity' | 'captured' | 'clash-lost' | 'reversed';
 
@@ -179,8 +195,12 @@ export interface GameState {
   mods: Record<ActiveFaction, Modifiers>;
   /** Ziel des Levels. */
   goal: LevelGoal;
-  /** Halten-Ziel: Sekunden, die alle markierten Zellen ununterbrochen dem Spieler gehören. */
+  /** Halten-Ziel: Sekunden, die alle markierten Zellen ununterbrochen `holdOwner` gehören. */
   holdTime: number;
+  /** Halten-Ziel: Partei, der gerade alle markierten Zellen gehören (sonst null). */
+  holdOwner: ActiveFaction | null;
+  /** Halten-Ziel erreicht: Die Zielzellen explodieren, danach ist das Match entschieden. */
+  finale: Finale | null;
   /** Vom Gegner eroberte eigene Zellen (für die Sterne). */
   lost: number;
   /** Zellwände des Levels (fest). */
@@ -195,7 +215,8 @@ export interface GameState {
 
 /**
  * Ziel eines Levels. Erobern gilt immer: Hat der Gegner keine Zelle mehr, ist das Level gewonnen.
- *  - hold: alle markierten Zellen `seconds` Sekunden am Stück halten
+ *  - hold: alle markierten Zellen `seconds` Sekunden am Stück halten. Das gilt für jede Partei:
+ *    Hält der Gegner sie so lange, ist das Match verloren.
  *  - survive: `seconds` Sekunden lang mindestens eine Zelle behalten
  */
 export type LevelGoal =

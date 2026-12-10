@@ -57,6 +57,16 @@ export const LOSS_TIPS: readonly string[] = [
   'Schneide kurz vor dem Ziel: Der Energiestoß kann eine geschwächte Zelle auf einen Schlag erobern.',
 ];
 
+/** Erklärung, wenn der Gegner die Halten-Zellen bis zum Ende gehalten hat. */
+export const HOLD_LOSS_TIP =
+  'Der Gegner hat die markierte Zelle bis zum Ende gehalten. Greif sie an, sobald seine Uhr läuft – jede Eroberung setzt sie zurück.';
+
+/** Hat der Gegner das Match durch Halten gewonnen? */
+export function lostByHold(state: GameState): boolean {
+  const g = state.goal;
+  return g.type === 'hold' && state.holdOwner !== null && state.holdOwner !== 'player' && state.holdTime >= g.seconds;
+}
+
 /** Strategie-Tipp für die n-te Niederlage in Folge (ab der zweiten), sonst null. */
 export function lossTip(lossStreak: number): string | null {
   if (lossStreak < 2) return null;

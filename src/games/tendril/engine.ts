@@ -91,6 +91,8 @@ export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, 
     mods: Object.fromEntries(ACTIVE_FACTIONS.map((f) => [f, mods[f] ?? defaultModifiers()])) as Record<ActiveFaction, Modifiers>,
     goal: level.goal ?? { type: 'conquer' },
     holdTime: 0,
+    holdOwner: null,
+    finale: null,
     lost: 0,
     walls: (level.walls ?? []).map((w) => ({ ...w })),
     acid: (level.acid ?? []).map((z) => ({ ...z })),
@@ -190,7 +192,7 @@ function findOpponent(state: GameState, t: Tentacle): Tentacle | undefined {
 // ---------------------------------------------------------------------------
 
 export function canConnect(state: GameState, fromId: number, toId: number): ConnectError | null {
-  if (state.status !== 'playing') return 'game-over';
+  if (state.status !== 'playing' || state.finale) return 'game-over';
   const from = state.cells[fromId];
   const to = state.cells[toId];
   if (!from || !to) return 'invalid-cell';
@@ -335,7 +337,7 @@ export function retract(state: GameState, tentacleId: number, reason: RetractRea
  * Der innere Teil zieht sich zurück.
  */
 export function cutTentacle(state: GameState, tentacleId: number, fraction: number, by?: ActiveFaction): boolean {
-  if (state.status !== 'playing') return false;
+  if (state.status !== 'playing' || state.finale) return false;
   const t = getTentacle(state, tentacleId);
   if (!t || t.state === 'retracting') return false;
   const cutter = by ?? t.owner;
@@ -435,6 +437,11 @@ const outputsByCell: number[] = [];
 
 export function step(state: GameState, dt: number): void {
   if (state.status !== 'playing') return;
+  // Während der Explosion steht das Spiel; nur die Geschosse fliegen (Zeit läuft nicht für Sterne).
+  if (state.finale) {
+    stepFinale(state, dt);
+    return;
+  }
   state.time += dt;
 
   growTentacles(state, dt);
@@ -875,21 +882,65 @@ function removeDeadTentacles(state: GameState): void {
   list.length = w;
 }
 
-/** Halten und Überleben: Sieg auch ohne vollständige Eroberung. */
+/** Explosion: kurzes Anschwellen, dann fliegen die Geschosse (Sekunden). */
+export const FINALE_CHARGE = 0.55;
+export const FINALE_FLIGHT = 1.0;
+export const FINALE_DURATION = FINALE_CHARGE + FINALE_FLIGHT;
+
+/**
+ * Halten und Überleben: Sieg auch ohne vollständige Eroberung. Die Haltezeit zählt für jede
+ * Partei, der alle markierten Zellen gehören; ein Besitzwechsel setzt sie zurück.
+ */
 function checkGoal(state: GameState, dt: number): void {
   const g = state.goal;
-  let reached = false;
   if (g.type === 'hold') {
-    const held = g.cells.every((id) => state.cells[id]?.owner === 'player');
-    state.holdTime = held ? state.holdTime + dt : 0;
-    reached = state.holdTime >= g.seconds;
-  } else if (g.type === 'survive') {
-    reached = state.time >= g.seconds;
-  }
-  if (reached) {
+    const first = state.cells[g.cells[0]!]?.owner;
+    const holder: ActiveFaction | null =
+      first && first !== 'neutral' && g.cells.every((id) => state.cells[id]?.owner === first) ? first : null;
+    if (holder !== state.holdOwner) {
+      state.holdOwner = holder;
+      state.holdTime = 0;
+    }
+    if (holder) state.holdTime += dt;
+    if (holder && state.holdTime >= g.seconds) startFinale(state, holder, g.cells);
+  } else if (g.type === 'survive' && state.time >= g.seconds) {
     state.status = 'won';
     state.events.push({ type: 'game-over', status: 'won' });
   }
+}
+
+/** Gegenseite von `owner`: für den Spieler alle Gegner, für einen Gegner der Spieler. */
+function isOpponent(owner: ActiveFaction, other: Faction): boolean {
+  if (other === 'neutral' || other === owner) return false;
+  return owner === 'player' ? true : other === 'player';
+}
+
+function startFinale(state: GameState, owner: ActiveFaction, sources: number[]): void {
+  const targets = state.cells.filter((c) => isOpponent(owner, c.owner)).map((c) => c.id);
+  state.finale = { owner, sources: [...sources], targets, t: 0 };
+  state.events.push({ type: 'detonate', owner, cells: [...sources] });
+  // Alle Verbindungen lösen sich, die Bühne gehört der Explosion.
+  for (const t of state.tentacles) if (t.state !== 'retracting') retract(state, t.id, 'manual');
+  state.bursts.length = 0;
+}
+
+function stepFinale(state: GameState, dt: number): void {
+  const f = state.finale!;
+  f.t += dt;
+  retractTentacles(state, dt);
+  removeDeadTentacles(state);
+  if (f.t < FINALE_DURATION) return;
+  for (const id of f.targets) {
+    const c = state.cells[id];
+    if (!c || !isOpponent(f.owner, c.owner)) continue;
+    c.owner = 'neutral';
+    c.energy = 0;
+    state.events.push({ type: 'erase', cellId: id, owner: f.owner });
+  }
+  const status = f.owner === 'player' ? 'won' : 'lost';
+  state.finale = null;
+  state.status = status;
+  state.events.push({ type: 'game-over', status });
 }
 
 function checkGameOver(state: GameState): void {

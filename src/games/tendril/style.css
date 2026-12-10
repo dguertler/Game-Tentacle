@@ -150,6 +150,11 @@ body {
   color: var(--player);
 }
 
+.hud-goal.is-danger {
+  color: var(--enemy);
+  opacity: 1;
+}
+
 .hud-actions {
   display: flex;
   gap: var(--sp-2);

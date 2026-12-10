@@ -2,7 +2,7 @@ import { DISPLAY_STACK } from '../ui/fonts';
 import { curvePoint, tentacleCurve, type Curve, type Vec } from '../geometry';
 import { RULES, cellRadius } from '../rules';
 import type { Cell, Faction, GameEvent, GameState, Tentacle } from '../types';
-import { capacityOf, getTentacle, isHidden } from '../engine';
+import { FINALE_CHARGE, FINALE_FLIGHT, capacityOf, getTentacle, isHidden } from '../engine';
 import { forEachTrailPoint, TRAIL_LIFETIME, type CutGesture, type InputController } from '../input/controller';
 import { COLORS } from './background';
 import { ART_R, KIND_REACH, cellSprite, glossSprite, type CellStyle } from './cell-art';
@@ -193,6 +193,28 @@ export class Renderer {
         case 'shielded':
           this.shieldHit[e.cellId] = 1;
           break;
+        case 'detonate':
+          for (const id of e.cells) {
+            const c = state.cells[id];
+            if (!c) continue;
+            const r = this.radiusOf(c);
+            this.particles.burst(c.x, c.y, FACTION_COLOR[e.owner], 40, 620, 8, r);
+            this.particles.burst(c.x, c.y, '#ffffff', 18, 420, 5, r * 0.5);
+            this.particles.ring(c.x, c.y, FACTION_COLOR[e.owner], r, r * 4, 0.7);
+            this.particles.ring(c.x, c.y, '#ffffff', r * 0.8, r * 2.6, 0.45);
+            this.flash[id] = 1;
+          }
+          break;
+        case 'erase': {
+          const c = state.cells[e.cellId];
+          if (!c) break;
+          const r = this.radiusOf(c);
+          this.particles.burst(c.x, c.y, FACTION_COLOR[e.owner], 30, 520, 7, r);
+          this.particles.burst(c.x, c.y, COLORS.ink, 8, 260, 4, r * 0.5);
+          this.particles.ring(c.x, c.y, FACTION_COLOR[e.owner], r, r * 3, 0.55);
+          this.flash[e.cellId] = 1;
+          break;
+        }
         default:
           break;
       }
@@ -257,12 +279,73 @@ export class Renderer {
       if (isHidden(state, c)) this.drawHiddenCell(ctx, c, time);
       else this.drawCell(ctx, state, c, time, input);
     }
+    this.drawFinale(ctx, state);
     this.drawBolts(ctx);
     this.particles.draw(ctx);
     this.drawTrails(ctx, input, realTime);
   }
 
   // -------------------------------------------------------------------------
+
+  /**
+   * Haltezeit erreicht: Die Zielzellen schwellen leuchtend an, dann fliegt je Zelle der
+   * Gegenseite ein Energiegeschoss im Bogen auf sie zu.
+   */
+  private drawFinale(ctx: CanvasRenderingContext2D, state: GameState): void {
+    const f = state.finale;
+    if (!f) return;
+    const color = FACTION_COLOR[f.owner];
+    const charge = Math.min(1, f.t / FINALE_CHARGE);
+    for (const id of f.sources) {
+      const c = state.cells[id];
+      if (!c) continue;
+      const r = this.radiusOf(c);
+      const R = r * (1.2 + charge * 0.9);
+      const g = ctx.createRadialGradient(c.x, c.y, r * 0.4, c.x, c.y, R);
+      g.addColorStop(0, 'rgba(255,255,255,0.9)');
+      g.addColorStop(0.5, color);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.globalAlpha = f.t < FINALE_CHARGE ? 0.35 + charge * 0.5 : Math.max(0, 0.85 - (f.t - FINALE_CHARGE) * 2);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, R, 0, TWO_PI);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (f.t < FINALE_CHARGE || f.sources.length === 0) return;
+    const k = Math.min(1, (f.t - FINALE_CHARGE) / FINALE_FLIGHT);
+    for (let i = 0; i < f.targets.length; i++) {
+      const src = state.cells[f.sources[i % f.sources.length]!];
+      const dst = state.cells[f.targets[i]!];
+      if (!src || !dst) continue;
+      const dx = dst.x - src.x;
+      const dy = dst.y - src.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const side = i % 2 === 0 ? 1 : -1;
+      const cx = (src.x + dst.x) / 2 - (dy / len) * len * 0.28 * side;
+      const cy = (src.y + dst.y) / 2 + (dx / len) * len * 0.28 * side;
+      for (let j = 4; j >= 0; j--) {
+        const p = Math.max(0, k * k * (3 - 2 * k) - j * 0.045);
+        const u = 1 - p;
+        const x = u * u * src.x + 2 * u * p * cx + p * p * dst.x;
+        const y = u * u * src.y + 2 * u * p * cy + p * p * dst.y;
+        const rr = 20 * (1 - j * 0.16);
+        ctx.globalAlpha = j === 0 ? 1 : 0.5 - j * 0.08;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, rr, 0, TWO_PI);
+        ctx.fill();
+        if (j === 0) {
+          ctx.fillStyle = '#ffffff';
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          ctx.arc(x, y, rr * 0.55, 0, TWO_PI);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
 
   private drawBolts(ctx: CanvasRenderingContext2D): void {
     for (const b of this.bolts) {
@@ -466,7 +549,7 @@ export class Renderer {
     }
   }
 
-  /** Halten-Ziel: kreisender gestrichelter Ring; voller Halte-Fortschritt als Bogen. */
+  /** Halten-Ziel: kreisender gestrichelter Ring; Halte-Fortschritt des Halters als Bogen. */
   private drawGoalMarker(ctx: CanvasRenderingContext2D, state: GameState, c: Cell, r: number, time: number): void {
     if (state.goal.type !== 'hold') return;
     const R = r + 16;
@@ -480,10 +563,11 @@ export class Renderer {
     ctx.arc(c.x, c.y, R, 0, TWO_PI);
     ctx.stroke();
     const k = Math.min(1, state.holdTime / state.goal.seconds);
-    if (k > 0) {
+    if (k > 0 && state.holdOwner) {
+      // Der Bogen zeigt, wer gerade hält: in der Farbe des Halters, beim Gegner als Warnung.
       ctx.setLineDash([]);
       ctx.globalAlpha = 0.95;
-      ctx.strokeStyle = COLORS.player;
+      ctx.strokeStyle = FACTION_COLOR[state.holdOwner];
       ctx.lineWidth = 6;
       ctx.lineCap = 'round';
       ctx.beginPath();

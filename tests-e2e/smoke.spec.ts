@@ -524,6 +524,24 @@ test('Halten-Ziel: Markierung, Anzeige im HUD und Sieg nach der Haltezeit', asyn
   await expect(goal).toBeHidden();
 });
 
+test('Halten-Ziel: Hält der Gegner die Zelle bis zum Ende, explodiert sie und das Match ist verloren', async ({ page }) => {
+  type T = { tendril: { state: { cells: { owner: string }[]; holdTime: number; finale: unknown; goal: { cells: number[] } }; startLevel(id: number): void } };
+  await page.evaluate(() => (window as unknown as T).tendril.startLevel(4));
+  const goal = page.locator('#hud-goal');
+  await page.evaluate(() => {
+    const s = (window as unknown as T).tendril.state;
+    s.cells[s.goal.cells[0]!]!.owner = 'enemy';
+  });
+  await expect(goal).toContainText(/Gegner hält: \d+\/20 s/);
+  await expect(goal).toHaveClass(/is-danger/);
+  await page.evaluate(() => {
+    (window as unknown as T).tendril.state.holdTime = 19.9;
+  });
+  await expect.poll(() => page.evaluate(() => (window as unknown as T).tendril.state.finale !== null)).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Verloren' })).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('.loss-tip')).toContainText('bis zum Ende gehalten');
+});
+
 test('Übermacht-Balken: ein Segment je Partei, Breite nach Punkten, Feld bleibt ruhig', async ({ page }) => {
   type T = { tendril: { state: { cells: { owner: string; energy: number }[] }; startLevel(id: number): void } };
   const hudHeight = () => page.locator('#hud').evaluate((el) => el.getBoundingClientRect().height);
