@@ -337,6 +337,21 @@ describe('Clash', () => {
     expect(e.extent).toBeCloseTo(200, 5);
   });
 
+  it('Gegen-Tentakel schiebt den angehängten Angriff so schnell zurück, wie er selbst wächst', () => {
+    const s = game([cell(0, 0, 'player', 60), cell(400, 0, 'enemy', 60)]);
+    const e = connected(s, 1, 0);
+    runUntil(s, () => e.state === 'attached');
+    const p = connected(s, 0, 1);
+    for (let i = 0; i < 30; i++) {
+      step(s, 1 / 60);
+      // Beide Spitzen treffen sich an der Spitze des Gegen-Tentakels.
+      expect(e.extent + p.extent).toBeCloseTo(400, 3);
+    }
+    expect(p.extent).toBeGreaterThan(100);
+    expect(p.extent).toBeLessThan(200);
+    expect(e.state).toBe('clashing');
+  });
+
   it('zieht sich eine Seite zurück, wächst die andere bis zur Zelle durch', () => {
     const s = game([cell(0, 0, 'player', 60), cell(400, 0, 'enemy', 60)]);
     const p = connected(s, 0, 1);

@@ -244,7 +244,10 @@ export class Renderer {
     for (const t of state.tentacles) {
       const target = Math.min(Math.max(t.extent, 0), t.length);
       const shown = this.shownExtent.get(t.id);
-      this.shownExtent.set(t.id, shown === undefined || t.state !== 'clashing' ? target : shown + (target - shown) * ke);
+      // Nur die springende Kampffront in der Mitte glätten; wird ein Tentakel von der
+      // Gegenverbindung zurückgeschoben, folgt er ihr ohne Verzögerung.
+      const pushed = t.state === 'clashing' && target > t.length / 2 + 1;
+      this.shownExtent.set(t.id, shown === undefined || t.state !== 'clashing' || pushed ? target : shown + (target - shown) * ke);
     }
     if (this.shownExtent.size > state.tentacles.length * 2 + 16) {
       for (const id of [...this.shownExtent.keys()]) {

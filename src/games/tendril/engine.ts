@@ -477,10 +477,6 @@ function enforceSupplyOnly(state: GameState): void {
  */
 function growTentacles(state: GameState, dt: number): void {
   for (const t of state.tentacles) {
-    if (t.state === 'clashing') {
-      shrinkToMiddle(state, t, dt);
-      continue;
-    }
     if (t.state !== 'growing') continue;
     const src = state.cells[t.from] as Cell;
     const opp = findOpponent(state, t);
@@ -505,6 +501,8 @@ function growTentacles(state: GameState, dt: number): void {
       state.events.push({ type: 'attach', tentacleId: t.id });
     }
   }
+  // Erst nach dem Wachsen zurückschieben, damit beide Spitzen im selben Schritt zusammenpassen.
+  for (const t of state.tentacles) if (t.state === 'clashing') shrinkToMiddle(state, t);
 }
 
 /** Verknüpft zwei gegnerische Tentakel. Ein bereits angehängter Gegner wird zum Kämpfer. */
@@ -515,11 +513,18 @@ function link(t: Tentacle, opp: Tentacle): void {
   if (opp.state === 'attached') opp.state = 'clashing';
 }
 
-/** Ein kämpfender Tentakel, der über die Mitte hinausreicht, zieht sich bis dorthin zurück. */
-function shrinkToMiddle(state: GameState, t: Tentacle, dt: number): void {
+/**
+ * Ein kämpfender Tentakel, der über die Mitte hinausreicht, wird von der wachsenden Gegen-
+ * verbindung bis zur Mitte zurückgeschoben: Seine Spitze bleibt immer an der Spitze des
+ * Gegners, weicht also genau so schnell zurück, wie der Gegner wächst.
+ */
+function shrinkToMiddle(state: GameState, t: Tentacle): void {
   const middle = t.length / 2;
   if (t.extent <= middle) return;
-  const amount = Math.min(t.extent - middle, RULES.retractSpeed * dt);
+  const opp = t.opponent >= 0 ? getTentacle(state, t.opponent) : undefined;
+  const front = opp && opp.state !== 'retracting' ? Math.max(middle, t.length - opp.extent) : middle;
+  if (t.extent <= front) return;
+  const amount = t.extent - front;
   t.extent -= amount;
   const src = state.cells[t.from];
   if (src) src.energy += segmentEnergy(t, amount);
