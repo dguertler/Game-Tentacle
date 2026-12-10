@@ -1,0 +1,33 @@
+Asset sheet of realistic cell sprites, top-down.
+BACKGROUND: bright, plain and completely empty. One uniform very light warm white
+(#f7f4ee) filling the whole image, like the evenly lit empty field of a microscope.
+NO objects, NO texture, NO grid, NO tissue, NO particles, NO decorations, NO vignette,
+NO gradients, NO blur.
+
+Realistic light-microscopy look (stained brightfield / DIC): translucent membranes with a
+fine bright rim, subtle 3D volume, granular cytoplasm, natural organelles. Scientifically
+accurate but clean and beautiful, never gross (no blood, slime, goo, damage).
+
+GRID: 7 rows (cell types) x 3 columns (ownership), German labels outside the cells.
+Column "Du": stained methylene blue #2563a8, smooth round membrane.
+Column "Gegner": stained eosin magenta-red #b8235a, membrane with fine microvilli spikes.
+Column "Neutral": nearly unstained, pale translucent #fbf8f1, faint grey-brown rim.
+
+Every cell keeps a calm, low-detail center (about 40 % of its diameter) for a number added
+later. Each type must be recognizable by SILHOUETTE alone:
+1. "Normale Zelle": round cell, fine granular cytoplasm, small inconspicuous organelles.
+2. "Mitochondrium": clearly elongated capsule (1.5 : 1), realistic double membrane with
+   folded cristae across the interior, slightly warm tone.
+3. "Synapse": neuron body with 5-6 long, thin, branching dendrites, like a stained neuron,
+   faint concentric ripple inside.
+4. "Lysosom": noticeably smaller, taut round vesicle filled with dense tiny granules, thin
+   amber (#f59e0b) halo as a warning.
+5. "Zellkern": large nucleus with realistic double nuclear envelope, visible ring of
+   nuclear pores, fine chromatin threads, one darker nucleolus off-center.
+6. "Brutzelle": mother cell with 3-5 small budding daughter cells at its rim
+   (budding yeast look).
+7. "Bollwerk": thick-walled cell with a visibly layered, dense wall (like a spore or plant
+   cell wall), darker compact interior.
+
+Extra row "Im Nebel": a dashed grey circle with a question mark under a soft grey haze.
+Each sprite clearly separated, no text inside cells, no watermark.

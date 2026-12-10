@@ -1,0 +1,16 @@
+Effects sheet, top-down.
+BACKGROUND: bright, plain and completely empty. One uniform very light warm white
+(#f7f4ee) filling the whole image, like the evenly lit empty field of a microscope.
+NO objects, NO texture, NO grid, NO tissue, NO particles, NO decorations, NO vignette,
+NO gradients, NO blur.
+Realistic microscopy look, clean, not gross:
+1. A blue (#2563a8) cytoplasmic strand growing from a cell like a pseudopod, rounded tip,
+   small bright vesicles inside.
+2. Vesicles (energy packets) traveling along a strand, each with a bright white core.
+3. Head-on contact of a blue and a magenta-red (#b8235a) strand, small bright contact point.
+4. Swipe cut: a thin fading dark slash across a strand.
+5. Burst: the cut front part flying as a vesicle droplet with a short tail and a white
+   number.
+6. Chain lightning: a bright thin branching discharge jumping between three cells.
+7. Cosmetic strand skins: "Leuchtranke" (soft glow) and "Strömung" (light waves moving).
+No watermark.

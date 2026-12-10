@@ -1,0 +1,35 @@
+Mobile game screenshot mockup, portrait 9:16 phone screen, top-down 2D real-time strategy
+game about living cells. Original design, not based on any existing game.
+
+BACKGROUND: bright, plain and completely empty. One uniform very light warm white
+(#f7f4ee) filling the whole image, like the evenly lit empty field of a microscope.
+NO objects, NO texture, NO grid, NO tissue, NO particles, NO decorations, NO vignette,
+NO gradients, NO blur. Only the cells, their strands and the UI are visible.
+
+CELLS: realistic light-microscopy look (stained brightfield / DIC): translucent membranes
+with a fine bright rim, subtle 3D volume and soft relief shading, granular cytoplasm and
+small natural organelles. Colors come from biological stains: player cells methylene blue
+(#2563a8), enemy cells eosin magenta-red (#b8235a), neutral cells almost colorless pale
+translucent (#fbf8f1) with a faint grey-brown rim. Clean, healthy, scientifically
+beautiful. NOT gross: no blood, no slime, no pus, no goo, no dying cells.
+Ownership readable by edge: player membrane smooth and round; enemy membrane with fine
+realistic microvilli spikes; neutral membrane thin and faint.
+
+LAYOUT:
+- Top HUD (minimal, white): centered "Level 7 · Inselreich", small goal line
+  "Erobere alle Zellen", round pause button on the right.
+- Below it a thin power bar: blue 45 %, magenta-red 35 %, pale beige 20 %.
+- Playfield: about 12 cells of different sizes (bigger = more energy), blue at the bottom,
+  red at the top, neutral in between, lots of empty space between them.
+- Each cell has a calm center with a large bold white number (e.g. 42, 18, 67) and a soft
+  dark outline.
+- Under each owned cell a small white pill with 3 circles (filled = used, ringed = free,
+  tiny grey dot = locked).
+- Tentacles: realistic thin cytoplasmic strands in the owner's stain color, straight lines
+  between cells, small bright vesicles traveling along them. Where a blue and a red strand
+  meet: a small bright white contact point.
+- One red strand cut by a swipe: a fading thin dark slash; the front part flies as a red
+  vesicle droplet with a white "12" toward a blue cell.
+- Bottom: slim hint bar "Ziehe von deiner Zelle zu einer anderen".
+
+German UI text, clean flat UI on top of realistic cells. No watermark.

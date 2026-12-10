@@ -1,0 +1,17 @@
+Asset sheet of separate gameplay objects, top-down.
+BACKGROUND: bright, plain and completely empty. One uniform very light warm white
+(#f7f4ee) filling the whole image, like the evenly lit empty field of a microscope.
+NO objects, NO texture, NO grid, NO tissue, NO particles, NO decorations, NO vignette,
+NO gradients, NO blur.
+Each object stands alone with clear space around it. Realistic microscopy look,
+understated and clean. German labels outside:
+1. "Zellwand" - straight and slightly curved wall segments of realistic cellulose, pale
+   beige, fine parallel fibers, clear edges.
+2. "Säure" - round faint yellow-green translucent area with a thin rim and tiny bubbles.
+3. "Membran" - thin translucent violet (#7c3aed) lipid membrane band with subtle chevron
+   arrows for one-way direction.
+4. "Nebel" - soft, low-contrast warm-grey haze.
+5. "Halte-Ziel" - dashed ring around a cell with a blue progress arc half filled.
+6. "Schild" - thin, clear sky-blue (#0ea5e9) bubble ring around a cell.
+7. "Gelähmt" - dashed dark ring with tiny static sparks around a cell.
+No watermark.

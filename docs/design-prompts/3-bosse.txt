@@ -1,0 +1,19 @@
+Asset sheet of 5 realistic BOSS cells, top-down.
+BACKGROUND: bright, plain and completely empty. One uniform very light warm white
+(#f7f4ee) filling the whole image, like the evenly lit empty field of a microscope.
+NO objects, NO texture, NO grid, NO tissue, NO particles, NO decorations, NO vignette,
+NO gradients, NO blur.
+
+Realistic stained light-microscopy look, translucent layered membranes, subtle 3D volume,
+clean and majestic, never gross. Next to each boss, for scale, one normal enemy cell
+(eosin magenta-red, fine microvilli). Each boss is 1.7-2x the diameter of the largest
+normal cell, has 2-3 visible membrane layers and small organelles orbiting close around
+it, and a calm center for a white number. Main stain magenta-red #b8235a.
+German labels outside:
+1. "Mutterzelle" - very large cell with many budding daughter cells on its rim.
+2. "Kraftwerk-Kern" - giant elongated mitochondrion, dense folded cristae, warm tint.
+3. "Nervenknoten" - large neuron hub with many long branching dendrites.
+4. "Membranfestung" - cell with a very thick, multi-layered wall, slightly violet tint.
+5. "Urkern" - huge nucleus, triple envelope, ring of pores, deep red-brown stain.
+Also show "Urkern" once stained methylene blue #2563a8 with a smooth membrane (captured).
+No watermark.
