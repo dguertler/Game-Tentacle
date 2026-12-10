@@ -1743,8 +1743,16 @@ body {
   gap: var(--sp-3);
 }
 
-.evo-buy {
+.evo-offer > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.btn.evo-buy {
   flex: none;
+  width: auto;
+  min-width: 96px;
+  padding: var(--sp-2) var(--sp-4);
   color: var(--currency);
 }
 
