@@ -47,8 +47,8 @@
   --text-3xl: 28px;
   --text-4xl: 36px;
   --text-5xl: 44px;
-  --hud-h: 56px;
-  --power-h: 12px;
+  --hud-h: 64px;
+  --power-h: 30px;
 }
 
 *,
@@ -107,21 +107,23 @@ body {
 
 .hud-level {
   font-weight: 700;
-  font-size: var(--text-md);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-size: var(--text-lg);
   color: var(--ink);
-  opacity: 0.75;
 }
 
+/* Titel als helle Karte in der Mitte, Ziel als zweite Zeile darin. */
 .hud-title {
-  flex: 1;
+  flex: 0 1 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--sp-0-5);
+  gap: 0;
   min-width: 0;
-  padding: 0 var(--sp-2);
+  padding: var(--sp-1) var(--sp-4);
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgb(43 38 34 / 0.1);
+  border-radius: 16px;
+  box-shadow: 0 2px 8px rgb(43 38 34 / 0.06);
 }
 
 .hud-title .hud-level {
@@ -132,13 +134,10 @@ body {
 }
 
 .hud-goal {
-  font-size: var(--text-xs);
-  font-weight: 700;
+  font-size: var(--text-sm);
+  font-weight: 600;
   color: var(--ink);
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgb(43 38 34 / 0.1);
-  border-radius: 999px;
-  padding: var(--sp-0-5) var(--sp-2);
+  opacity: 0.85;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -169,9 +168,10 @@ body {
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1.5px solid rgb(43 38 34 / 0.12);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgb(43 38 34 / 0.1);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 8px rgb(43 38 34 / 0.08);
   color: var(--ink);
   cursor: pointer;
 }
@@ -1162,23 +1162,32 @@ body {
   position: absolute;
   left: max(12px, env(safe-area-inset-left));
   right: max(12px, env(safe-area-inset-right));
-  bottom: 2px;
-  height: 8px;
+  bottom: 4px;
+  height: 20px;
   display: flex;
   border-radius: 999px;
   overflow: hidden;
   background: var(--line);
-  box-shadow: inset 0 0 0 1px rgb(43 38 34 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(43 38 34 / 0.08), 0 1px 4px rgb(43 38 34 / 0.08);
 }
 
 .power-seg {
   height: 100%;
   min-width: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: #fff;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   transition: width 0.4s ease-out;
 }
 
 .power-seg + .power-seg {
-  box-shadow: inset 2px 0 0 var(--bg);
+  box-shadow: inset 2px 0 0 #fff;
 }
 
 .power-player {
@@ -2622,6 +2631,7 @@ strong,
 .btn,
 .hud-level,
 .hud-goal,
+.power-seg,
 .home-nav button,
 .path-node,
 .path-stars,

@@ -5,6 +5,7 @@ import type { Cell, Faction, GameEvent, GameState, Tentacle } from '../types';
 import { capacityOf, getTentacle, isHidden } from '../engine';
 import { forEachTrailPoint, TRAIL_LIFETIME, type CutGesture, type InputController } from '../input/controller';
 import { COLORS } from './background';
+import { ART_R, KIND_REACH, cellSprite, glossSprite, type CellStyle } from './cell-art';
 import { ParticleSystem } from '../../../core-framework/render/particles';
 
 /** Liest die Farben jedes Mal frisch, damit ein Skin-Wechsel sofort wirkt. */
@@ -35,9 +36,6 @@ export function bumpsOnPacket(cell: Pick<Cell, 'owner' | 'energy'>, packetOwner:
 }
 
 const TENTACLE_WIDTH = 11;
-const MEMBRANE_POINTS = 28;
-/** Gegner-Membran: abwechselnd Spitze und Tal. */
-const SPIKE_POINTS = 36;
 const TWO_PI = Math.PI * 2;
 
 /**
@@ -330,12 +328,18 @@ export class Renderer {
       ctx.lineWidth = TENTACLE_WIDTH * 3.6;
       ctx.stroke();
     }
-    ctx.globalAlpha = retracting ? 0.12 : 0.18;
-    ctx.lineWidth = TENTACLE_WIDTH * 2;
+    // Zellstrang: zarter Saum, gefärbter Strang, heller Kern (wie Plasma unter dem Mikroskop).
+    ctx.globalAlpha = retracting ? 0.08 : 0.16;
+    ctx.lineWidth = TENTACLE_WIDTH * 1.9;
     ctx.stroke();
-    ctx.globalAlpha = retracting ? 0.45 : 1;
-    ctx.lineWidth = TENTACLE_WIDTH;
+    ctx.globalAlpha = retracting ? 0.4 : 0.92;
+    ctx.lineWidth = TENTACLE_WIDTH * 0.72;
     ctx.stroke();
+    ctx.strokeStyle = '#ffffff';
+    ctx.globalAlpha = retracting ? 0.2 : 0.5;
+    ctx.lineWidth = TENTACLE_WIDTH * 0.24;
+    ctx.stroke();
+    ctx.strokeStyle = color;
     if (trail === 'flow') {
       // Strömung: Lichtwellen laufen von der Startzelle zum Ziel.
       ctx.save();
@@ -359,8 +363,8 @@ export class Renderer {
     ctx.beginPath();
     for (let pos = spacing / 2; pos < extent; pos += spacing) {
       const pt = curvePoint(c, pos / t.length, this.q);
-      ctx.moveTo(pt.x + 3.2, pt.y);
-      ctx.arc(pt.x, pt.y, 3.2, 0, TWO_PI);
+      ctx.moveTo(pt.x + 3.6, pt.y);
+      ctx.arc(pt.x, pt.y, 3.6, 0, TWO_PI);
     }
     ctx.fill();
     ctx.globalAlpha = 1;
@@ -405,16 +409,21 @@ export class Renderer {
       const c = this.setCurve(state, t);
       const pt = curvePoint(c, 0.5, this.p);
       const wobble = 0.8 + Math.sin(time * 14 + t.id) * 0.12;
-      ctx.fillStyle = '#ffffff';
-      ctx.strokeStyle = COLORS.ink;
-      ctx.globalAlpha = 0.9;
-      ctx.lineWidth = 3;
+      // Heller Kontaktpunkt mit weichem Schein
+      const R = 26 * wobble;
+      const g = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, R);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.35, 'rgba(255,255,255,0.85)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(pt.x, pt.y, 11 * wobble, 0, TWO_PI);
+      ctx.arc(pt.x, pt.y, R, 0, TWO_PI);
       ctx.fill();
-      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = 'rgba(140,200,255,0.6)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 9 * wobble, 0, TWO_PI);
       ctx.stroke();
-      ctx.globalAlpha = 1;
     }
   }
 
@@ -442,6 +451,12 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(head.x, head.y, r, 0, TWO_PI);
       ctx.fill();
+      // Bläschen-Glanz
+      const shine = ctx.createRadialGradient(head.x - r * 0.35, head.y - r * 0.4, 0, head.x - r * 0.35, head.y - r * 0.4, r * 0.9);
+      shine.addColorStop(0, 'rgba(255,255,255,0.55)');
+      shine.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = shine;
+      ctx.fill();
       // Wie viel Energie der Stoß ins Ziel trägt
       ctx.fillStyle = '#ffffff';
       ctx.font = `700 ${Math.round(Math.max(16, r * 1.05))}px ${DISPLAY_STACK}`;
@@ -451,10 +466,6 @@ export class Renderer {
     }
   }
 
-  /**
-   * Zelltyp-Kennzeichen: Brutzelle = kreisende Keime im Inneren, Bollwerk = doppelte,
-   * eckige Panzerung um die Zelle.
-   */
   /** Halten-Ziel: kreisender gestrichelter Ring; voller Halte-Fortschritt als Bogen. */
   private drawGoalMarker(ctx: CanvasRenderingContext2D, state: GameState, c: Cell, r: number, time: number): void {
     if (state.goal.type !== 'hold') return;
@@ -637,131 +648,6 @@ export class Renderer {
     ctx.restore();
   }
 
-  private drawKind(ctx: CanvasRenderingContext2D, c: Cell, r: number, time: number): void {
-    // Auf der hellen neutralen Zelle wären weiße Details unsichtbar.
-    const detail = c.owner === 'neutral' ? COLORS.neutral : '#ffffff';
-    if (c.kind === 'nucleus') {
-      // Zellkern: doppelte Hülle mit Poren, innen ein Kernkörperchen.
-      ctx.save();
-      ctx.strokeStyle = COLORS.ink;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 3;
-      for (const k of [1.14, 1.27]) {
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, r * k, 0, TWO_PI);
-        ctx.stroke();
-      }
-      ctx.fillStyle = COLORS.ink;
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * TWO_PI + time * 0.2;
-        ctx.beginPath();
-        ctx.arc(c.x + Math.cos(a) * r * 1.205, c.y + Math.sin(a) * r * 1.205, 3, 0, TWO_PI);
-        ctx.fill();
-      }
-      ctx.fillStyle = detail;
-      ctx.globalAlpha = 0.35;
-      ctx.beginPath();
-      ctx.arc(c.x + r * 0.32, c.y + r * 0.3, r * 0.22, 0, TWO_PI);
-      ctx.fill();
-      ctx.restore();
-    } else if (c.kind === 'lysosome') {
-      // Lysosom: gestrichelter Warnring außen, innen drei Bläschen.
-      ctx.save();
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 4;
-      ctx.setLineDash([7, 6]);
-      ctx.lineDashOffset = -time * 10;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, r * 1.22, 0, TWO_PI);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = detail;
-      ctx.globalAlpha = 0.6;
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * TWO_PI + time * 0.6;
-        ctx.beginPath();
-        ctx.arc(c.x + Math.cos(a) * r * 0.42, c.y + Math.sin(a) * r * 0.42, Math.max(4, r * 0.16), 0, TWO_PI);
-        ctx.fill();
-      }
-      ctx.restore();
-    } else if (c.kind === 'synapse') {
-      // Synapse: Stern aus Fortsätzen außen, innen ein laufender Impulsring.
-      ctx.save();
-      ctx.strokeStyle = COLORS.ink;
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * TWO_PI + Math.PI / 6;
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        ctx.moveTo(c.x + ca * r * 1.08, c.y + sa * r * 1.08);
-        ctx.lineTo(c.x + ca * r * 1.34, c.y + sa * r * 1.34);
-        ctx.moveTo(c.x + ca * r * 1.34, c.y + sa * r * 1.34);
-        ctx.lineTo(c.x + Math.cos(a - 0.25) * r * 1.46, c.y + Math.sin(a - 0.25) * r * 1.46);
-        ctx.moveTo(c.x + ca * r * 1.34, c.y + sa * r * 1.34);
-        ctx.lineTo(c.x + Math.cos(a + 0.25) * r * 1.46, c.y + Math.sin(a + 0.25) * r * 1.46);
-      }
-      ctx.stroke();
-      ctx.strokeStyle = detail;
-      ctx.lineWidth = Math.max(3, r * 0.08);
-      const k = (time * 1.4) % 1;
-      ctx.globalAlpha = 0.7 * (1 - k);
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, r * (0.3 + k * 0.55), 0, TWO_PI);
-      ctx.stroke();
-      ctx.restore();
-    } else if (c.kind === 'mito') {
-      // Mitochondrium: ovale Innenhülle mit gefalteter Innenlinie (Cristae).
-      ctx.save();
-      ctx.strokeStyle = detail;
-      ctx.globalAlpha = 0.5;
-      ctx.lineWidth = Math.max(3, r * 0.08);
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.ellipse(c.x, c.y, r * 0.8, r * 0.52, 0, 0, TWO_PI);
-      ctx.stroke();
-      ctx.beginPath();
-      const folds = 5;
-      for (let i = 0; i <= folds * 8; i++) {
-        const k = i / (folds * 8);
-        const x = c.x - r * 0.64 + k * r * 1.28;
-        const y = c.y + Math.sin(k * folds * TWO_PI + time * 1.5) * r * 0.3 * Math.sin(k * Math.PI);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-      ctx.restore();
-    } else if (c.kind === 'nursery') {
-      ctx.fillStyle = detail;
-      ctx.globalAlpha = 0.8;
-      for (let i = 0; i < 6; i++) {
-        const a = time * 0.9 + (i / 6) * TWO_PI;
-        ctx.beginPath();
-        ctx.arc(c.x + Math.cos(a) * r * 0.76, c.y + Math.sin(a) * r * 0.76, Math.max(4, r * 0.1), 0, TWO_PI);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    } else if (c.kind === 'bulwark') {
-      ctx.strokeStyle = COLORS.ink;
-      ctx.globalAlpha = 0.5;
-      ctx.lineWidth = 4;
-      ctx.lineJoin = 'round';
-      for (const k of [1.16, 1.3]) {
-        ctx.beginPath();
-        for (let i = 0; i <= 6; i++) {
-          const a = (i / 6) * TWO_PI + Math.PI / 6;
-          const x = c.x + Math.cos(a) * r * k;
-          const y = c.y + Math.sin(a) * r * k;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.stroke();
-      }
-      ctx.globalAlpha = 1;
-    }
-  }
-
   private drawCell(ctx: CanvasRenderingContext2D, state: GameState, c: Cell, time: number, input: InputController): void {
     const color = FACTION_COLOR[c.owner];
     const base = this.radiusOf(c);
@@ -772,58 +658,53 @@ export class Renderer {
     const flash = this.flash[c.id] ?? 0;
 
     const neutral = c.owner === 'neutral';
-    // Gegner tragen eine gezackte Membran, Spieler eine glatte, neutrale Zellen sind hell und
-    // gestrichelt: Besitz ist so auch ohne Farbunterscheidung (Farbsehschwäche) erkennbar.
-    const spiky = !neutral && c.owner !== 'player';
+    // Besitz auch ohne Farbe erkennbar: Gegner tragen Mikrovilli mit Köpfchen, der Spieler eine
+    // glatte Doppelmembran, neutrale Zellen sind fast farblos.
+    const style: CellStyle = neutral ? 'neutral' : c.owner === 'player' ? 'player' : 'enemy';
 
-    // Hof
-    if (!neutral) {
+    // Aufleuchten nach Übernahme oder Treffer
+    if (flash > 0) {
       ctx.fillStyle = color;
-      ctx.globalAlpha = 0.12 + flash * 0.25;
+      ctx.globalAlpha = flash * 0.3;
       ctx.beginPath();
-      ctx.arc(c.x, c.y, r * (1.3 + flash * 0.3), 0, TWO_PI);
-      ctx.fill();
-    }
-
-    // Membran: leicht wellige Kontur für einen organischen Look
-    ctx.globalAlpha = 1;
-    ctx.beginPath();
-    const points = spiky ? SPIKE_POINTS : MEMBRANE_POINTS;
-    for (let i = 0; i <= points; i++) {
-      const a = (i / points) * TWO_PI + (spiky ? time * 0.15 : 0);
-      let wave = 1 + 0.028 * Math.sin(a * 5 + time * 2.1 + c.id) + 0.018 * Math.sin(a * 3 - time * 1.4);
-      if (spiky) wave += i % 2 === 0 ? 0.11 : -0.02;
-      const x = c.x + Math.cos(a) * r * wave;
-      const y = c.y + Math.sin(a) * r * wave;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.closePath();
-    if (neutral) {
-      ctx.fillStyle = COLORS.neutralFill;
-      ctx.fill();
-      ctx.save();
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 4;
-      ctx.setLineDash([10, 8]);
-      ctx.globalAlpha = 0.9;
-      ctx.stroke();
-      ctx.restore();
-    } else {
-      ctx.fill();
-    }
-
-    // Glanzlicht
-    if (!neutral) {
-      ctx.fillStyle = '#ffffff';
-      ctx.globalAlpha = 0.16;
-      ctx.beginPath();
-      ctx.arc(c.x - r * 0.28, c.y - r * 0.3, r * 0.42, 0, TWO_PI);
+      ctx.arc(c.x, c.y, r * (1.25 + flash * 0.35), 0, TWO_PI);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
 
-    if (c.kind !== 'normal') this.drawKind(ctx, c, r, time);
+    const sprite = cellSprite(c.kind, color, style);
+    if (sprite) {
+      // Gegner drehen sich langsam, Brutzellen lassen ihre Knospen kreisen; sonst feste,
+      // je Zelle verschiedene Lage, damit gleiche Typen nicht wie gestempelt wirken.
+      const angle =
+        style === 'enemy' ? time * 0.12 + c.id : c.kind === 'nursery' ? time * 0.25 + c.id : c.id * 2.399;
+      const k = r / ART_R;
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(angle);
+      ctx.scale(k, k);
+      ctx.drawImage(sprite, -sprite.width / 2, -sprite.height / 2);
+      ctx.restore();
+      const g = glossSprite();
+      if (g) ctx.drawImage(g, c.x - r * 0.62, c.y - r * 0.66, r * 0.62, r * 0.62);
+    } else {
+      ctx.fillStyle = neutral ? COLORS.neutralFill : color;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r, 0, TWO_PI);
+      ctx.fill();
+    }
+    if (c.kind === 'synapse') {
+      // Laufender Impuls im Zellkörper
+      const k = (time * 1.4) % 1;
+      ctx.strokeStyle = '#ffffff';
+      ctx.globalAlpha = 0.55 * (1 - k);
+      ctx.lineWidth = Math.max(3, r * 0.06);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r * (0.25 + k * 0.5), 0, TWO_PI);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
     if (state.goal.type === 'hold' && state.goal.cells.includes(c.id)) this.drawGoalMarker(ctx, state, c, r, time);
 
     // Energie-Anzeige: groß genug fürs Handy, mit Kontur, damit Symbole darunter nicht stören.
@@ -832,8 +713,8 @@ export class Renderer {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = neutral ? COLORS.neutralFill : 'rgba(43, 38, 34, 0.35)';
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = neutral ? COLORS.neutralFill : 'rgba(30, 26, 24, 0.55)';
     ctx.strokeText(label, c.x, c.y + 1);
     ctx.fillStyle = neutral ? '#3a322b' : '#ffffff';
     ctx.fillText(label, c.x, c.y + 1);
@@ -872,7 +753,7 @@ export class Renderer {
       let used = 0;
       for (const t of state.tentacles) if (t.from === c.id && t.state !== 'retracting') used++;
       const free = Math.max(0, slots - used);
-      const y = c.y + r + 26;
+      const y = c.y + r * KIND_REACH[c.kind] + 26;
       const pulse = 0.5 + 0.5 * Math.sin(time * 4);
       // Heller Untergrund, damit die Punkte auch über Tentakeln lesbar bleiben
       ctx.fillStyle = 'rgba(255, 253, 247, 0.92)';

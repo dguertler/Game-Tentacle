@@ -89,3 +89,10 @@ Screenreader funktionieren. Neue Glyphen zuerst in `GLYPHS` anlegen.
    nichts darf unter sticky Aktionen oder die Tab-Leiste rutschen.
 4. Viewport bleibt `user-scalable=no`: der Canvas braucht Pinch- und
    Doppeltipp-Gesten. Deshalb muss UI-Text ohne Zoom lesbar sein (Abschnitt 3).
+
+## Spielfeld und Zellen
+
+- Hintergrund im Match: eine helle, ruhige Fläche (`COLORS.background`), kein Raster, keine Gegenstände.
+- Zellen malt `render/cell-art.ts` im Stil gefärbter Präparate (Vorlagen: `docs/design-prompts`). Jede Kombination aus Typ, Farbe und Besitz wird einmal vorgezeichnet und pro Bild nur skaliert und gedreht.
+- Besitz ohne Farbe erkennbar halten: Spieler glatte Doppelmembran, Gegner Mikrovilli mit Köpfchen, neutral fast farblos.
+- Zelltyp an der Silhouette erkennbar halten, nicht nur an einem Zeichen im Inneren. Die Mitte bleibt ruhig, dort steht die Energiezahl.

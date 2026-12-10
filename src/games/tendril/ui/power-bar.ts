@@ -50,6 +50,9 @@ export class PowerBar {
       if (Math.abs((this.shown.get(f) ?? -1) - share) < 0.25) continue;
       this.shown.set(f, share);
       seg.style.width = `${share.toFixed(2)}%`;
+      // Prozentzahl nur, wenn das Segment breit genug dafür ist.
+      const text = share >= 12 ? `${Math.round(share)} %` : '';
+      if (seg.textContent !== text) seg.textContent = text;
     }
     const label = [...this.segments.keys()].map((f) => `${NAMES[f]} ${Math.round(shares[f] ?? 0)} %`).join(', ');
     if (label !== this.label) {
