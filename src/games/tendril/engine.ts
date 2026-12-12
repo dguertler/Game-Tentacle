@@ -80,6 +80,7 @@ export function createGame(level: LevelDef, mods: Partial<Record<ActiveFaction, 
     overflow: 0,
     relay: 0,
     stunUntil: 0,
+    ...(def.boss ? { boss: def.boss } : {}),
   }));
   return {
     cells,

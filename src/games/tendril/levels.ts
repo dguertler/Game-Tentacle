@@ -1,4 +1,4 @@
-import type { CellDef, LevelDef } from './types';
+import type { BossArt, CellDef, LevelDef } from './types';
 
 /** Kapitel der Kampagne mit einem Thema; das letzte Level ist ein Boss-Level. */
 export interface Chapter {
@@ -47,6 +47,8 @@ const mem = (x1: number, y1: number, x2: number, y2: number, dir: 'up' | 'down')
 /** Zellkerne: des Spielers bzw. des Gegners. */
 const pn = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'player', energy, kind: 'nucleus' });
 const en = (x: number, y: number, energy: number): CellDef => ({ x, y, owner: 'enemy', energy, kind: 'nucleus' });
+/** Boss-Zelle: gleiche Regeln, aber groß und mit eigener Grafik. */
+const boss = (cell: CellDef, art: BossArt): CellDef => ({ ...cell, boss: art });
 /** Nebelfeld um (x, y) mit Radius r. */
 const fog = (x: number, y: number, r: number) => ({ x, y, r });
 /** Säurefleck um (x, y) mit Radius r. */
@@ -210,7 +212,7 @@ const CHAPTER_1_BASE: readonly LevelDef[] = [
       p(500, 1400, 60),
       p(300, 1300, 40),
       p(700, 1300, 40),
-      e(500, 200, 80),
+      boss(e(500, 200, 80), 'mother'),
       e(280, 380, 30),
       e(720, 380, 30),
       n(500, 1050, 20),
@@ -734,7 +736,7 @@ const CHAPTER_2: readonly LevelDef[] = [
       p(500, 1400, 80),
       p(280, 1300, 55),
       p(720, 1300, 55),
-      e(500, 250, 50),
+      boss(e(500, 250, 50), 'powerhouse'),
       em(250, 330, 15),
       em(750, 330, 15),
       m(500, 1120, 14),
@@ -903,7 +905,7 @@ const CHAPTER_3: readonly LevelDef[] = [
       p(500, 1400, 56),
       p(280, 1300, 30),
       p(720, 1300, 30),
-      e(500, 230, 95),
+      boss(e(500, 230, 95), 'nerve'),
       esy(250, 420, 28),
       esy(750, 420, 28),
       n(500, 1100, 14),
@@ -1074,7 +1076,7 @@ const CHAPTER_4: readonly LevelDef[] = [
       p(500, 1400, 65),
       p(280, 1300, 40),
       p(720, 1300, 40),
-      e(500, 230, 70),
+      boss(e(500, 230, 70), 'fortress'),
       e(220, 400, 20),
       e(780, 400, 20),
       ly(150, 650, 14),
@@ -1257,7 +1259,7 @@ const CHAPTER_5: readonly LevelDef[] = [
       p(500, 1400, 65),
       p(280, 1300, 40),
       p(720, 1300, 40),
-      en(500, 200, 88),
+      boss(en(500, 200, 88), 'primal'),
       e(260, 330, 60),
       e(740, 330, 60),
       n(500, 1100, 14),

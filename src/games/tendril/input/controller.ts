@@ -1,6 +1,6 @@
 import { canConnect, canReach, connect, cutTentacle, findCuts, type CutHit } from '../engine';
 import { distance } from '../geometry';
-import { cellRadius } from '../rules';
+import { displayRadius } from '../rules';
 import type { ActiveFaction, ConnectError, GameState } from '../types';
 
 /*
@@ -187,7 +187,7 @@ export class InputController {
     let bestD = Infinity;
     for (const c of state.cells) {
       if (c.owner !== this.faction) continue;
-      const d = distance(x, y, c.x, c.y) - cellRadius(c.energy);
+      const d = distance(x, y, c.x, c.y) - displayRadius(c);
       if (d <= this.touchSlop && d < bestD) {
         best = c.id;
         bestD = d;
@@ -202,7 +202,7 @@ export class InputController {
     let bestD = Infinity;
     for (const c of state.cells) {
       if (c.id === from) continue;
-      const d = distance(x, y, c.x, c.y) - cellRadius(c.energy);
+      const d = distance(x, y, c.x, c.y) - displayRadius(c);
       if (d <= this.snapRadius && d < bestD) {
         best = c.id;
         bestD = d;

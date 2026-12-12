@@ -20,6 +20,12 @@ export function isEnemy(owner: Faction): owner is EnemyFaction {
 export type CellKind = 'normal' | 'nursery' | 'bulwark' | 'mito' | 'synapse' | 'lysosome' | 'nucleus';
 
 /**
+ * Aussehen einer Boss-Zelle (nur Darstellung: größer, eigene Grafik). Die Regeln folgen
+ * weiter dem Zelltyp `kind`.
+ */
+export type BossArt = 'mother' | 'powerhouse' | 'nerve' | 'fortress' | 'primal';
+
+/**
  * Zellwand: ein festes Wandstück von (x1, y1) nach (x2, y2). Keine Verbindung kann hindurch –
  * man muss über andere Zellen außen herum gehen.
  */
@@ -57,6 +63,8 @@ export interface Cell {
   relay: number;
   /** Bis zu diesem Zeitpunkt (Spielzeit) sendet die Zelle keine Energie (gelähmt). */
   stunUntil: number;
+  /** Boss-Zelle (nur Darstellung). */
+  readonly boss?: BossArt;
 }
 
 /**
@@ -247,6 +255,8 @@ export interface CellDef {
   energy: number;
   /** Zelltyp (Standard: normal). */
   kind?: CellKind;
+  /** Boss-Zelle: größer und mit eigener Grafik. */
+  boss?: BossArt;
 }
 
 export type Difficulty = 'easy' | 'medium' | 'hard';

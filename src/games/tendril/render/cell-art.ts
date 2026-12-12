@@ -8,7 +8,7 @@
  * Besitz bleibt ohne Farbe erkennbar: Spieler glatte Doppelmembran, Gegner Mikrovilli mit
  * Köpfchen, neutral fast farblos. Der Typ zeigt sich an der Silhouette.
  */
-import type { CellKind } from '../types';
+import type { BossArt, CellKind } from '../types';
 
 export type CellStyle = 'player' | 'enemy' | 'neutral';
 
@@ -29,10 +29,19 @@ export const KIND_REACH: Record<CellKind, number> = {
   bulwark: 1,
 };
 
+/** Wie weit eine Boss-Grafik über den (bereits vergrößerten) Radius hinausragt. */
+export const BOSS_REACH: Record<BossArt, number> = {
+  mother: 1.32,
+  powerhouse: 1,
+  nerve: 1.45,
+  fortress: 1.12,
+  primal: 1.18,
+};
+
 const cache = new Map<string, HTMLCanvasElement | null>();
 
-export function cellSprite(kind: CellKind, color: string, style: CellStyle): HTMLCanvasElement | null {
-  const key = `${kind}|${color}|${style}`;
+export function cellSprite(kind: CellKind, color: string, style: CellStyle, boss?: BossArt): HTMLCanvasElement | null {
+  const key = `${kind}|${color}|${style}|${boss ?? ''}`;
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
   if (cache.size > 64) cache.clear();
@@ -47,7 +56,8 @@ export function cellSprite(kind: CellKind, color: string, style: CellStyle): HTM
       g.translate(size / 2, size / 2);
       g.lineCap = 'round';
       g.lineJoin = 'round';
-      paint(g, kind, palette(color, style), style, hash(key));
+      if (boss) paintBoss(g, boss, palette(bossTint(color, style, boss), style), style, hash(key));
+      else paint(g, kind, palette(color, style), style, hash(key));
     } else {
       canvas = null;
     }
@@ -409,7 +419,7 @@ function paint(g: Ctx, kind: CellKind, pal: Palette, style: CellStyle, seed: num
   }
 }
 
-function paintMito(g: Ctx, R: number, pal: Palette, rand: () => number, enemy: boolean): void {
+function paintMito(g: Ctx, R: number, pal: Palette, rand: () => number, enemy: boolean, folds = 6): void {
   // Längliche Kapsel mit Doppelmembran und gefalteten Cristae.
   const rx = R * 1.32;
   const ry = R * 0.74;
@@ -454,7 +464,6 @@ function paintMito(g: Ctx, R: number, pal: Palette, rand: () => number, enemy: b
   g.ellipse(0, 0, rx - R * 0.14, ry - R * 0.14, 0, 0, TWO_PI);
   g.clip();
   const amp = ry * 0.72;
-  const folds = 6;
   const x0 = -rx;
   const x1 = rx;
   g.beginPath();
@@ -480,57 +489,246 @@ function paintMito(g: Ctx, R: number, pal: Palette, rand: () => number, enemy: b
   g.stroke();
 }
 
+/** Verästelter Fortsatz (Dendrit), verjüngt sich in zwei Stufen; Endpunkte landen in `tips`. */
+function dendrite(
+  g: Ctx,
+  x: number,
+  y: number,
+  ang: number,
+  len: number,
+  width: number,
+  depth: number,
+  pal: Palette,
+  rand: () => number,
+  tips: [number, number][],
+): void {
+  const bend = (rand() - 0.5) * 0.5;
+  const ex = x + Math.cos(ang) * len;
+  const ey = y + Math.sin(ang) * len;
+  const cx = x + Math.cos(ang + bend) * len * 0.5;
+  const cy = y + Math.sin(ang + bend) * len * 0.5;
+  g.strokeStyle = pal.rim;
+  g.lineWidth = width;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.quadraticCurveTo(cx, cy, (cx + ex) / 2, (cy + ey) / 2);
+  g.stroke();
+  g.lineWidth = width * 0.65;
+  g.beginPath();
+  g.moveTo((cx + ex) / 2, (cy + ey) / 2);
+  g.lineTo(ex, ey);
+  g.stroke();
+  g.strokeStyle = css(mixRgb(pal.base, WHITE, 0.55), 0.8);
+  g.lineWidth = width * 0.3;
+  g.beginPath();
+  g.moveTo(x, y);
+  g.quadraticCurveTo(cx, cy, ex, ey);
+  g.stroke();
+  if (depth > 0) {
+    dendrite(g, ex, ey, ang - 0.5 - rand() * 0.2, len * 0.58, width * 0.55, depth - 1, pal, rand, tips);
+    dendrite(g, ex, ey, ang + 0.45 + rand() * 0.2, len * 0.5, width * 0.55, depth - 1, pal, rand, tips);
+  } else {
+    tips.push([ex, ey]);
+  }
+}
+
+/** Köpfchen an den Dendritenenden (Gegner). */
+function dendriteKnobs(g: Ctx, tips: [number, number][], pal: Palette): void {
+  g.fillStyle = pal.mid;
+  g.strokeStyle = pal.rim;
+  g.lineWidth = ART_R * 0.014;
+  for (const [x, y] of tips) {
+    g.beginPath();
+    g.arc(x, y, ART_R * 0.04, 0, TWO_PI);
+    g.fill();
+    g.stroke();
+  }
+}
+
 function paintSynapse(g: Ctx, R: number, pal: Palette, rand: () => number, enemy: boolean): void {
   // Nervenzelle: verästelte Dendriten um einen runden Zellkörper.
   const body = R * 0.8;
   const tips: [number, number][] = [];
-  const branch = (x: number, y: number, ang: number, len: number, width: number, depth: number): void => {
-    const bend = (rand() - 0.5) * 0.5;
-    const ex = x + Math.cos(ang) * len;
-    const ey = y + Math.sin(ang) * len;
-    const cx = x + Math.cos(ang + bend) * len * 0.5;
-    const cy = y + Math.sin(ang + bend) * len * 0.5;
-    // Verjüngung in zwei Stufen
-    g.strokeStyle = pal.rim;
-    g.lineWidth = width;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.quadraticCurveTo(cx, cy, (cx + ex) / 2, (cy + ey) / 2);
-    g.stroke();
-    g.lineWidth = width * 0.65;
-    g.beginPath();
-    g.moveTo((cx + ex) / 2, (cy + ey) / 2);
-    g.lineTo(ex, ey);
-    g.stroke();
-    g.strokeStyle = css(mixRgb(pal.base, WHITE, 0.55), 0.8);
-    g.lineWidth = width * 0.3;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.quadraticCurveTo(cx, cy, ex, ey);
-    g.stroke();
-    if (depth > 0) {
-      branch(ex, ey, ang - 0.5 - rand() * 0.2, len * 0.58, width * 0.55, depth - 1);
-      branch(ex, ey, ang + 0.45 + rand() * 0.2, len * 0.5, width * 0.55, depth - 1);
-    } else {
-      tips.push([ex, ey]);
-    }
-  };
   const arms = 7;
   for (let i = 0; i < arms; i++) {
     const a = (i / arms) * TWO_PI + rand() * 0.35;
-    branch(Math.cos(a) * body * 0.7, Math.sin(a) * body * 0.7, a, R * 0.62, R * 0.2, 2);
+    dendrite(g, Math.cos(a) * body * 0.7, Math.sin(a) * body * 0.7, a, R * 0.62, R * 0.2, 2, pal, rand, tips);
   }
-  if (enemy) {
-    g.fillStyle = pal.mid;
-    g.strokeStyle = pal.rim;
-    g.lineWidth = R * 0.014;
-    for (const [x, y] of tips) {
-      g.beginPath();
-      g.arc(x, y, R * 0.04, 0, TWO_PI);
-      g.fill();
-      g.stroke();
-    }
-  }
+  if (enemy) dendriteKnobs(g, tips, pal);
   cellBody(g, 0, 0, body, pal, rand, 50);
   innerNucleus(g, 0, 0, body * 0.4, pal);
+}
+
+// ---------------------------------------------------------------------------
+// Bosse (Bild 3): 1,7× so groß, 2–3 Membranschichten, kreisende Organellen, ruhige Mitte.
+
+/** Gegnerische Bosse tragen je eine eigene Tönung; erobert zeigen sie die Spielerfarbe. */
+function bossTint(color: string, style: CellStyle, boss: BossArt): string {
+  if (style !== 'enemy') return color;
+  const tint: Partial<Record<BossArt, [string, number]>> = {
+    powerhouse: ['#e0782b', 0.45],
+    fortress: ['#7c3aed', 0.3],
+    primal: ['#7c4a1e', 0.35],
+  };
+  const t = tint[boss];
+  if (!t) return color;
+  const c = mixRgb(rgbOf(color), rgbOf(t[0]), t[1]);
+  return '#' + c.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+}
+
+/** Zarte äußere Membranschichten. */
+function outerLayers(g: Ctx, r: number, pal: Palette, rand: () => number, layers: number): void {
+  for (let i = 1; i <= layers; i++) {
+    blobPath(g, 0, 0, r * (1 + i * 0.07), rand);
+    g.strokeStyle = css(pal.base, 0.32 - i * 0.08);
+    g.lineWidth = r * 0.025;
+    g.stroke();
+  }
+}
+
+/** Kleine Organellen, die eng um den Boss kreisen (das Bild dreht sich mit der Zelle). */
+function orbiters(g: Ctx, d: number, pal: Palette, rand: () => number, count: number): void {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * TWO_PI + rand() * 0.4;
+    const x = Math.cos(a) * d * (1 + rand() * 0.05);
+    const y = Math.sin(a) * d * (1 + rand() * 0.05);
+    const rr = ART_R * (0.035 + rand() * 0.03);
+    g.fillStyle = pal.vacuole;
+    g.strokeStyle = pal.rim;
+    g.lineWidth = ART_R * 0.012;
+    g.beginPath();
+    g.ellipse(x, y, rr * 1.3, rr, a, 0, TWO_PI);
+    g.fill();
+    g.stroke();
+  }
+}
+
+function paintBoss(g: Ctx, boss: BossArt, pal: Palette, style: CellStyle, seed: number): void {
+  const rand = rng(seed);
+  const R = ART_R;
+  const enemy = style === 'enemy';
+  switch (boss) {
+    case 'mother': {
+      // Sehr große Zelle, ringsum knospen viele Tochterzellen.
+      const r = R * 0.9;
+      outerLayers(g, r, pal, rand, 2);
+      const buds = 8;
+      for (let i = 0; i < buds; i++) {
+        const a = (i / buds) * TWO_PI + rand() * 0.25;
+        const br = R * (0.17 + rand() * 0.1);
+        const d = r + br * 0.6;
+        const x = Math.cos(a) * d;
+        const y = Math.sin(a) * d;
+        if (enemy) microvilli(g, (b) => [x + Math.cos(b) * br, y + Math.sin(b) * br, Math.cos(b), Math.sin(b)], br * 0.9, pal, rand, 7);
+        cellBody(g, x, y, br, pal, rand, 8);
+        innerNucleus(g, x, y, br * 0.4, pal);
+      }
+      cellBody(g, 0, 0, r, pal, rand, 110);
+      g.strokeStyle = css(pal.base, 0.45);
+      g.lineWidth = R * 0.02;
+      g.beginPath();
+      g.arc(0, 0, r * 0.84, 0, TWO_PI);
+      g.stroke();
+      innerNucleus(g, 0, 0, r * 0.42, pal);
+      return;
+    }
+    case 'powerhouse': {
+      // Riesiges Mitochondrium mit dichten Cristae und zusätzlicher Hülle.
+      g.save();
+      g.scale(1.12, 1.12);
+      paintMito(g, R * 0.86, pal, rand, enemy, 9);
+      g.restore();
+      g.beginPath();
+      g.ellipse(0, 0, R * 1.32, R * 0.8, 0, 0, TWO_PI);
+      g.strokeStyle = css(pal.base, 0.28);
+      g.lineWidth = R * 0.03;
+      g.stroke();
+      // Ruhige, dunklere Mitte für die Zahl
+      innerNucleus(g, 0, 0, R * 0.42, pal);
+      return;
+    }
+    case 'nerve': {
+      // Großer Nervenknoten: viele lange, verzweigte Dendriten.
+      const body = R * 0.8;
+      const tips: [number, number][] = [];
+      for (let i = 0; i < 11; i++) {
+        const a = (i / 11) * TWO_PI + rand() * 0.3;
+        dendrite(g, Math.cos(a) * body * 0.75, Math.sin(a) * body * 0.75, a, R * 0.5, R * 0.16, 3, pal, rand, tips);
+      }
+      if (enemy) dendriteKnobs(g, tips, pal);
+      outerLayers(g, body, pal, rand, 2);
+      cellBody(g, 0, 0, body, pal, rand, 70);
+      innerNucleus(g, 0, 0, body * 0.45, pal);
+      return;
+    }
+    case 'fortress': {
+      // Vieleckige, vielschichtige Wand um ein dichtes Inneres.
+      const r = R;
+      const corners = 10;
+      const poly = (k: number): void => {
+        g.beginPath();
+        for (let i = 0; i <= corners; i++) {
+          const a = (i / corners) * TWO_PI + 0.15;
+          const x = Math.cos(a) * r * k;
+          const y = Math.sin(a) * r * k;
+          if (i === 0) g.moveTo(x, y);
+          else g.lineTo(x, y);
+        }
+        g.closePath();
+      };
+      if (enemy) microvilli(g, circleOutline(r), R, pal, rand, 26);
+      poly(1);
+      g.fillStyle = pal.light;
+      g.fill();
+      for (const k of [1, 0.92, 0.84, 0.76]) {
+        poly(k);
+        g.strokeStyle = k === 1 ? pal.rim : css(pal.base, 0.42);
+        g.lineWidth = k === 1 ? R * 0.05 : R * 0.03;
+        g.stroke();
+      }
+      const inner = r * 0.68;
+      blobPath(g, 0, 0, inner, rand);
+      bodyFill(g, 0, 0, inner, pal, true);
+      granules(g, 0, 0, inner, pal, rand, 90, 0.4);
+      membrane(g, 0, 0, inner, pal, rand, 0.06);
+      innerNucleus(g, 0, 0, inner * 0.45, pal);
+      return;
+    }
+    case 'primal': {
+      // Gewaltiger Zellkern: dreifache Hülle, Porenkranz, Kernkörperchen.
+      const r = R;
+      if (enemy) microvilli(g, circleOutline(r * 1.04), R, pal, rand, 34);
+      outerLayers(g, r, pal, rand, 1);
+      blobPath(g, 0, 0, r, rand);
+      bodyFill(g, 0, 0, r, pal, true);
+      granules(g, 0, 0, r, pal, rand, 70);
+      for (const k of [1, 0.86, 0.72]) {
+        g.strokeStyle = k === 1 ? pal.rim : css(pal.dark, 0.45);
+        g.lineWidth = R * (k === 1 ? 0.05 : 0.025);
+        g.beginPath();
+        g.arc(0, 0, r * k, 0, TWO_PI);
+        g.stroke();
+      }
+      for (let i = 0; i < 30; i++) {
+        const a = (i / 30) * TWO_PI;
+        g.fillStyle = pal.light;
+        g.strokeStyle = pal.rim;
+        g.lineWidth = R * 0.014;
+        g.beginPath();
+        g.arc(Math.cos(a) * r * 0.93, Math.sin(a) * r * 0.93, R * 0.035, 0, TWO_PI);
+        g.fill();
+        g.stroke();
+      }
+      const nucleolus = g.createRadialGradient(-r * 0.25, -r * 0.2, 0, -r * 0.25, -r * 0.2, r * 0.24);
+      nucleolus.addColorStop(0, css(pal.dark, 0.85));
+      nucleolus.addColorStop(1, css(pal.dark, 0.3));
+      g.fillStyle = nucleolus;
+      g.beginPath();
+      g.arc(-r * 0.25, -r * 0.2, r * 0.22, 0, TWO_PI);
+      g.fill();
+      innerNucleus(g, 0, 0, r * 0.4, pal);
+      orbiters(g, r * 1.2, pal, rand, 7);
+      return;
+    }
+  }
 }

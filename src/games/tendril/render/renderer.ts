@@ -1,11 +1,11 @@
 import { DISPLAY_STACK } from '../ui/fonts';
 import { curvePoint, tentacleCurve, type Curve, type Vec } from '../geometry';
-import { RULES, cellRadius } from '../rules';
+import { RULES, displayRadius } from '../rules';
 import type { Cell, Faction, GameEvent, GameState, Tentacle } from '../types';
 import { FINALE_CHARGE, FINALE_FLIGHT, capacityOf, getTentacle, isHidden } from '../engine';
 import { forEachTrailPoint, TRAIL_LIFETIME, type CutGesture, type InputController } from '../input/controller';
 import { COLORS } from './background';
-import { ART_R, KIND_REACH, cellSprite, glossSprite, type CellStyle } from './cell-art';
+import { ART_R, BOSS_REACH, KIND_REACH, cellSprite, glossSprite, type CellStyle } from './cell-art';
 import { ParticleSystem } from '../../../core-framework/render/particles';
 
 /** Liest die Farben jedes Mal frisch, damit ein Skin-Wechsel sofort wirkt. */
@@ -62,6 +62,7 @@ export class Renderer {
   private readonly curve: Curve = { x0: 0, y0: 0, cx: 0, cy: 0, x1: 0, y1: 0 };
   private readonly p: Vec = { x: 0, y: 0 };
   private readonly q: Vec = { x: 0, y: 0 };
+  private readonly p2: Vec = { x: 0, y: 0 };
   /** Geglättete Radien, damit Zellen weich wachsen und schrumpfen. */
   private readonly radii: number[] = [];
   /** Kurzes Aufleuchten nach Übernahme / Treffer. */
@@ -225,7 +226,7 @@ export class Renderer {
     this.particles.update(dt);
     const k = 1 - Math.exp(-10 * dt);
     for (const c of state.cells) {
-      const target = cellRadius(c.energy);
+      const target = displayRadius(c);
       const r = this.radii[c.id];
       this.radii[c.id] = r === undefined ? target : r + (target - r) * k;
       const f = this.flash[c.id];
@@ -313,6 +314,17 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(c.x, c.y, R, 0, TWO_PI);
       ctx.fill();
+      // Strahlenkranz beim Aufladen (Bild 5)
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TWO_PI + f.t * 1.5;
+        const len = R * (0.25 + 0.2 * Math.sin(i * 2.7 + f.t * 20));
+        ctx.moveTo(c.x + Math.cos(a) * r * 1.05, c.y + Math.sin(a) * r * 1.05);
+        ctx.lineTo(c.x + Math.cos(a) * (r * 1.05 + len), c.y + Math.sin(a) * (r * 1.05 + len));
+      }
+      ctx.stroke();
       ctx.globalAlpha = 1;
     }
     if (f.t < FINALE_CHARGE || f.sources.length === 0) return;
@@ -327,6 +339,22 @@ export class Renderer {
       const side = i % 2 === 0 ? 1 : -1;
       const cx = (src.x + dst.x) / 2 - (dy / len) * len * 0.28 * side;
       const cy = (src.y + dst.y) / 2 + (dx / len) * len * 0.28 * side;
+      // Leuchtspur auf dem Bogen hinter dem Geschoss
+      const e = k * k * (3 - 2 * k);
+      ctx.strokeStyle = '#ffffff';
+      ctx.globalAlpha = 0.6 * (1 - k * 0.5);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let s = 0; s <= 20; s++) {
+        const p = Math.max(0, e - 0.35) + (Math.min(e, 1) - Math.max(0, e - 0.35)) * (s / 20);
+        const u = 1 - p;
+        const x = u * u * src.x + 2 * u * p * cx + p * p * dst.x;
+        const y = u * u * src.y + 2 * u * p * cy + p * p * dst.y;
+        if (s === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
       for (let j = 4; j >= 0; j--) {
         const p = Math.max(0, k * k * (3 - 2 * k) - j * 0.045);
         const u = 1 - p;
@@ -350,6 +378,8 @@ export class Renderer {
     }
   }
 
+
+  /** Kettenblitz (Bild 5): hell leuchtende, verzweigte Entladung zwischen zwei Zellen. */
   private drawBolts(ctx: CanvasRenderingContext2D): void {
     for (const b of this.bolts) {
       if (!b.active) continue;
@@ -359,28 +389,56 @@ export class Renderer {
       const len = Math.hypot(dx, dy) || 1;
       const nx = -dy / len;
       const ny = dx / len;
-      ctx.beginPath();
-      ctx.moveTo(b.x0, b.y0);
-      const segments = 7;
+      const segments = 9;
+      const pts: Vec[] = [{ x: b.x0, y: b.y0 }];
       for (let i = 1; i < segments; i++) {
         const f = i / segments;
-        const jitter = Math.sin(b.seed + i * 12.9898) * 26;
-        ctx.lineTo(b.x0 + dx * f + nx * jitter, b.y0 + dy * f + ny * jitter);
+        const jitter = Math.sin(b.seed + i * 12.9898) * 24 * Math.sin(f * Math.PI);
+        pts.push({ x: b.x0 + dx * f + nx * jitter, y: b.y0 + dy * f + ny * jitter });
       }
-      ctx.lineTo(b.x1, b.y1);
-      ctx.globalAlpha = k;
+      pts.push({ x: b.x1, y: b.y1 });
+      // Ein Seitenast zweigt im mittleren Drittel ab.
+      const forkAt = pts[3 + (Math.floor(b.seed) % 3)]!;
+      const side = Math.sin(b.seed * 3.1) > 0 ? 1 : -1;
+      const forkLen = len * 0.28;
+      const fx = forkAt.x + (dx / len) * forkLen * 0.5 + nx * forkLen * side;
+      const fy = forkAt.y + (dy / len) * forkLen * 0.5 + ny * forkLen * side;
+      const path = (): void => {
+        ctx.beginPath();
+        ctx.moveTo(pts[0]!.x, pts[0]!.y);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i]!.x, pts[i]!.y);
+        ctx.moveTo(forkAt.x, forkAt.y);
+        ctx.lineTo((forkAt.x + fx) / 2 + nx * 8 * side, (forkAt.y + fy) / 2 + ny * 8 * side);
+        ctx.lineTo(fx, fy);
+      };
+      path();
       ctx.strokeStyle = b.color;
-      ctx.lineWidth = 10;
+      ctx.globalAlpha = k * 0.25;
+      ctx.lineWidth = 20;
+      ctx.stroke();
+      ctx.globalAlpha = k * 0.8;
+      ctx.lineWidth = 7;
       ctx.stroke();
       ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3.5;
+      ctx.globalAlpha = k;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
+      // Leuchtpunkte an den Enden
+      for (const pt of [pts[0]!, pts[pts.length - 1]!]) {
+        const g = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, 22);
+        g.addColorStop(0, 'rgba(255,255,255,0.9)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 22, 0, TWO_PI);
+        ctx.fill();
+      }
       ctx.globalAlpha = 1;
     }
   }
 
   private radiusOf(c: Cell): number {
-    return this.radii[c.id] ?? cellRadius(c.energy);
+    return this.radii[c.id] ?? displayRadius(c);
   }
 
   private setCurve(state: GameState, t: Tentacle): Curve {
@@ -410,8 +468,11 @@ export class Renderer {
     ctx.strokeStyle = color;
     if (trail === 'glow') {
       // Leuchtranken: breiter, weicher Schein (ohne teures shadowBlur).
-      ctx.globalAlpha = 0.1 + 0.04 * Math.sin(time * 3 + t.id);
-      ctx.lineWidth = TENTACLE_WIDTH * 3.6;
+      ctx.globalAlpha = 0.08 + 0.04 * Math.sin(time * 3 + t.id);
+      ctx.lineWidth = TENTACLE_WIDTH * 4.6;
+      ctx.stroke();
+      ctx.globalAlpha = 0.16 + 0.05 * Math.sin(time * 3 + t.id);
+      ctx.lineWidth = TENTACLE_WIDTH * 2.8;
       ctx.stroke();
     }
     // Zellstrang: zarter Saum, gefärbter Strang, heller Kern (wie Plasma unter dem Mikroskop).
@@ -427,15 +488,30 @@ export class Renderer {
     ctx.stroke();
     ctx.strokeStyle = color;
     if (trail === 'flow') {
-      // Strömung: Lichtwellen laufen von der Startzelle zum Ziel.
+      // Strömung (Bild 5): feine Lichtwellen schlängeln sich am Strang entlang zum Ziel.
       ctx.save();
-      ctx.setLineDash([14, 22]);
-      ctx.lineDashOffset = -time * 90;
       ctx.strokeStyle = '#ffffff';
-      ctx.globalAlpha = 0.45;
-      ctx.lineWidth = TENTACLE_WIDTH * 0.5;
-      ctx.lineCap = 'round';
-      ctx.stroke();
+      ctx.lineWidth = 2;
+      const steps = Math.max(8, Math.ceil(extent / 10));
+      for (const [amp, freq, alpha] of [
+        [TENTACLE_WIDTH * 0.9, 0.05, 0.6],
+        [TENTACLE_WIDTH * 1.4, 0.035, 0.35],
+      ] as const) {
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const u = (i / steps) * tEnd;
+          const pt = curvePoint(c, u, this.q);
+          const nxt = curvePoint(c, Math.min(1, u + 0.01), this.p2);
+          const dl = Math.hypot(nxt.x - pt.x, nxt.y - pt.y) || 1;
+          const o = Math.sin(u * t.length * freq - time * 6) * amp;
+          const x = pt.x - ((nxt.y - pt.y) / dl) * o;
+          const y = pt.y + ((nxt.x - pt.x) / dl) * o;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -456,11 +532,25 @@ export class Renderer {
     ctx.globalAlpha = 1;
 
     // Spitze eines wachsenden Tentakels
+    // Spitze eines wachsenden Tentakels: abgerundetes Ende mit hellem Bläschen (Bild 5)
     if (t.state === 'growing') {
+      const glow = ctx.createRadialGradient(tip.x, tip.y, 0, tip.x, tip.y, TENTACLE_WIDTH * 2.2);
+      glow.addColorStop(0, 'rgba(255,255,255,0.7)');
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, TENTACLE_WIDTH * 2.2, 0, TWO_PI);
+      ctx.fill();
       ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.arc(tip.x, tip.y, TENTACLE_WIDTH * 0.9, 0, TWO_PI);
+      ctx.arc(tip.x, tip.y, TENTACLE_WIDTH * 0.95, 0, TWO_PI);
       ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.arc(tip.x, tip.y, TENTACLE_WIDTH * 0.5, 0, TWO_PI);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
 
     // Energiepunkte: jeder Punkt = 1 Energie. Der Tentakel wölbt sich pulsierend um jeden Punkt.
@@ -470,7 +560,13 @@ export class Renderer {
         const pos = Math.min(t.packets[i] as number, t.length);
         const pt = curvePoint(c, pos / t.length, this.q);
         const pulse = 0.5 + 0.5 * Math.sin(time * 11 - pos * 0.045);
+        // Weicher Schein um jedes Bläschen
         ctx.fillStyle = color;
+        ctx.globalAlpha = 0.18;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, TENTACLE_WIDTH * 1.7, 0, TWO_PI);
+        ctx.fill();
+        ctx.globalAlpha = 1;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, TENTACLE_WIDTH * (0.85 + 0.35 * pulse), 0, TWO_PI);
         ctx.fill();
@@ -510,6 +606,18 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 9 * wobble, 0, TWO_PI);
       ctx.stroke();
+      // Funken (Bild 5): kurze Strahlen, die um den Kontaktpunkt flackern.
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.047 + time * 2.3 + t.id;
+        const r0 = 10 + 3 * Math.sin(time * 17 + i);
+        const r1 = r0 + 7 + 6 * (0.5 + 0.5 * Math.sin(time * 23 + i * 2.1));
+        ctx.moveTo(pt.x + Math.cos(a) * r0, pt.y + Math.sin(a) * r0);
+        ctx.lineTo(pt.x + Math.cos(a) * r1, pt.y + Math.sin(a) * r1);
+      }
+      ctx.stroke();
     }
   }
 
@@ -531,12 +639,33 @@ export class Renderer {
         ctx.arc(pt.x, pt.y, r * (1 - i * 0.18), 0, TWO_PI);
         ctx.fill();
       }
+      // Feine Tröpfchen hinter dem Stoß (Bild 5)
+      ctx.fillStyle = color;
+      for (let i = 0; i < 8; i++) {
+        const pt = curvePoint(c, Math.max(0, k - 0.03 - i * 0.022), this.p);
+        const off = Math.sin(b.from * 7 + i * 2.7) * r * 0.6;
+        ctx.globalAlpha = 0.5 - i * 0.05;
+        ctx.beginPath();
+        ctx.arc(pt.x + off, pt.y - off * 0.5, 2.5 + (i % 3), 0, TWO_PI);
+        ctx.fill();
+      }
       const head = curvePoint(c, k, this.p);
+      const glow = ctx.createRadialGradient(head.x, head.y, r * 0.6, head.x, head.y, r * 1.7);
+      glow.addColorStop(0, color);
+      glow.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, r * 1.7, 0, TWO_PI);
+      ctx.fill();
       ctx.globalAlpha = 1;
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.arc(head.x, head.y, r, 0, TWO_PI);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
       // Bläschen-Glanz
       const shine = ctx.createRadialGradient(head.x - r * 0.35, head.y - r * 0.4, 0, head.x - r * 0.35, head.y - r * 0.4, r * 0.9);
       shine.addColorStop(0, 'rgba(255,255,255,0.55)');
@@ -552,15 +681,16 @@ export class Renderer {
     }
   }
 
-  /** Halten-Ziel: kreisender gestrichelter Ring; Halte-Fortschritt des Halters als Bogen. */
+
+  /** Halten-Ziel (Bild 4): gestrichelter Ring; Halte-Fortschritt als leuchtender Bogen des Halters. */
   private drawGoalMarker(ctx: CanvasRenderingContext2D, state: GameState, c: Cell, r: number, time: number): void {
     if (state.goal.type !== 'hold') return;
-    const R = r + 16;
+    const R = r + 18;
     ctx.save();
-    ctx.strokeStyle = COLORS.ink;
-    ctx.globalAlpha = 0.45;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([10, 9]);
+    ctx.strokeStyle = 'rgba(140, 128, 114, 0.75)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.setLineDash([12, 12]);
     ctx.lineDashOffset = -time * 18;
     ctx.beginPath();
     ctx.arc(c.x, c.y, R, 0, TWO_PI);
@@ -568,35 +698,41 @@ export class Renderer {
     const k = Math.min(1, state.holdTime / state.goal.seconds);
     if (k > 0 && state.holdOwner) {
       // Der Bogen zeigt, wer gerade hält: in der Farbe des Halters, beim Gegner als Warnung.
+      const color = FACTION_COLOR[state.holdOwner];
       ctx.setLineDash([]);
-      ctx.globalAlpha = 0.95;
-      ctx.strokeStyle = FACTION_COLOR[state.holdOwner];
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
+      ctx.strokeStyle = color;
       ctx.beginPath();
       ctx.arc(c.x, c.y, R, -Math.PI / 2, -Math.PI / 2 + k * TWO_PI);
+      ctx.globalAlpha = 0.22;
+      ctx.lineWidth = 18;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 9;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  /** Zellwände: dicker, abgerundeter Balken mit Faser-Strichen (Zellulose). */
-  /** Nebelfelder: weiche, langsam treibende graue Schwaden über Tentakeln, unter den Zellen. */
+  /** Nebelfelder (Bild 4): weiche, wolkige Schwaden in warmem Grau, treiben langsam. */
   private drawFog(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
     if (state.fog.length === 0) return;
     ctx.save();
     for (let i = 0; i < state.fog.length; i++) {
       const z = state.fog[i]!;
-      for (let k = 0; k < 5; k++) {
-        const a = k * 1.26 + i;
-        const drift = time * 0.15 + k;
-        const x = z.x + Math.cos(a + Math.sin(drift) * 0.3) * z.r * 0.35;
-        const y = z.y + Math.sin(a + Math.cos(drift) * 0.3) * z.r * 0.35;
-        const rr = z.r * (0.7 + (k % 2) * 0.12);
+      for (let k = 0; k < 9; k++) {
+        const a = k * 0.7 + i;
+        const drift = time * 0.12 + k * 0.9;
+        const spread = k === 0 ? 0 : z.r * (0.3 + (k % 3) * 0.12);
+        const x = z.x + Math.cos(a + Math.sin(drift) * 0.25) * spread;
+        const y = z.y + Math.sin(a + Math.cos(drift) * 0.25) * spread * 0.8;
+        const rr = z.r * (k === 0 ? 0.85 : 0.45 + (k % 2) * 0.12);
         const g = ctx.createRadialGradient(x, y, 0, x, y, rr);
-        g.addColorStop(0, 'rgba(176, 164, 144, 0.42)');
-        g.addColorStop(0.7, 'rgba(176, 164, 144, 0.26)');
-        g.addColorStop(1, 'rgba(176, 164, 144, 0)');
+        g.addColorStop(0, 'rgba(184, 174, 162, 0.36)');
+        g.addColorStop(0.6, 'rgba(184, 174, 162, 0.22)');
+        g.addColorStop(1, 'rgba(184, 174, 162, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(x, y, rr, 0, TWO_PI);
@@ -626,38 +762,60 @@ export class Renderer {
     ctx.restore();
   }
 
-  /** Säurezonen: gelbgrüne, leicht pulsierende Flecken mit aufsteigenden Bläschen. */
+
+  /** Säurezonen (Bild 4): gelbgrüner, leicht welliger Fleck, gestrichelter Saum, Bläschen. */
   private drawAcid(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
     if (state.acid.length === 0) return;
     ctx.save();
     for (let i = 0; i < state.acid.length; i++) {
       const z = state.acid[i]!;
-      const pulse = 1 + Math.sin(time * 1.6 + i) * 0.02;
-      const g = ctx.createRadialGradient(z.x, z.y, z.r * 0.2, z.x, z.y, z.r * pulse);
-      g.addColorStop(0, 'rgba(190, 220, 40, 0.34)');
-      g.addColorStop(0.8, 'rgba(170, 205, 30, 0.26)');
-      g.addColorStop(1, 'rgba(150, 190, 20, 0.08)');
+      const blob = (scale: number): void => {
+        ctx.beginPath();
+        for (let k = 0; k <= 48; k++) {
+          const a = (k / 48) * TWO_PI;
+          const w = 1 + 0.05 * Math.sin(3 * a + i * 1.7 + time * 0.6) + 0.03 * Math.sin(5 * a + i);
+          const x = z.x + Math.cos(a) * z.r * w * scale;
+          const y = z.y + Math.sin(a) * z.r * w * scale;
+          if (k === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      };
+      const g = ctx.createRadialGradient(z.x - z.r * 0.2, z.y - z.r * 0.2, z.r * 0.1, z.x, z.y, z.r * 1.05);
+      g.addColorStop(0, 'rgba(232, 240, 90, 0.42)');
+      g.addColorStop(0.65, 'rgba(196, 220, 40, 0.38)');
+      g.addColorStop(1, 'rgba(160, 196, 20, 0.22)');
+      blob(1);
       ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(z.x, z.y, z.r * pulse, 0, TWO_PI);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(132, 160, 20, 0.55)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 9]);
+      ctx.strokeStyle = 'rgba(214, 232, 80, 0.55)';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(132, 160, 20, 0.6)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([10, 8]);
       ctx.lineDashOffset = -time * 8;
       ctx.stroke();
       ctx.setLineDash([]);
-      // Bläschen: steigen in einer Schleife auf und verblassen.
-      ctx.fillStyle = 'rgba(132, 160, 20, 0.45)';
-      for (let k = 0; k < 7; k++) {
-        const phase = (time * 0.35 + k / 7 + i * 0.13) % 1;
+      // Bläschen mit Glanz: steigen auf und verblassen; einige perlen über den Rand hinaus.
+      for (let k = 0; k < 10; k++) {
+        const phase = (time * 0.3 + k / 10 + i * 0.13) % 1;
         const ang = k * 2.39 + i;
-        const rad = z.r * (0.25 + ((k * 37) % 50) / 100);
+        const rad = z.r * (k < 7 ? 0.2 + ((k * 37) % 55) / 100 : 1.02 + (k % 3) * 0.06);
         const bx = z.x + Math.cos(ang) * rad;
-        const by = z.y + Math.sin(ang) * rad * 0.6 - phase * z.r * 0.35;
-        ctx.globalAlpha = 1 - phase;
+        const by = z.y + Math.sin(ang) * rad * (k < 7 ? 0.65 : 1) - (k < 7 ? phase * z.r * 0.3 : 0);
+        const br = k < 7 ? 3.5 + (k % 3) * 2.5 : 2.5 + (k % 2) * 1.5;
+        ctx.globalAlpha = k < 7 ? 1 - phase : 0.5 + 0.4 * Math.sin(time * 2 + k);
+        ctx.fillStyle = 'rgba(214, 232, 80, 0.55)';
+        ctx.strokeStyle = 'rgba(132, 160, 20, 0.7)';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.arc(bx, by, 3 + (k % 3) * 2, 0, TWO_PI);
+        ctx.arc(bx, by, br, 0, TWO_PI);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.beginPath();
+        ctx.arc(bx - br * 0.35, by - br * 0.35, br * 0.3, 0, TWO_PI);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
@@ -665,33 +823,54 @@ export class Renderer {
     ctx.restore();
   }
 
-  /** Membranen: halbdurchsichtiges Band mit wandernden Pfeilen in Durchlassrichtung. */
+
+  /** Membranen (Bild 4): violettes Lipid-Band mit Zellstruktur und hellen, wandernden Winkeln. */
   private drawMembranes(ctx: CanvasRenderingContext2D, state: GameState, time: number): void {
     if (state.membranes.length === 0) return;
     ctx.save();
     ctx.lineCap = 'round';
     for (const m of state.membranes) {
-      ctx.strokeStyle = 'rgba(124, 58, 237, 0.22)';
-      ctx.lineWidth = 30;
+      const len = Math.hypot(m.x2 - m.x1, m.y2 - m.y1) || 1;
+      const ux = (m.x2 - m.x1) / len;
+      const uy = (m.y2 - m.y1) / len;
+      const half = 17;
       ctx.beginPath();
       ctx.moveTo(m.x1, m.y1);
       ctx.lineTo(m.x2, m.y2);
+      ctx.strokeStyle = 'rgba(124, 58, 237, 0.32)';
+      ctx.lineWidth = half * 2 + 4;
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(124, 58, 237, 0.7)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([12, 8]);
+      ctx.strokeStyle = 'rgba(196, 170, 250, 0.7)';
+      ctx.lineWidth = half * 2 - 2;
       ctx.stroke();
-      ctx.setLineDash([]);
-      // Pfeile (Winkel) in Durchlassrichtung, leicht wandernd.
-      const len = Math.hypot(m.x2 - m.x1, m.y2 - m.y1);
-      const ux = (m.x2 - m.x1) / len;
-      const uy = (m.y2 - m.y1) / len;
-      const shift = Math.sin(time * 3) * 3;
-      ctx.strokeStyle = 'rgba(91, 33, 182, 0.85)';
+      // Lipid-Körnchen (fest pro Membran, damit nichts flimmert)
+      ctx.fillStyle = 'rgba(124, 58, 237, 0.28)';
+      ctx.beginPath();
+      for (let d = 6, k = 0; d < len - 6; d += 7, k++) {
+        const o = (((k * 73) % 100) / 100 - 0.5) * half * 1.5;
+        const x = m.x1 + ux * d + m.nx * o;
+        const y = m.y1 + uy * d + m.ny * o;
+        const rr = 2 + (k % 3);
+        ctx.moveTo(x + rr, y);
+        ctx.arc(x, y, rr, 0, TWO_PI);
+      }
+      ctx.fill();
+      // Kanten
+      ctx.strokeStyle = 'rgba(124, 58, 237, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (const k of [-1, 1]) {
+        ctx.moveTo(m.x1 + m.nx * half * k, m.y1 + m.ny * half * k);
+        ctx.lineTo(m.x2 + m.nx * half * k, m.y2 + m.ny * half * k);
+      }
+      ctx.stroke();
+      // Winkel in Durchlassrichtung, wandern langsam mit.
+      const shift = ((time * 10) % 12) - 6;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
       ctx.lineWidth = 4;
       ctx.lineJoin = 'round';
       ctx.beginPath();
-      for (let d = 28; d < len - 14; d += 48) {
+      for (let d = 22; d < len - 14; d += 34) {
         const cx = m.x1 + ux * d + m.nx * shift;
         const cy = m.y1 + uy * d + m.ny * shift;
         ctx.moveTo(cx - ux * 8 - m.nx * 5, cy - uy * 8 - m.ny * 5);
@@ -703,32 +882,52 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** Zellwände (Bild 4): Band aus Zellulose mit zwei verdrillten Faserbündeln und hellen Kanten. */
   private drawWalls(ctx: CanvasRenderingContext2D, state: GameState): void {
     if (state.walls.length === 0) return;
     ctx.save();
-    ctx.lineCap = 'round';
     for (const w of state.walls) {
-      ctx.strokeStyle = '#8a7e6c';
-      ctx.lineWidth = 30;
+      const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1) || 1;
+      const ux = (w.x2 - w.x1) / len;
+      const uy = (w.y2 - w.y1) / len;
+      const nx = -uy;
+      const ny = ux;
+      const half = 16;
+      // Körper: abgerundetes Band
+      ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(w.x1, w.y1);
       ctx.lineTo(w.x2, w.y2);
+      ctx.strokeStyle = 'rgba(176, 134, 82, 0.55)';
+      ctx.lineWidth = half * 2 + 3;
       ctx.stroke();
-      ctx.strokeStyle = '#d8cebc';
-      ctx.lineWidth = 20;
+      ctx.strokeStyle = '#efdcba';
+      ctx.lineWidth = half * 2 - 2;
       ctx.stroke();
-      // Fasern: kurze schräge Striche entlang der Wand.
-      const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
-      const ux = (w.x2 - w.x1) / len;
-      const uy = (w.y2 - w.y1) / len;
-      ctx.strokeStyle = '#b3a790';
-      ctx.lineWidth = 3;
+      // Zwei verdrillte Faserbündel
+      for (const phase of [0, Math.PI]) {
+        ctx.beginPath();
+        for (let d = 4; d <= len - 4; d += 4) {
+          const o = Math.sin(d * 0.06 + phase) * half * 0.62;
+          const x = w.x1 + ux * d + nx * o;
+          const y = w.y1 + uy * d + ny * o;
+          if (d === 4) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = 'rgba(184, 141, 90, 0.75)';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 246, 228, 0.8)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      // Feine Längsfasern an den Kanten
+      ctx.strokeStyle = 'rgba(160, 118, 70, 0.45)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      for (let d = 14; d < len - 8; d += 22) {
-        const x = w.x1 + ux * d;
-        const y = w.y1 + uy * d;
-        ctx.moveTo(x - ux * 5 - uy * 7, y - uy * 5 + ux * 7);
-        ctx.lineTo(x + ux * 5 + uy * 7, y + uy * 5 - ux * 7);
+      for (const k of [-0.82, 0.82]) {
+        ctx.moveTo(w.x1 + nx * half * k, w.y1 + ny * half * k);
+        ctx.lineTo(w.x2 + nx * half * k, w.y2 + ny * half * k);
       }
       ctx.stroke();
     }
@@ -759,7 +958,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
     }
 
-    const sprite = cellSprite(c.kind, color, style);
+    const sprite = cellSprite(c.kind, color, style, c.boss);
     if (sprite) {
       // Gegner drehen sich langsam, Brutzellen lassen ihre Knospen kreisen; sonst feste,
       // je Zelle verschiedene Lage, damit gleiche Typen nicht wie gestempelt wirken.
@@ -811,24 +1010,60 @@ export class Renderer {
       const shieldActive = time < state.mods[c.owner].shieldSeconds;
       const hit = this.shieldHit[c.id] ?? 0;
       if (shieldActive || hit > 0) {
-        ctx.globalAlpha = Math.min(1, (shieldActive ? 0.45 : 0) + hit * 0.5);
+        // Schild (Bild 4): klare himmelblaue Blase mit Bläschen auf dem Ring.
+        const R = r + 10 + hit * 4;
+        ctx.globalAlpha = Math.min(1, (shieldActive ? 0.55 : 0) + hit * 0.5);
         ctx.strokeStyle = COLORS.shield;
-        ctx.lineWidth = 4 + hit * 3;
+        ctx.globalAlpha *= 0.3;
+        ctx.lineWidth = 12;
         ctx.beginPath();
-        ctx.arc(c.x, c.y, r + 9 + hit * 4, 0, TWO_PI);
+        ctx.arc(c.x, c.y, R, 0, TWO_PI);
         ctx.stroke();
+        ctx.globalAlpha = Math.min(1, (shieldActive ? 0.8 : 0) + hit * 0.6);
+        ctx.lineWidth = 3 + hit * 2;
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(224, 244, 255, 0.9)';
+        ctx.lineWidth = 1.5;
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * TWO_PI + time * 0.4;
+          const off = (i % 2 === 0 ? 1 : -1) * 4;
+          const x = c.x + Math.cos(a) * (R + off);
+          const y = c.y + Math.sin(a) * (R + off);
+          ctx.beginPath();
+          ctx.arc(x, y, 2.5 + (i % 3), 0, TWO_PI);
+          ctx.fill();
+          ctx.stroke();
+        }
         ctx.globalAlpha = 1;
       }
       if (c.stunUntil > time) {
+        // Gelähmt (Bild 4): dunkler gestrichelter Ring mit kleinen gelben Funken.
+        const R = r + 9;
         ctx.save();
-        ctx.setLineDash([6, 8]);
+        ctx.setLineDash([10, 8]);
         ctx.lineDashOffset = -time * 40;
-        ctx.strokeStyle = COLORS.ink;
-        ctx.globalAlpha = 0.55;
-        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(77, 68, 59, 0.8)';
+        ctx.lineWidth = 4;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(c.x, c.y, r + 7, 0, TWO_PI);
+        ctx.arc(c.x, c.y, R, 0, TWO_PI);
         ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = 'miter';
+        for (let i = 0; i < 6; i++) {
+          if (Math.sin(time * 19 + i * 2.3) < -0.2) continue; // Flackern
+          const a = (i / 6) * TWO_PI + Math.floor(time * 6) * 0.6;
+          const x = c.x + Math.cos(a) * (R + 12);
+          const y = c.y + Math.sin(a) * (R + 12);
+          ctx.beginPath();
+          ctx.moveTo(x - 4, y - 7);
+          ctx.lineTo(x + 2, y - 1);
+          ctx.lineTo(x - 2, y + 1);
+          ctx.lineTo(x + 4, y + 7);
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
@@ -840,7 +1075,7 @@ export class Renderer {
       let used = 0;
       for (const t of state.tentacles) if (t.from === c.id && t.state !== 'retracting') used++;
       const free = Math.max(0, slots - used);
-      const y = c.y + r * KIND_REACH[c.kind] + 26;
+      const y = c.y + r * (c.boss ? BOSS_REACH[c.boss] : KIND_REACH[c.kind]) + 26;
       const pulse = 0.5 + 0.5 * Math.sin(time * 4);
       // Heller Untergrund, damit die Punkte auch über Tentakeln lesbar bleiben
       ctx.fillStyle = 'rgba(255, 253, 247, 0.92)';

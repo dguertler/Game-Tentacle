@@ -96,3 +96,5 @@ Screenreader funktionieren. Neue Glyphen zuerst in `GLYPHS` anlegen.
 - Zellen malt `render/cell-art.ts` im Stil gefärbter Präparate (Vorlagen: `docs/design-prompts`). Jede Kombination aus Typ, Farbe und Besitz wird einmal vorgezeichnet und pro Bild nur skaliert und gedreht.
 - Besitz ohne Farbe erkennbar halten: Spieler glatte Doppelmembran, Gegner Mikrovilli mit Köpfchen, neutral fast farblos.
 - Zelltyp an der Silhouette erkennbar halten, nicht nur an einem Zeichen im Inneren. Die Mitte bleibt ruhig, dort steht die Energiezahl.
+- Bosse: `boss` an der Zelle (`levels.ts`: `boss(e(...), 'mother')`). Nur Darstellung – größer über `displayRadius` (gilt auch fürs Tippen), eigene Grafik in `paintBoss`. Regeln bleiben beim Zelltyp.
+- Kartenobjekte und Effekte folgen den Vorlagen 4 und 5 in `docs/design-prompts`; neue Objekte im gleichen Stil: durchscheinend, feine Struktur, ruhige Kanten, keine harten Schatten.

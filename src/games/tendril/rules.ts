@@ -72,6 +72,18 @@ export function cellRadius(energy: number): number {
   return RULES.cellRadiusMin + (RULES.cellRadiusMax - RULES.cellRadiusMin) * Math.sqrt(k);
 }
 
+/** Boss-Zellen erscheinen so viel größer als normale Zellen gleicher Energie. */
+export const BOSS_SCALE = 1.7;
+
+/** Bosse sind nie kleiner als dieser Radius, auch wenn ihre Energie sinkt. */
+export const BOSS_MIN_RADIUS = 80;
+
+/** Dargestellter Radius (Bosse größer); gilt auch für die Treffer-Fläche beim Tippen. */
+export function displayRadius(c: { energy: number; boss?: string | undefined }): number {
+  const r = cellRadius(c.energy);
+  return c.boss ? Math.max(r * BOSS_SCALE, BOSS_MIN_RADIUS) : r;
+}
+
 /** Energie, die in einem Tentakel der angegebenen Länge steckt. */
 export function tentacleEnergy(length: number): number {
   return Math.max(length, 0) * RULES.costPerUnit;
